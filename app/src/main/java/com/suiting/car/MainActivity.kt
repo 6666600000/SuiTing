@@ -9,7 +9,6 @@ import com.suiting.car.data.SessionStore
 import com.suiting.car.kugou.KgSession
 import com.suiting.car.kugou.api.AuthApi
 import com.suiting.car.kugou.api.KgApiResult
-import com.suiting.car.ui.QrAuthException
 import com.suiting.car.ui.QrAuthGateway
 import com.suiting.car.ui.QrKey
 import com.suiting.car.ui.QrPoll
@@ -32,10 +31,10 @@ class MainActivity : ComponentActivity() {
             SuiTingTheme(isDark = isSystemInDarkTheme()) {
                 SuiTingShell(
                     gateway = gateway,
-                    onLoginSuccess = { success ->
+                    onLoginSuccess = { poll ->
                         session.updateAuth(
-                            userid = success.userId ?: "0",
-                            token = success.token,
+                            userid = poll.userId ?: "0",
+                            token = poll.token ?: "",
                             vipType = session.vipType,
                             vipToken = session.vipToken,
                             t1 = session.t1,
@@ -53,15 +52,15 @@ private class KugouQrGateway(
     private val client: OkHttpClient,
     private val session: KgSession,
 ) : QrAuthGateway {
-    override suspend fun getQrKey(): QrKey =
+    override suspend fun fetchQrKey(): QrKey =
         when (val r = AuthApi.getQrKey(client, session)) {
             is KgApiResult.Success -> QrKey(key = r.value.key, imageUrl = r.value.imageUrl)
-            is KgApiResult.Failure -> throw QrAuthException(
-                errorCode = (r.errorCode ?: r.status ?: "QR_KEY_FAILED").toString(),
+            is KgApiResult.Failure -> throw IllegalStateException(
+                "获取二维码失败 error_code=${r.errorCode} status=${r.status}",
             )
         }
 
-    override suspend fun check(key: String): QrPoll {
+    override suspend fun pollQr(key: String): QrPoll {
         val r = AuthApi.checkQrStatus(client, session, key)
         return QrPoll(
             status = r.status,
@@ -69,7 +68,7 @@ private class KugouQrGateway(
             userId = r.userId,
             nickname = r.nickname,
             avatar = r.avatar,
-            errorCode = r.errorCode?.toString(),
+            errorCode = r.errorCode,
         )
     }
 }
