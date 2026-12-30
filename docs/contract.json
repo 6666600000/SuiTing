@@ -1,0 +1,43 @@
+{
+  "source": "music-md3ex-car-design-v14.html 规格节",
+  "constants": {
+    "CANVAS_WIDTH_DP": 1280,
+    "CANVAS_HEIGHT_DP": 720,
+    "RAIL_WIDTH_DP": 80,
+    "RAIL_INDICATOR_WIDTH_DP": 56,
+    "RAIL_INDICATOR_HEIGHT_DP": 32,
+    "PLAYER_PANE_WIDTH_DP": 384,
+    "COVER_SIZE_DP": 320,
+    "COVER_CORNER_DP": 28,
+    "PLAY_BUTTON_DP": 88,
+    "SIDE_BUTTON_DP": 56,
+    "TOUCH_TARGET_MIN_DP": 48,
+    "QR_CARD_DP": 300,
+    "SHAPE_EXTRA_SMALL_DP": 4,
+    "SHAPE_SMALL_DP": 8,
+    "SHAPE_MEDIUM_DP": 12,
+    "SHAPE_LARGE_DP": 16,
+    "SHAPE_LARGE_INCREASED_DP": 20,
+    "SHAPE_EXTRA_LARGE_DP": 28
+  },
+  "shapeLadderDp": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    28
+  ],
+  "seedColor": "#0F6FD8",
+  "colorStyle": "Fidelity",
+  "colorSpec": "SPEC_2021",
+  "deviations": [
+    "eq-bar now-playing animation (user kept 2026-12-30)",
+    "vertical EQ sliders (user kept)",
+    "organic blob shapes (user kept)",
+    "play button 88dp large tier for driving"
+  ],
+  "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
+  "applicationId": "com.suiting.car",
+  "scaling": "fixed canvas 1280x720, scale=min(w/1280,h/720), letterbox; phone identical picture to car"
+}

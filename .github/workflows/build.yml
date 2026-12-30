@@ -1,0 +1,73 @@
+name: Build SuiTing
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gate 4 preflight (contract + fake controls)
+        run: bash scripts/preflight.sh
+      - name: Gate 3 version monotonic + no same-version overwrite
+        run: |
+          set -euo pipefail
+          VC=$(grep '^versionCode=' version.properties | cut -d= -f2)
+          VN=$(grep '^versionName=' version.properties | cut -d= -f2)
+          echo "versionCode=$VC versionName=$VN"
+          if git rev-parse "v$VN" >/dev/null 2>&1; then
+            echo "FAIL: tag v$VN already exists, same-version overwrite refused"; exit 1
+          fi
+          PREV=$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -1)
+          if [ -n "$PREV" ]; then
+            HIGHER=$(printf '%s\n%s\n' "$PREV" "$VN" | sort -V | tail -1)
+            if [ "$HIGHER" != "$VN" ] || [ "$PREV" = "$VN" ]; then
+              echo "FAIL: version $VN not greater than previous $PREV"; exit 1
+            fi
+          fi
+          echo "VN=$VN" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Unit tests + golden tests (gate 1 protocol mapping)
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Verify APK identity + signing fingerprint (gate 3)
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -1)
+          test -n "$APK"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          BADGING=$("$AAPT" dump badging "$APK")
+          echo "$BADGING" | head -3
+          echo "$BADGING" | grep -q "package: name='com.suiting.car'"
+          echo "$BADGING" | grep -q "versionName='$VN'"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERTS"
+          EXPECTED=$(python3 -c "import json;print(json.load(open('docs/contract.json'))['signingSha256'].replace(':','').lower())")
+          echo "$CERTS" | tr -d ': ' | tr 'A-F' 'a-f' | grep -q "$EXPECTED"
+          mkdir -p dist
+          cp "$APK" "dist/SuiTing-$VN-debug.apk"
+          sha256sum "dist/SuiTing-$VN-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuiTing-${{ env.VN }}-debug
+          path: dist/SuiTing-${{ env.VN }}-debug.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VN }}
+          name: 随听 ${{ env.VN }}
+          body_path: UPDATE_NOTES.md
+          files: dist/SuiTing-${{ env.VN }}-debug.apk

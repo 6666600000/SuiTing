@@ -1,0 +1,115 @@
+// 规格出处：rust/src/kugou/models.rs（SingerLite/SongInfo/SearchResultData/PlayUrlData）。
+// 字段映射对齐 models.rs 的 serde rename；解析容错：缺失/类型不符取默认值（serde default 等价）。
+// JSON 用 Gson JsonElement。
+package com.suiting.car.kugou
+
+import com.google.gson.JsonElement
+
+/** models.rs resolve_size_placeholder：{size} 替换为给定尺寸。 */
+fun resolveSizePlaceholder(url: String, size: String): String = url.replace("{size}", size)
+
+internal fun JsonElement?.asStringOr(default: String = ""): String = when {
+    this == null || isJsonNull -> default
+    isJsonPrimitive && asJsonPrimitive.isString -> asString
+    isJsonPrimitive && asJsonPrimitive.isNumber -> asJsonPrimitive.asNumber.toString()
+    else -> default
+}
+
+internal fun JsonElement?.asLongOr(default: Long = 0): Long = when {
+    this == null || isJsonNull -> default
+    isJsonPrimitive && asJsonPrimitive.isNumber -> asJsonPrimitive.asNumber.toString().toLongOrNull()
+        ?: asJsonPrimitive.asDouble.toLong()
+    isJsonPrimitive && asJsonPrimitive.isString -> asString.trim().toLongOrNull() ?: default
+    else -> default
+}
+
+internal fun JsonElement?.fieldOrNull(name: String): JsonElement? =
+    if (this != null && isJsonObject) asJsonObject.get(name) else null
+
+/** models.rs SingerLite：id / name / avatar→singerPic。 */
+data class SingerLite(
+    val id: String = "",
+    val name: String = "",
+    val singerPic: String = "",
+) {
+    companion object {
+        fun fromJson(json: JsonElement?): SingerLite = SingerLite(
+            id = json.fieldOrNull("id").asStringOr(),
+            name = json.fieldOrNull("name").asStringOr(),
+            singerPic = json.fieldOrNull("avatar").asStringOr(),
+        )
+    }
+}
+
+/** models.rs SongInfo：FileHash/FileName/SingerName/Singers/AlbumID/AlbumName/Duration/Image。 */
+data class SongInfo(
+    val hash: String = "",
+    val name: String = "",
+    val singer: String = "",
+    val singers: List<SingerLite> = emptyList(),
+    val albumId: String = "",
+    val albumName: String = "",
+    val duration: Long = 0,
+    val image: String = "",
+) {
+    /** models.rs SongInfo::cover：Image 的 {size} 替换为 400。 */
+    fun cover(): String = resolveSizePlaceholder(image, "400")
+
+    companion object {
+        fun fromJson(json: JsonElement?): SongInfo = SongInfo(
+            hash = json.fieldOrNull("FileHash").asStringOr(),
+            name = json.fieldOrNull("FileName").asStringOr(),
+            singer = json.fieldOrNull("SingerName").asStringOr(),
+            singers = json.fieldOrNull("Singers")
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray?.map { SingerLite.fromJson(it) } ?: emptyList(),
+            albumId = json.fieldOrNull("AlbumID").asStringOr(),
+            albumName = json.fieldOrNull("AlbumName").asStringOr(),
+            duration = json.fieldOrNull("Duration").asLongOr(),
+            image = json.fieldOrNull("Image").asStringOr(),
+        )
+    }
+}
+
+/** models.rs SearchResultData：total / lists→songs。 */
+data class SearchResultData(
+    val total: Long = 0,
+    val songs: List<SongInfo> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JsonElement?): SearchResultData = SearchResultData(
+            total = json.fieldOrNull("total").asLongOr(),
+            songs = json.fieldOrNull("lists")
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray?.map { SongInfo.fromJson(it) } ?: emptyList(),
+        )
+    }
+}
+
+/** models.rs PlayUrlData：url/hash/priv_status/err_code（data 内容，外层信封已由 api_response 解包）。 */
+data class PlayUrlData(
+    val urls: List<String> = emptyList(),
+    val hash: String = "",
+    val privStatus: Long = 0,
+    val errCode: Long = 0,
+) {
+    /** models.rs is_success：有可用播放地址。 */
+    val isSuccess: Boolean get() = urls.isNotEmpty()
+
+    /** models.rs requires_vip。 */
+    val requiresVip: Boolean get() = privStatus == 1L
+
+    /** models.rs requires_album_purchase。 */
+    val requiresAlbumPurchase: Boolean get() = privStatus == 10L
+
+    companion object {
+        fun fromJson(json: JsonElement?): PlayUrlData = PlayUrlData(
+            urls = json.fieldOrNull("url")
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray?.map { it.asStringOr() } ?: emptyList(),
+            hash = json.fieldOrNull("hash").asStringOr(),
+            privStatus = json.fieldOrNull("priv_status").asLongOr(),
+            errCode = json.fieldOrNull("err_code").asLongOr(),
+        )
+    }
+}
