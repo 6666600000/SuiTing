@@ -39,7 +39,15 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Unit tests + golden tests (gate 1 protocol mapping)
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest --stacktrace > test.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            grep -E 'error:|e: |FAILED|What went wrong|Could not|Unresolved|AssertionError|expected' test.log | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -40 test.log
+          fi
+          exit $CODE
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
       - name: Verify APK identity + signing fingerprint (gate 3)
