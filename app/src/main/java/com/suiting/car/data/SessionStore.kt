@@ -13,6 +13,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class SessionStore(context: Context) {
+    /** S-06：有密文但解密失败（密钥失效）与从未登录区分。 */
+    var loadFailed: Boolean = false
+        private set
     private val prefs = context.getSharedPreferences("suiting_session", Context.MODE_PRIVATE)
 
     private fun key(): SecretKey {
@@ -41,7 +44,7 @@ class SessionStore(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val ct = Base64.encodeToString(cipher.doFinal(plain.toByteArray()), Base64.NO_WRAP)
-        prefs.edit().putString("iv", iv).putString("ct", ct).apply()
+        prefs.edit().putString("iv", iv).putString("ct", ct).commit() // S-07 关键写入同步落盘
     }
 
     fun load(): KgSession {
@@ -49,7 +52,7 @@ class SessionStore(context: Context) {
         val iv = prefs.getString("iv", null)
         val ct = prefs.getString("ct", null)
         if (iv != null && ct != null) {
-            runCatching {
+            val ok = runCatching {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(
                     Cipher.DECRYPT_MODE, key(),
@@ -63,9 +66,15 @@ class SessionStore(context: Context) {
                     session.installDev = parts[7]; session.installMac = parts[8]
                     session.installGuid = parts[9]; session.t1 = parts[10]
                 }
-            }
+            }.isSuccess
+            loadFailed = !ok
         }
+        val before = listOf(session.installGuid, session.installMac, session.installDev, session.mid)
         session.normalize()
+        // S-05：新生成设备指纹立即回存，冷启不变
+        if (before != listOf(session.installGuid, session.installMac, session.installDev, session.mid)) {
+            save(session)
+        }
         return session
     }
 

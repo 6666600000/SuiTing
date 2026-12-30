@@ -1,9 +1,15 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 // AGP 9 内置 Kotlin：不加 org.jetbrains.kotlin.android 插件（首包 run#1 教训）
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// 版本单一源：version.properties（门禁③单调断言读此文件）
+val versionProps = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
 }
 
 android {
@@ -15,12 +21,8 @@ android {
         applicationId = "com.suiting.car"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        // 版本单一源：version.properties（门禁③单调断言读此文件）
-        val vp = java.util.Properties().apply {
-            rootProject.file("version.properties").inputStream().use { load(it) }
-        }
-        versionCode = vp.getProperty("versionCode").toInt()
-        versionName = vp.getProperty("versionName")
+        versionCode = versionProps.getProperty("versionCode").toInt()
+        versionName = versionProps.getProperty("versionName")
     }
 
     signingConfigs {
