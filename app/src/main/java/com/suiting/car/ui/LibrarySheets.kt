@@ -190,7 +190,7 @@ fun AddToPlaylistSheet(
                                         headlineContent = {
                                             Text(
                                                 style = MaterialTheme.typography.titleMedium,
-                                                playlist.title,
+                                                text = playlist.title,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -198,7 +198,7 @@ fun AddToPlaylistSheet(
                                         supportingContent = {
                                             Text(
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                playlist.songCount?.let { "$it 首" }
+                                                text = playlist.songCount?.let { "$it 首" }
                                                     ?: "歌单",
                                             )
                                         },

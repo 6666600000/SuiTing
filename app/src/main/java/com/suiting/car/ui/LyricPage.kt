@@ -178,7 +178,7 @@ fun LyricPage(
                             text = {
                                 Text(
                                     style = MaterialTheme.typography.labelLarge,
-                                    "字号 ${(scale * 100).toInt()}%" +
+                                    text = "字号 ${(scale * 100).toInt()}%" +
                                         if (scale == fontScale) "（当前）" else "",
                                 )
                             },
@@ -407,7 +407,7 @@ private fun LyricRow(
     ) {
         Text(
             style = MaterialTheme.typography.bodyMedium,
-            annotated,
+            text = annotated,
             fontSize = (baseSize * fontScale).sp,
             lineHeight = (baseSize * fontScale * 1.5f).sp,
             fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -422,7 +422,7 @@ private fun LyricRow(
         if (subLine != null) {
             Text(
                 style = MaterialTheme.typography.bodyMedium,
-                subLine,
+                text = subLine,
                 fontSize = (Contract.LYRIC_TRANSLATION_FONT_SP * fontScale).sp,
                 lineHeight = (Contract.LYRIC_TRANSLATION_FONT_SP * fontScale * 1.5f).sp,
                 fontWeight = FontWeight.Medium,

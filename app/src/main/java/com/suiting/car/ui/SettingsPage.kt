@@ -284,7 +284,7 @@ private fun SettingsMain(
                 supportingContent = {
                     Text(
                         style = MaterialTheme.typography.bodyMedium,
-                        if (account != null && account.isLoggedIn) {
+                        text = if (account != null && account.isLoggedIn) {
                             "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
                         } else {
                             "游客模式，收藏/云盘需登录"
@@ -355,7 +355,7 @@ private fun SettingsMain(
                 supportingContent = {
                     Text(
                         style = MaterialTheme.typography.titleMedium,
-                        "${PALETTE_STYLE_OPTIONS.firstOrNull { it.first == theme.paletteStyle }?.second ?: theme.paletteStyle}" +
+                        text = "${PALETTE_STYLE_OPTIONS.firstOrNull { it.first == theme.paletteStyle }?.second ?: theme.paletteStyle}" +
                             " · ${theme.colorSpec}",
                     )
                 },
@@ -373,7 +373,7 @@ private fun SettingsMain(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 style = MaterialTheme.typography.bodyMedium,
-                                SEED_OPTIONS.firstOrNull {
+                                text = SEED_OPTIONS.firstOrNull {
                                     it.second == theme.seedColorArgb
                                 }?.first ?: "自定义",
                             )
@@ -415,7 +415,7 @@ private fun SettingsMain(
                 supportingContent = {
                     Text(
                         style = MaterialTheme.typography.titleMedium,
-                        if (styleSupportsSpec2025(theme.paletteStyle)) {
+                        text = if (styleSupportsSpec2025(theme.paletteStyle)) {
                             "色彩规范可选 2021 / 2025"
                         } else {
                             "保真/内容官方仅支持 SPEC_2021"
@@ -436,7 +436,7 @@ private fun SettingsMain(
                             ) {
                                 Text(
                                     style = MaterialTheme.typography.labelLarge,
-                                    PALETTE_STYLE_OPTIONS.firstOrNull {
+                                    text = PALETTE_STYLE_OPTIONS.firstOrNull {
                                         it.first == theme.paletteStyle
                                     }?.second ?: theme.paletteStyle,
                                 )
@@ -931,7 +931,7 @@ private fun LyricSettingsPage(
                 supportingContent = {
                     Text(
                         style = MaterialTheme.typography.titleMedium,
-                        "全局偏移 %+.1f 秒（正=提前显示，±20 秒）".format(offsetSec),
+                        text = "全局偏移 %+.1f 秒（正=提前显示，±20 秒）".format(offsetSec),
                     )
                 },
                 trailingContent = {
@@ -1067,7 +1067,7 @@ private fun CachePage(
                 supportingContent = {
                     Text(
                         style = MaterialTheme.typography.titleMedium,
-                        if (cacheBytes < 0) {
+                        text = if (cacheBytes < 0) {
                             "正在统计…"
                         } else {
                             "歌曲与封面缓存 ${formatBytes(cacheBytes)}"
@@ -1283,7 +1283,7 @@ private fun AboutPage(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     style = MaterialTheme.typography.bodyMedium,
-                    info.notes.ifEmpty { "新版本已发布。" },
+                    text = info.notes.ifEmpty { "新版本已发布。" },
                     modifier = Modifier
                         .height(320.dp)
                         .verticalScroll(rememberScrollState()),
@@ -1340,7 +1340,7 @@ private fun AboutPage(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     style = MaterialTheme.typography.bodyMedium,
-                    "自查全修收尾：官方 SearchBar 与 SegmentedListItem " +
+                    text = "自查全修收尾：官方 SearchBar 与 SegmentedListItem " +
                         "分段圆角组、图标单库实心、emphasized 字阶、" +
                         "弹窗/底抽屉锚定画布、启动 slogan 整屏、Snackbar " +
                         "通知、首页快捷入口对合同、排行榜两级、" +

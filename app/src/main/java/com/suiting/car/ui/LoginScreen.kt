@@ -351,7 +351,7 @@ private fun MobileLoginDialog(
                                 supportingContent = {
                                     Text(
                                         style = MaterialTheme.typography.titleMedium,
-                                        listOfNotNull(
+                                        text = listOfNotNull(
                                             account.username,
                                             account.appId?.takeIf { it != 0L }
                                                 ?.let { "AppID $it" },

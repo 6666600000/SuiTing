@@ -734,13 +734,13 @@ private fun QueueSheet(
                             ListItem(
                                 headlineContent = {
                                     Text(
+                                        text = song.name,
                                         style = if (current) {
                                             MaterialTheme.typography
                                                 .titleMediumEmphasized
                                         } else {
                                             MaterialTheme.typography.titleMedium
                                         },
-                                        song.name,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -748,7 +748,7 @@ private fun QueueSheet(
                                 supportingContent = {
                                     Text(
                                         style = MaterialTheme.typography.bodyMedium,
-                                        if (current) {
+                                        text = if (current) {
                                             "${song.singer} · 当前曲"
                                         } else {
                                             song.singer

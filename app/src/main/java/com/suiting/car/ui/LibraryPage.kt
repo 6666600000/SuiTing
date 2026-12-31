@@ -1014,7 +1014,7 @@ private fun AccountPage(
                     supportingContent = {
                         Text(
                             style = MaterialTheme.typography.bodyMedium,
-                            if (account != null && account.isLoggedIn) {
+                            text = if (account != null && account.isLoggedIn) {
                                 "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
                             } else {
                                 "游客模式，推荐与歌单可直接听"
