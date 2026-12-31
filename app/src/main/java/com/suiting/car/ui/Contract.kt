@@ -12,8 +12,11 @@ package com.suiting.car.ui
  * 已登记偏差（用户 2026-12-30 保留，见 contract.json deviations）：
  * 1. 三柱均衡器动画（eq-bar now-playing animation）；
  * 2. 竖向 EQ 滑杆（vertical EQ sliders，均衡器页落地）；
- * 3. 有机 blob 形状（organic blob shapes，封面/启动装饰）；
- * 4. 播放键 88dp 大档（驾驶需要，官方大档位内选择）。
+ * 3. 有机 blob 形状（organic blob shapes，封面/启动装饰）。
+ * 更正登记（2027-01-01 首页量测）：播放键以 v14 首页 CSS
+ * .controls .playbtn 80×80（图标 40）为准；此前合同登记 88 为
+ * 误登记偏差，已更正 80 并删偏差条，controls 总宽
+ * 48+56+80+56+48+4×12=336 与 p-title/p-prog/p-tools 齐宽。
  */
 object Contract {
     const val CANVAS_WIDTH_DP = 1280
@@ -24,7 +27,7 @@ object Contract {
     const val PLAYER_PANE_WIDTH_DP = 384
     const val COVER_SIZE_DP = 320
     const val COVER_CORNER_DP = 28
-    const val PLAY_BUTTON_DP = 88
+    const val PLAY_BUTTON_DP = 80
     const val SIDE_BUTTON_DP = 56
     const val TOUCH_TARGET_MIN_DP = 48
     const val QR_CARD_DP = 300
@@ -39,8 +42,16 @@ object Contract {
     const val SHAPE_EXTRA_LARGE_INCREASED_DP = 32
     const val SHAPE_EXTRA_EXTRA_LARGE_DP = 48
 
-    /** 波浪进度轨高 6dp（设计合同 5–8 档内，S-18 官方 LinearWavyProgressIndicator）。 */
-    const val WAVY_TRACK_HEIGHT_DP = 6
+    /** 波浪进度 stroke 5dp（v14 .wave svg stroke-width:5，官方 LinearWavyProgressIndicator）。 */
+    const val WAVY_TRACK_HEIGHT_DP = 5
+
+    /** 波浪区高 28 / svg 高 20（v14 .wave height:28、svg height:20）。 */
+    const val WAVE_CONTAINER_HEIGHT_DP = 28
+    const val WAVE_SVG_HEIGHT_DP = 20
+
+    /** 波浪 thumb 竖 pill 6×30 + 5dp surface 光环（v14 .wthumb）。 */
+    const val WAVE_THUMB_WIDTH_DP = 6
+    const val WAVE_THUMB_HEIGHT_DP = 30
 
     /** 蓝牙标题歌词提前量 400ms（AVRCP 链路延迟补偿，player_controller.lyrics.dart）。 */
     const val BLUETOOTH_LYRIC_LEAD_MS = 400
@@ -150,6 +161,48 @@ object Contract {
 
     /** 内容窗格内边距（v14 .pane padding:24px 32px 24px 28px，横向取 32/28）。 */
     const val PANE_PADDING_HORIZONTAL_DP = 32
+    const val PANE_PADDING_START_DP = 28
+
+    // 2027-01-01 首页量测补齐（v14 首页 CSS 逐项）
+    /** 播放器内宽 336（.p-title/.p-prog/.p-tools width:336，controls 同宽）。 */
+    const val PLAYER_INNER_WIDTH_DP = 336
+
+    /** controls mode 键 48（.controls .mode，选中 primary+底部 4dp 圆点）。 */
+    const val MODE_BUTTON_DP = 48
+
+    /** 播放键图标 40（.controls .playbtn .ms font-size:40）。 */
+    const val PLAY_ICON_DP = 40
+
+    /** 工具行 tile min-height 64（.p-tools .tool，竖排 icon24+label12、圆角16）。 */
+    const val TOOL_TILE_MIN_HEIGHT_DP = 64
+    const val TOOL_LABEL_FONT_SP = 12
+
+    /** rail 紧凑顶排（.rail padding:20px 0 16px、gap:12；.railitem min-height:56）。 */
+    const val RAIL_TOP_PADDING_DP = 20
+    const val RAIL_GAP_DP = 12
+    const val RAIL_ITEM_MIN_HEIGHT_DP = 56
+    const val RAIL_ITEM_WIDTH_DP = 72
+
+    /** pane-head 标题 32/800（v14 首页/发现/设置等屏内联 font-size:32px;font-weight:800）。 */
+    const val PANE_TITLE_FONT_SP = 32
+
+    /** 轮播主卡标题 26/800、small 卡 18/800、左上标签 12 ls.14em（.car-item .ct/.cs）。 */
+    const val CAROUSEL_TITLE_FONT_SP = 26
+    const val CAROUSEL_SMALL_TITLE_FONT_SP = 18
+    const val CAROUSEL_LABEL_FONT_SP = 12
+
+    /** 封面 NOW PLAYING 标签 11/700 ls.14em（.cov .cs，.p-cover .cs left20 top16）。 */
+    const val COVER_LABEL_FONT_SP = 11
+
+    /** 快捷卡 b15/700 span13（.quick b/span，ic48 四形状 sh-a/b/c/d）。 */
+    const val QUICK_TITLE_FONT_SP = 15
+    const val QUICK_SUBTITLE_FONT_SP = 13
+
+    /** 发现页 plgrid 封面高 130（v14 发现屏 plcard 内联 height:130px，3 列）。 */
+    const val DISCOVER_PLAYLIST_COVER_HEIGHT_DP = 130
+
+    /** 详情 Hero 标题 40/800（.hero .ht h3，left32 bottom28）。 */
+    const val HERO_TITLE_FONT_SP = 40
 
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"

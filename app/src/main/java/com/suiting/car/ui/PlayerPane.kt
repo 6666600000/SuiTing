@@ -1,8 +1,14 @@
 // 左固定播放器（批2 接真）：真封面/真进度/真控制、封面横滑切歌、
-// 官方 LinearWavyProgressIndicator 波浪进度（S-18，轨高 6dp 在设计合同
-// 5–8 档内）、队列底抽屉、音质档位菜单；歌词按钮开内容窗格半屏页。
-// 规格：music-md3ex-car-design-v14.html 规格节 07/08（封面切歌 spatial
-// default 横滑跟手松手落位；波浪已播 primary、未播 secondaryContainer）。
+// 官方 LinearWavyProgressIndicator 波浪进度（v14 .wave 高28/svg20/
+// stroke5 + .wthumb 竖 pill 6×30 光环；material3 1.5.0 无带 thumb
+// 的 wavy slider，登记 contract.json registeredGaps）、队列底抽屉、
+// 音质档位菜单（工具行 tile）；歌词按钮开内容窗格半屏页。
+// 规格：music-md3ex-car-design-v14.html 首页屏 + CSS（.player 384
+// padding28/4/24/24、封面320 r28 + NOW PLAYING 标签、p-title/
+// p-prog/p-tools 宽336、controls mode48/side56/play80 图标40/
+// side56/mode48 gap12 总宽336、p-tools 四竖排 tile 高64 圆角16
+// surfaceContainerLow）。播放键 80 为 2027-01-01 更正（旧登记
+// 88 为误登记偏差，见 contract.json registeredGaps）。
 // 偏差保留：有机 blob 背衬、三柱均衡器动画（contract.json deviations）。
 package com.suiting.car.ui
 
@@ -42,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -68,6 +75,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -77,8 +85,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.api.AudioQuality
-import com.suiting.car.player.LyricParser
 import com.suiting.car.player.PlayMode
 import com.suiting.car.player.PlayerEngine
 import io.github.hlcaptain.symbols.Symbols
@@ -134,9 +143,11 @@ fun PlayerPane(
         }
     }
 
+    // 播放器列总高（合同）：28+320+20+标题52+12+prog64
+    // （wave 触控48+times16）+12+80+16+64+24 = 692 ≤ 720。
     Surface(
         modifier = Modifier.width(Contract.PLAYER_PANE_WIDTH_DP.dp).fillMaxHeight(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             Modifier.fillMaxSize().padding(
@@ -145,7 +156,6 @@ fun PlayerPane(
                 top = Contract.PLAYER_PADDING_TOP_DP.dp,
                 bottom = Contract.PLAYER_PADDING_BOTTOM_DP.dp,
             ),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             CoverWithSwipe(
                 coverUrl = song?.cover().orEmpty(),
@@ -154,12 +164,19 @@ fun PlayerPane(
                 onSwipeNext = { if (!engine.next()) onNotice("已经是最后一首") },
                 onSwipePrevious = { if (!engine.previous()) onNotice("已经是第一首") },
             )
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // .p-title：margin-top20、宽336、gap8；b24/700 + span14；
+            // 喜欢键 iconbtn tonal 圆形 48（合同无歌词行，歌词在歌词页）。
+            Spacer(Modifier.height(20.dp))
+            Row(
+                Modifier.width(Contract.PLAYER_INNER_WIDTH_DP.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         song?.name ?: "随听",
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        style = MaterialTheme.typography.headlineSmallEmphasized
+                            .copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -171,7 +188,7 @@ fun PlayerPane(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
+                FilledTonalIconButton(
                     onClick = {
                         val current = song
                         if (current == null) {
@@ -191,70 +208,61 @@ fun PlayerPane(
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
                     Icon(
-                        if (isFavorite) Symbols.Material.Rounded.Filled.Favorite else Symbols.Material.Rounded.Filled.Favorite,
+                        Symbols.Material.Rounded.Filled.Favorite,
                         contentDescription = "收藏",
-                        tint = if (isFavorite) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isFavorite) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
                     )
                 }
             }
-            // 当前歌词行（准时行；经典半屏歌词页见 LyricPage）
-            val currentLine = LyricParser.lineAt(
-                state.lyricLines,
-                state.positionMs + state.lyricOffsetMs,
-            )
-            Text(
-                currentLine?.takeIf { it.isNotEmpty() } ?: " ",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = MaterialTheme.typography.bodyMedium.fontSize *
-                        prefs.lyricFontScale,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            )
-            Spacer(Modifier.height(8.dp))
+            // .p-prog：宽336、margin-top12；wave 高28 + times 12/600
+            Spacer(Modifier.height(12.dp))
             WavySeekBar(
                 positionMs = state.positionMs,
                 durationMs = state.durationMs,
                 enabled = song != null,
                 onSeek = { engine.seekTo(it) },
             )
-            Row(Modifier.fillMaxWidth()) {
-                Text(formatTime((state.positionMs / 1000).toInt()), style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.width(Contract.PLAYER_INNER_WIDTH_DP.dp)) {
+                Text(
+                    formatTime((state.positionMs / 1000).toInt()),
+                    style = MaterialTheme.typography.labelMedium
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.weight(1f))
                 Text(
                     "-${formatTime(((state.durationMs - state.positionMs).coerceAtLeast(0) / 1000).toInt())}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // .controls：mode48(shuffle)/side56/play80(图标40)/side56/
+            // mode48(repeat)，gap12，总宽336；选中 primary + 底部 4dp 圆点。
             Spacer(Modifier.height(12.dp))
             Row(
+                Modifier.width(Contract.PLAYER_INNER_WIDTH_DP.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                IconButton(
+                ModeButton(
+                    icon = Symbols.Material.Rounded.Filled.Shuffle,
+                    label = PlayMode.Shuffle.label,
+                    selected = state.mode == PlayMode.Shuffle,
                     onClick = {
-                        engine.cycleMode()
-                        onNotice(engine.state.value.mode.label)
-                    },
-                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(
-                        when (state.mode) {
-                            PlayMode.Sequence -> Symbols.Material.Rounded.Filled.Repeat
-                            PlayMode.Shuffle -> Symbols.Material.Rounded.Filled.Shuffle
-                            PlayMode.RepeatOne -> Symbols.Material.Rounded.Filled.RepeatOne
-                        },
-                        contentDescription = state.mode.label,
-                        tint = if (state.mode == PlayMode.Sequence) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        val next = if (state.mode == PlayMode.Shuffle) {
+                            PlayMode.Sequence
                         } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
-                }
+                            PlayMode.Shuffle
+                        }
+                        engine.setMode(next)
+                        onNotice(next.label)
+                    },
+                )
                 FilledTonalButton(
                     onClick = { if (!engine.previous()) onNotice("已经是第一首") },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
@@ -273,7 +281,6 @@ fun PlayerPane(
                     },
                     modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp),
                     shape = CircleShape,
-                    // 清 contentPadding（自查 C 段：44 图标不被默认内边距挤压）
                     contentPadding = PaddingValues(0.dp),
                 ) {
                     Icon(
@@ -283,7 +290,7 @@ fun PlayerPane(
                             Symbols.Material.Rounded.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "暂停" else "播放",
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(Contract.PLAY_ICON_DP.dp),
                     )
                 }
                 FilledTonalButton(
@@ -298,30 +305,72 @@ fun PlayerPane(
                         modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
-                Box {
-                    TextButton(
-                        onClick = { qualityMenu = true },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Icon(
-                            Symbols.Material.Rounded.Filled.HighQuality,
-                            contentDescription = null,
-                            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            if (state.qualityAuto) {
-                                "自动·${state.actualQuality?.badge ?: "…"}"
+                ModeButton(
+                    icon = if (state.mode == PlayMode.RepeatOne) {
+                        Symbols.Material.Rounded.Filled.RepeatOne
+                    } else {
+                        Symbols.Material.Rounded.Filled.Repeat
+                    },
+                    label = PlayMode.RepeatOne.label,
+                    selected = state.mode == PlayMode.RepeatOne,
+                    onClick = {
+                        val next = if (state.mode == PlayMode.RepeatOne) {
+                            PlayMode.Sequence
+                        } else {
+                            PlayMode.RepeatOne
+                        }
+                        engine.setMode(next)
+                        onNotice(next.label)
+                    },
+                )
+            }
+            // .p-tools：宽336、gap8、margin-top16；四竖排 tile
+            // （队列/音质/歌词/音效）高64、圆角16、surfaceContainerLow、
+            // icon24 上 + label12 下，音质 label primary 色加粗。
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.width(Contract.PLAYER_INNER_WIDTH_DP.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ToolTile(
+                    icon = Symbols.Material.Rounded.Filled.QueueMusic,
+                    label = if (state.queue.isEmpty()) {
+                        "队列"
+                    } else {
+                        "队列 ${state.queue.size}"
+                    },
+                    modifier = Modifier.weight(1f),
+                    onClick = { showQueue = true },
+                )
+                Box(Modifier.weight(1f)) {
+                    val qualityShort = (state.actualQuality ?: state.quality)
+                        .label.removeSuffix("音质")
+                    ToolTile(
+                        icon = Symbols.Material.Rounded.Filled.HighQuality,
+                        label = if (state.qualityAuto) {
+                            if (state.actualQuality == null) {
+                                "自动"
                             } else {
-                                state.actualQuality?.badge ?: state.quality.badge
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    CanvasDropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
-                        // 自动档 + 当前档勾选（自查 C 段）
+                                "自动·$qualityShort"
+                            }
+                        } else {
+                            qualityShort
+                        },
+                        labelPrimary = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { qualityMenu = true },
+                    )
+                    CanvasDropdownMenu(
+                        expanded = qualityMenu,
+                        onDismissRequest = { qualityMenu = false },
+                    ) {
                         CanvasDropdownMenuItem(
-                            text = { Text("自动（无损优先）", style = MaterialTheme.typography.labelLarge) },
+                            text = {
+                                Text(
+                                    "自动（无损优先）",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
                             leadingIcon = if (state.qualityAuto) {
                                 {
                                     Icon(
@@ -340,10 +389,14 @@ fun PlayerPane(
                         )
                         AudioQuality.entries.forEach { quality ->
                             CanvasDropdownMenuItem(
-                                text = { Text("${quality.label} ${quality.badge}", style = MaterialTheme.typography.labelLarge) },
+                                text = {
+                                    Text(
+                                        "${quality.label} ${quality.badge}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
                                 leadingIcon = if (
-                                    !state.qualityAuto &&
-                                    quality == state.quality
+                                    !state.qualityAuto && quality == state.quality
                                 ) {
                                     {
                                         Icon(
@@ -363,55 +416,21 @@ fun PlayerPane(
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(
-                    onClick = { showQueue = true },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(Symbols.Material.Rounded.Filled.QueueMusic, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("队列 ${state.queue.size}", style = MaterialTheme.typography.labelLarge)
-                }
-                FilledTonalButton(
+                ToolTile(
+                    icon = Symbols.Material.Rounded.Filled.Lyrics,
+                    label = "歌词",
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         if (song == null) onNotice("先选一首歌再看歌词") else onOpenLyrics()
                     },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.Lyrics,
-                        contentDescription = null,
-                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("歌词", style = MaterialTheme.typography.labelLarge)
-                }
-                FilledTonalButton(
+                )
+                ToolTile(
+                    icon = Symbols.Material.Rounded.Filled.GraphicEq,
+                    label = "音效",
+                    modifier = Modifier.weight(1f),
                     onClick = { showEqualizer = true },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.GraphicEq,
-                        contentDescription = null,
-                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("音效", style = MaterialTheme.typography.labelLarge)
-                }
+                )
             }
-            Spacer(Modifier.weight(1f))
-            Text(
-                when {
-                    song == null -> "搜索选歌开始播放 · ${Contract.SLOGAN}"
-                    state.isBuffering -> "缓冲中…"
-                    else -> "${state.mode.label} · ${if (state.qualityAuto) "自动" else state.quality.label}" +
-                        (state.actualQuality?.let { "（实际${it.label}）" } ?: "")
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 
@@ -432,6 +451,98 @@ fun PlayerPane(
     }
 }
 
+/** .controls .mode：48 圆、icon24；选中 primary + 底部 4dp 圆点（bottom:4）。 */
+@Composable
+private fun ModeButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(Contract.MODE_BUTTON_DP.dp)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+        )
+        if (selected) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp)
+                    .size(4.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                ) {}
+            }
+        }
+    }
+}
+
+/** .p-tools .tool：竖排 tile 高64、圆角16、surfaceContainerLow、icon24+label12。 */
+@Composable
+private fun ToolTile(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    labelPrimary: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .height(Contract.TOOL_TILE_MIN_HEIGHT_DP.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = Contract.TOOL_LABEL_FONT_SP.sp,
+                    fontWeight = if (labelPrimary) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.SemiBold
+                    },
+                ),
+                color = if (labelPrimary) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** 封面横滑切歌：跟手位移，松手过阈值切歌、未过弹簧回位（spatial default 近似）。 */
 @Composable
 private fun CoverWithSwipe(
@@ -442,8 +553,6 @@ private fun CoverWithSwipe(
     onSwipePrevious: () -> Unit,
 ) {
     var dragX by remember { mutableFloatStateOf(0f) }
-    // 位移走 spatial 轨：封面跟手/回位取 defaultSpatial
-    // （官方 expressive 380/0.8），自查 B 段纠轨。
     val animatedX by animateFloatAsState(
         targetValue = dragX,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -477,31 +586,54 @@ private fun CoverWithSwipe(
             shape = RoundedCornerShape(Contract.COVER_CORNER_DP.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = "专辑封面",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "随听",
-                            style = MaterialTheme.typography.headlineLargeEmphasized,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            Contract.SLOGAN,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        EqBars(isPlaying = isPlaying)
+            Box(Modifier.fillMaxSize()) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "专辑封面",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                "随听",
+                                style = MaterialTheme.typography
+                                    .headlineLargeEmphasized,
+                                color = MaterialTheme.colorScheme
+                                    .onPrimaryContainer,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                Contract.SLOGAN,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme
+                                    .onPrimaryContainer,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            EqBars(isPlaying = isPlaying)
+                        }
                     }
                 }
+                // .p-cover .cs：NOW PLAYING 左上 left20 top16，
+                // 11/700 letter-spacing .14em（封面压字 inverseOnSurface，
+                // 登记例外同 Hero）。封面裁切不动（白边为原图自带）。
+                Text(
+                    "NOW PLAYING",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = Contract.COVER_LABEL_FONT_SP.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.14.em,
+                    ),
+                    color = coverTextColor(0.9f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 20.dp, top = 16.dp),
+                )
             }
         }
     }
@@ -527,7 +659,13 @@ private fun rememberCoverBitmap(url: String): ImageBitmap? {
     return bitmap
 }
 
-/** 官方波浪进度 + 点按/拖动 seek。轨高 6dp（合同 5–8 档内）。 */
+/**
+ * 官方波浪进度 + 点按/拖动 seek（v14 .wave：容器高28、svg 高20、
+ * stroke5、已播 primary 未播 secondaryContainer；.wthumb 竖 pill
+ * 6×30 primary + 5dp surface 光环叠加——material3 1.5.0 无带
+ * thumb 的 wavy slider，登记 contract.json registeredGaps）。
+ * 触控区 48 高（合同 touch target），波浪区居中 28。
+ */
 @Composable
 private fun WavySeekBar(
     positionMs: Long,
@@ -541,9 +679,12 @@ private fun WavySeekBar(
         ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val density = LocalDensity.current
     val strokePx = with(density) { Contract.WAVY_TRACK_HEIGHT_DP.dp.toPx() }
+    val haloWidthPx = with(density) {
+        (Contract.WAVE_THUMB_WIDTH_DP + 10).dp.toPx()
+    }
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(Contract.PLAYER_INNER_WIDTH_DP.dp)
             .height(Contract.TOUCH_TARGET_MIN_DP.dp)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(enabled, durationMs) {
@@ -569,14 +710,53 @@ private fun WavySeekBar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        LinearWavyProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier.fillMaxWidth().height(12.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.secondaryContainer,
-            stroke = Stroke(width = strokePx),
-            trackStroke = Stroke(width = strokePx),
-        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(Contract.WAVE_CONTAINER_HEIGHT_DP.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            LinearWavyProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Contract.WAVE_SVG_HEIGHT_DP.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                stroke = Stroke(width = strokePx),
+                trackStroke = Stroke(width = strokePx),
+            )
+            // .wthumb：6×30 竖 pill + 5px surface 光环（外框 16×40）
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .offset {
+                        IntOffset(
+                            (fraction * widthPx - haloWidthPx / 2).roundToInt(),
+                            0,
+                        )
+                    }
+                    .size(
+                        width = (Contract.WAVE_THUMB_WIDTH_DP + 10).dp,
+                        height = (Contract.WAVE_THUMB_HEIGHT_DP + 10).dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(percent = 50),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {}
+                Surface(
+                    modifier = Modifier.size(
+                        width = Contract.WAVE_THUMB_WIDTH_DP.dp,
+                        height = Contract.WAVE_THUMB_HEIGHT_DP.dp,
+                    ),
+                    shape = RoundedCornerShape(percent = 50),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {}
+            }
+        }
     }
 }
 

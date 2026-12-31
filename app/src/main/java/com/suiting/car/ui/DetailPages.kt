@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.ArtistAlbum
 import com.suiting.car.kugou.ArtistDetail
 import com.suiting.car.kugou.FmClassGroup
@@ -1246,12 +1248,19 @@ private fun ArtistPage(
                     ) {
                         Text(
                             "歌手",
-                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.14.em,
+                            ),
                             color = coverTextColor(0.9f),
                         )
                         Text(
                             artist?.name?.takeIf { it.isNotEmpty() } ?: route.title,
-                            style = MaterialTheme.typography.headlineLargeEmphasized,
+                            style = MaterialTheme.typography.headlineLargeEmphasized
+                            .copy(
+                                fontSize = Contract.HERO_TITLE_FONT_SP.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
                             color = coverTextColor(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

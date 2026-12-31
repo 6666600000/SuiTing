@@ -9,7 +9,7 @@
     "PLAYER_PANE_WIDTH_DP": 384,
     "COVER_SIZE_DP": 320,
     "COVER_CORNER_DP": 28,
-    "PLAY_BUTTON_DP": 88,
+    "PLAY_BUTTON_DP": 80,
     "SIDE_BUTTON_DP": 56,
     "TOUCH_TARGET_MIN_DP": 48,
     "QR_CARD_DP": 300,
@@ -19,7 +19,7 @@
     "SHAPE_LARGE_DP": 16,
     "SHAPE_LARGE_INCREASED_DP": 20,
     "SHAPE_EXTRA_LARGE_DP": 28,
-    "WAVY_TRACK_HEIGHT_DP": 6,
+    "WAVY_TRACK_HEIGHT_DP": 5,
     "BLUETOOTH_LYRIC_LEAD_MS": 400,
     "CAROUSEL_HEIGHT_DP": 216,
     "HERO_HEIGHT_DP": 252,
@@ -63,7 +63,30 @@
     "PLAYER_PADDING_END_DP": 4,
     "PLAYER_PADDING_BOTTOM_DP": 24,
     "PLAYER_PADDING_START_DP": 24,
-    "PANE_PADDING_HORIZONTAL_DP": 32
+    "PANE_PADDING_HORIZONTAL_DP": 32,
+    "WAVE_CONTAINER_HEIGHT_DP": 28,
+    "WAVE_SVG_HEIGHT_DP": 20,
+    "WAVE_THUMB_WIDTH_DP": 6,
+    "WAVE_THUMB_HEIGHT_DP": 30,
+    "PANE_PADDING_START_DP": 28,
+    "PLAYER_INNER_WIDTH_DP": 336,
+    "MODE_BUTTON_DP": 48,
+    "PLAY_ICON_DP": 40,
+    "TOOL_TILE_MIN_HEIGHT_DP": 64,
+    "TOOL_LABEL_FONT_SP": 12,
+    "RAIL_TOP_PADDING_DP": 20,
+    "RAIL_GAP_DP": 12,
+    "RAIL_ITEM_MIN_HEIGHT_DP": 56,
+    "PANE_TITLE_FONT_SP": 32,
+    "CAROUSEL_TITLE_FONT_SP": 26,
+    "CAROUSEL_SMALL_TITLE_FONT_SP": 18,
+    "CAROUSEL_LABEL_FONT_SP": 12,
+    "COVER_LABEL_FONT_SP": 11,
+    "QUICK_TITLE_FONT_SP": 15,
+    "QUICK_SUBTITLE_FONT_SP": 13,
+    "RAIL_ITEM_WIDTH_DP": 72,
+    "DISCOVER_PLAYLIST_COVER_HEIGHT_DP": 130,
+    "HERO_TITLE_FONT_SP": 40
   },
   "shapeLadderDp": [
     4,
@@ -81,8 +104,7 @@
   "deviations": [
     "eq-bar now-playing animation (user kept 2026-12-30)",
     "vertical EQ sliders (user kept)",
-    "organic blob shapes (user kept)",
-    "play button 88dp large tier for driving"
+    "organic blob shapes (user kept)"
   ],
   "motion": {
     "scheme": "expressive",
@@ -128,21 +150,17 @@
     "IME adjustResize: keyboard shrinks safe area, CarCanvas density-scales to remaining width; search field visibility with keyboard owed on device",
     "fontScale locked 1f: system font scaling does not change contract type scale on car",
     "cleartext global true aligned with original shiyin AndroidManifest usesCleartextTraffic=true: runtime cover/play URLs are http on CDN hosts outside any allowlist; narrowing to two domains in 0.7.x broke playback (0.6.0 ok, 0.7.4 cannot play), gate asserts manifest stays true",
-    "density scaling fills width (user 2027-01-01 screenshot fix): layout constant 1280x720dp at any screen width; taller panels centre vertically with surface-colour bands"
+    "density scaling fills width (user 2027-01-01 screenshot fix): layout constant 1280x720dp at any screen width; taller panels centre vertically with surface-colour bands",
+    "play button correction 2027-01-01: v14 home CSS .controls .playbtn is 80x80 icon40; previous contract PLAY_BUTTON_DP=88 was a mis-registered deviation, corrected to 80 (controls total 48+56+80+56+48+4x12=336 = p-title/p-prog/p-tools width)",
+    "home subtitle nickname: pane-head subtitle is account displayName (profile nickname) + slogan; screenshot value is the user nickname, kept as nickname + slogan per contract shape",
+    "wavy seek thumb: material3 1.5.0 has LinearWavyProgressIndicator but no wavy slider with thumb; official wave kept (stroke5/svg20/container28) plus contract .wthumb pill 6x30 primary with 5dp surface halo overlaid",
+    "quick icon shapes: v14 sh-a/b/c/d organic border-radius blobs mapped to official MaterialShapes (Cookie4Sided/Clover4Leaf/Heart/PuffyDiamond) with contract colour roles secondary/tertiary/error/surfaceContainerHighest containers"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
   "scaling": "car density scaling 1280x720 logical dp (2560x1440 design area): LocalDensity density = availableWidthPx / 1280 after WindowInsets.safeDrawing deduction, layout always renders at 1280x720 contract dp and fills screen width, no letterbox, no stretch; height centred at same density",
   "insets": "Shell CarCanvas deducts WindowInsets.safeDrawing (status/navigation bars, and Flyme dock if reported as inset) then density-scales 1280x720 canvas to fill remaining width; MainActivity enableEdgeToEdge; design area 1280x720; whether Flyme dock reports as inset to verify on car",
   "viaDefault": {
-    "RAIL_INDICATOR_WIDTH_DP": {
-      "component": "NavigationRailItem",
-      "reason": "official NavigationRailItem indicator default 56x32, no size override in code"
-    },
-    "RAIL_INDICATOR_HEIGHT_DP": {
-      "component": "NavigationRailItem",
-      "reason": "official NavigationRailItem indicator default 56x32, no size override in code"
-    },
     "FILTER_CHIP_HEIGHT_DP": {
       "component": "FilterChip",
       "reason": "official FilterChip body height default 32 with 48 touch placeholder; no forced height anywhere after audit C"
@@ -221,12 +239,6 @@
       "reason": "tag group label column width"
     },
     {
-      "file": "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt",
-      "value": 220,
-      "count": 1,
-      "reason": "featured wide card height"
-    },
-    {
       "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
       "value": 64,
       "count": 2,
@@ -273,12 +285,6 @@
       "value": 160,
       "count": 1,
       "reason": "lyric list vertical content padding (half-pane centring)"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
-      "value": 44,
-      "count": 1,
-      "reason": "play button icon 44 inside 88 button"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
@@ -410,7 +416,7 @@
       "sizeDp": 24,
       "largeDp": 28
     },
-    "playButtonDp": 88,
+    "playButtonDp": 80,
     "sideButtonDp": 56,
     "eqSheetHeightDp": 640,
     "splash": {
@@ -452,7 +458,7 @@
       12,
       16
     ],
-    "emphasized": "official *Emphasized tokens replace hand-added Bold/SemiBold; lyric current ExtraBold + lyric sizes 21/30/15 are lyric spec exceptions"
+    "emphasized": "official *Emphasized tokens replace hand-added Bold/SemiBold; lyric current ExtraBold + lyric sizes 21/30/15 are lyric spec exceptions; pane-head title 32/800 per v14 screen inline style (headlineLargeEmphasized + ExtraBold, shared paneTitleStyle)"
   },
   "spacing": {
     "playerPaddingDp": {

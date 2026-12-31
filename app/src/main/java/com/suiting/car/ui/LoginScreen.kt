@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
@@ -130,13 +131,27 @@ fun LoginScreen(
         onDispose { machine.cancel() }
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(32.dp)) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 24.dp,
+            bottom = 24.dp,
+        ),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp)) {
-                Icon(Symbols.Material.Rounded.Filled.ArrowBack, contentDescription = "返回")
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
+            ) {
+                Icon(
+                    Symbols.Material.Rounded.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
+                )
             }
-            Spacer(Modifier.width(8.dp))
-            Text("登录", style = MaterialTheme.typography.headlineLargeEmphasized)
+            Spacer(Modifier.width(12.dp))
+            Text("登录", style = paneTitleStyle())
         }
         Spacer(Modifier.height(24.dp))
         Row(

@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.SongInfo
 import com.suiting.car.player.PlayerEngine
 import kotlinx.coroutines.launch
@@ -175,13 +177,20 @@ fun SongListScaffold(
                     if (!heroKicker.isNullOrEmpty()) {
                         Text(
                             heroKicker,
-                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.14.em,
+                            ),
                             color = coverTextColor(0.9f),
                         )
                     }
                     Text(
                         title,
-                        style = MaterialTheme.typography.headlineLargeEmphasized,
+                        style = MaterialTheme.typography.headlineLargeEmphasized
+                            .copy(
+                                fontSize = Contract.HERO_TITLE_FONT_SP.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
                         color = coverTextColor(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

@@ -40,6 +40,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,11 +68,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.SongInfo
 import kotlin.math.min
@@ -120,6 +123,22 @@ data class ContentRoute(
     }
 }
 
+/**
+ * pane-head 标题字阶（v14 各主屏内联 font-size:32px;font-weight:800）：
+ * headlineLargeEmphasized 32 + ExtraBold，全站一级/二级页头共用，
+ * 不许各页自选字阶（2027-01-01 首页量测同类审计）。
+ */
+@Composable
+fun paneTitleStyle(): TextStyle =
+    MaterialTheme.typography.headlineLargeEmphasized.copy(
+        fontSize = Contract.PANE_TITLE_FONT_SP.sp,
+        fontWeight = FontWeight.ExtraBold,
+    )
+
+/**
+ * .secrow：min-height48、h3 22/700、more 14/700 primary +
+ * refresh 图标 20 在文字后（v14 首页「换一批」形态）。
+ */
 @Composable
 fun SectionTitle(
     title: String,
@@ -129,28 +148,37 @@ fun SectionTitle(
     showActionIcon: Boolean = true,
 ) {
     Row(
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().heightIn(min = Contract.TOUCH_TARGET_MIN_DP.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleLargeEmphasized,
+            style = MaterialTheme.typography.titleLargeEmphasized
+                .copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onAction != null) {
             TextButton(
                 onClick = onAction,
                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                contentPadding = androidx.compose.foundation.layout
+                    .PaddingValues(horizontal = 8.dp),
             ) {
+                Text(
+                    actionLabel,
+                    style = MaterialTheme.typography.bodyMedium
+                        .copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 if (showActionIcon) {
+                    Spacer(Modifier.width(2.dp))
                     Icon(
                         Symbols.Material.Rounded.Filled.Refresh,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
                 }
-                Text(actionLabel, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -387,16 +415,20 @@ fun SecondaryHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconButton(
+        FilledTonalIconButton(
             onClick = onBack,
             modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
         ) {
-            Icon(Symbols.Material.Rounded.Filled.ArrowBack, contentDescription = "返回")
+            Icon(
+                Symbols.Material.Rounded.Filled.ArrowBack,
+                contentDescription = "返回",
+                modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
+            )
         }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineLargeEmphasized,
+                style = paneTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -423,12 +455,13 @@ fun PlaylistCard(
     onOpen: () -> Unit,
     onDirectPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    coverHeightDp: Int = Contract.PLAYLIST_COVER_HEIGHT_DP,
 ) {
     Column(modifier.clickable { onOpen() }) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                .height(coverHeightDp.dp)
                 .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
         ) {
             CoverImage(
@@ -694,11 +727,9 @@ fun SongRow(
     ) {
         Text(
             song.name,
-            style = if (isCurrent) {
-                MaterialTheme.typography.titleMediumEmphasized
-            } else {
-                MaterialTheme.typography.titleMedium
-            },
+            // .grow .tt b 16/600（播放行同字阶，靠容器色+EQ 区分）
+            style = MaterialTheme.typography.titleMediumEmphasized
+                .copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

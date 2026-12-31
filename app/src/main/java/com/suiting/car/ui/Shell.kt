@@ -27,6 +27,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,8 +49,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -80,6 +79,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.PlayerEngine
@@ -344,25 +344,75 @@ private fun ShellContent(
     ) {
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize()) {
-        NavigationRail(
-            modifier = Modifier.width(Contract.RAIL_WIDTH_DP.dp).fillMaxHeight(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        // v14 .rail：宽80、padding20/0/16、gap12 紧凑顶排；
+        // .railitem 宽72 min-height56、指示器56×32 secondaryContainer、
+        // icon24、label12/600。官方 NavigationRail 默认分布使
+        // item pitch 约84dp（2027-01-01 截图量测），改合同紧凑
+        // 顶排（指示器形态/色角色与官方一致，账号入口在首页页头）。
+        Column(
+            Modifier
+                .width(Contract.RAIL_WIDTH_DP.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(top = Contract.RAIL_TOP_PADDING_DP.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Contract.RAIL_GAP_DP.dp),
         ) {
-            // v14 rail：无标题/无账号键，home/explore/search/
-            // library_music/settings 五项（账号入口在首页页头）。
-            Spacer(Modifier.height(24.dp))
             Destination.entries.forEach { dest ->
-                NavigationRailItem(
-                    selected = destination == dest && !showLogin && !showLyrics && currentRoute == null,
-                    onClick = {
-                        destinationName = dest.name
-                        showLogin = false
-                        showLyrics = false
-                        routeStack = emptyList()
-                    },
-                    icon = { Icon(dest.icon, contentDescription = dest.label) },
-                    label = { Text(dest.label, style = MaterialTheme.typography.labelLarge) },
-                )
+                val selected = destination == dest && !showLogin &&
+                    !showLyrics && currentRoute == null
+                Column(
+                    Modifier
+                        .width(Contract.RAIL_ITEM_WIDTH_DP.dp)
+                        .heightIn(min = Contract.RAIL_ITEM_MIN_HEIGHT_DP.dp)
+                        .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp))
+                        .clickable {
+                            destinationName = dest.name
+                            showLogin = false
+                            showLyrics = false
+                            routeStack = emptyList()
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(
+                                width = Contract.RAIL_INDICATOR_WIDTH_DP.dp,
+                                height = Contract.RAIL_INDICATOR_HEIGHT_DP.dp,
+                            )
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    androidx.compose.ui.graphics.Color.Transparent
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            dest.icon,
+                            contentDescription = dest.label,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                        )
+                    }
+                    Text(
+                        dest.label,
+                        style = MaterialTheme.typography.labelMedium
+                            .copy(fontWeight = FontWeight.SemiBold),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
         }
 
@@ -568,8 +618,8 @@ fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "eq")
     val phases = listOf(0, 180, 360)
     Row(
-        modifier.height(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier.height(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         phases.forEachIndexed { index, offset ->
@@ -582,10 +632,10 @@ fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
                 ),
                 label = "eqBar$index",
             )
-            val heightDp = if (isPlaying) (6 + 18 * fraction) else 6f
+            val heightDp = if (isPlaying) (5 + 11 * fraction) else 6f
             Box(
                 Modifier
-                    .width(5.dp)
+                    .width(4.dp)
                     .height(heightDp.dp)
                     .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp))
                     .background(MaterialTheme.colorScheme.primary),

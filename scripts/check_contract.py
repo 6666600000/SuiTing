@@ -379,7 +379,7 @@ OFFICIAL_COMPONENT_SPECS = {
         "scrimAlpha": 0.42,
     },
     "icon": {"sizeDp": 24, "largeDp": 28},
-    "playButtonDp": 88,
+    "playButtonDp": 80,  # 2027-01-01 更正：v14 首页 CSS 80，88 为误登记
     "sideButtonDp": 56,
     "eqSheetHeightDp": 640,
     "splash": {"blobDp": 120, "iconDp": 64},

@@ -1,4 +1,4 @@
-// 批3 首页/发现。规格：v14 首页屏（轮播 Hero 216 + 形状快捷 + 推荐歌曲）、
+// 批3 首页/发现。规格：v14 首页屏（三卡轮播 216 + 形状快捷 + 推荐歌曲 glist）、
 // 发现屏（ButtonGroup 四页签歌单/专辑/歌手/电台 + 精选宽卡/FilterChip/网格）；功能口径对 KuPlay
 // home_page.dart 数据装配（每日推荐/推荐歌单/新歌速递/推荐歌曲卡并发、
 // 单组失败不拖垮首屏）与 recommended_playlists_page.dart（标签分组发现）。
@@ -39,15 +39,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +70,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.ArtistAlbum
 import com.suiting.car.kugou.DailyRecommend
 import com.suiting.car.kugou.PlaylistSummary
@@ -187,11 +190,14 @@ fun HomePage(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
+            // .pane padding:24px 32px 24px 28px、gap:16
             contentPadding = PaddingValues(
-                horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-                vertical = 24.dp,
+                start = Contract.PANE_PADDING_START_DP.dp,
+                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                top = 24.dp,
+                bottom = 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 // 页头 + account_circle 账号入口（v14；rail 无账号键）
@@ -203,13 +209,14 @@ fun HomePage(
                 ) {
                     Column(
                         Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        // pane-head h2 32/800；副标题 14 onSurfaceVariant
+                        // （昵称 + slogan，昵称来源 profile，登记合同）
                         Text(
                             greetingForHour(java.util.Calendar.getInstance()
                                 .get(java.util.Calendar.HOUR_OF_DAY)),
-                            style = MaterialTheme.typography
-                                .headlineLargeEmphasized,
+                            style = paneTitleStyle(),
                         )
                         Text(
                             "$accountLabel · ${Contract.SLOGAN}",
@@ -217,7 +224,8 @@ fun HomePage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(
+                    // 头像 iconbtn tonal large 56（图标 28）
+                    FilledTonalIconButton(
                         onClick = {
                             if (account?.isLoggedIn == true) {
                                 openRoute(
@@ -231,7 +239,7 @@ fun HomePage(
                             }
                         },
                         modifier = Modifier.size(
-                            Contract.TOUCH_TARGET_MIN_DP.dp,
+                            Contract.ICON_BUTTON_LARGE_DP.dp,
                         ),
                     ) {
                         Icon(
@@ -285,26 +293,86 @@ fun HomePage(
                     item {
                         QuickRow(openRoute = openRoute)
                     }
-                    if (data.playlists.isNotEmpty()) {
-                        item { SectionTitle("推荐歌单") }
-                        items(data.playlists.take(12).chunked(4)) { rowPlaylists ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                rowPlaylists.forEach { playlist ->
-                                    PlaylistCard(
-                                        playlist = playlist,
-                                        onOpen = { openRoute(playlist.toRoute()) },
-                                        onDirectPlay = {
-                                            scope.launch {
-                                                directPlayPlaylist(
-                                                    engine, playlist, false, onNotice,
-                                                )
-                                            }
+                    // .secrow「推荐歌曲」+ 换一批 refresh + .glist 歌曲行
+                    // （min72 分段圆角、thumb48 r12、标题16/600、副14、
+                    // dur14、more_vert、播放行 secondaryContainer+eq）。
+                    // 数据：推荐歌曲卡曲目展平去重，空则新歌速递兜底；
+                    // 换一批 refreshKey++ 真刷新。推荐歌单网格在发现页
+                    // 「编辑精选」（合同发现屏），首页不重复。
+                    val recommendedSongs = data.cards
+                        .flatMap { it.songs }
+                        .distinctBy { it.hash.ifEmpty { it.name } }
+                        .ifEmpty { data.topSongs }
+                        .take(6)
+                    if (recommendedSongs.isNotEmpty()) {
+                        item {
+                            SectionTitle(
+                                "推荐歌曲",
+                                actionLabel = "换一批",
+                                onAction = { refreshKey++ },
+                            )
+                        }
+                        item {
+                            Column(
+                                verticalArrangement = Arrangement
+                                    .spacedBy(2.dp),
+                            ) {
+                                recommendedSongs.forEachIndexed { index, song ->
+                                    SongRow(
+                                        song = song,
+                                        isCurrent = song.hash.isNotEmpty() &&
+                                            song.hash ==
+                                            playerState.current?.hash,
+                                        isPlaying = playerState.isPlaying,
+                                        groupIndex = index,
+                                        groupCount = recommendedSongs.size,
+                                        onClick = {
+                                            engine.playQueue(
+                                                recommendedSongs, index,
+                                            )
+                                            onNotice("播放「${song.name}」")
                                         },
-                                        modifier = Modifier.weight(1f),
+                                        onPlayNext = {
+                                            engine.playNext(listOf(song))
+                                            onNotice("下一首播放「${song.name}」")
+                                        },
+                                        onOpenArtist = song.singers
+                                            .firstOrNull { it.id.isNotEmpty() }
+                                            ?.let { artist ->
+                                                {
+                                                    openRoute(
+                                                        ContentRoute(
+                                                            kind = RouteKind.Artist,
+                                                            id = artist.id,
+                                                            title = artist.name,
+                                                            coverUrl = artist
+                                                                .singerPic
+                                                                .takeIf {
+                                                                    it.isNotEmpty()
+                                                                },
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                        onOpenAlbum = song.albumId
+                                            .takeIf { it.isNotEmpty() && it != "0" }
+                                            ?.let { albumId ->
+                                                {
+                                                    openRoute(
+                                                        ContentRoute(
+                                                            kind = RouteKind.Album,
+                                                            id = albumId,
+                                                            title = song.albumName,
+                                                            coverUrl = song.image
+                                                                .takeIf {
+                                                                    it.isNotEmpty()
+                                                                },
+                                                            subtitle = song.singer,
+                                                        ),
+                                                    )
+                                                }
+                                            },
                                     )
-                                }
-                                repeat(4 - rowPlaylists.size) {
-                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -327,74 +395,63 @@ fun HomePage(
                                 showActionIcon = false,
                             )
                         }
-                        items(data.topSongs.take(6).chunked(2)) { rowSongs ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                rowSongs.forEach { song ->
-                                    SongRow(
-                                        song = song,
-                                        isCurrent = song.hash.isNotEmpty() &&
-                                            song.hash == playerState.current?.hash,
-                                        isPlaying = playerState.isPlaying,
-                                        onClick = {
-                                            val pool = data.topSongs
-                                            val index = pool.indexOfFirst {
-                                                it.hash == song.hash
+                        item {
+                            Column(
+                                verticalArrangement = Arrangement
+                                    .spacedBy(8.dp),
+                            ) {
+                                data.topSongs.take(6).chunked(2)
+                                    .forEach { rowSongs ->
+                                        Row(
+                                            horizontalArrangement =
+                                                Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            rowSongs.forEach { song ->
+                                                SongRow(
+                                                    song = song,
+                                                    isCurrent =
+                                                        song.hash.isNotEmpty() &&
+                                                            song.hash ==
+                                                            playerState.current
+                                                                ?.hash,
+                                                    isPlaying =
+                                                        playerState.isPlaying,
+                                                    onClick = {
+                                                        val pool = data.topSongs
+                                                        val index = pool
+                                                            .indexOfFirst {
+                                                                it.hash == song.hash
+                                                            }
+                                                        if (index >= 0) {
+                                                            engine.playQueue(
+                                                                pool, index,
+                                                            )
+                                                            onNotice(
+                                                                "播放「${song.name}」",
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    onPlayNext = {
+                                                        engine.playNext(
+                                                            listOf(song),
+                                                        )
+                                                        onNotice(
+                                                            "下一首播放「${song.name}」",
+                                                        )
+                                                    },
+                                                )
                                             }
-                                            if (index >= 0) {
-                                                engine.playQueue(pool, index)
-                                                onNotice("播放「${song.name}」")
+                                            if (rowSongs.size == 1) {
+                                                Spacer(Modifier.weight(1f))
                                             }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        onPlayNext = {
-                                            engine.playNext(listOf(song))
-                                            onNotice("下一首播放「${song.name}」")
-                                        },
-                                        onOpenArtist = song.singers
-                                            .firstOrNull { it.id.isNotEmpty() }
-                                            ?.let { artist ->
-                                                {
-                                                    openRoute(
-                                                        ContentRoute(
-                                                            kind = RouteKind.Artist,
-                                                            id = artist.id,
-                                                            title = artist.name,
-                                                            coverUrl = artist.singerPic
-                                                                .takeIf { it.isNotEmpty() },
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                        onOpenAlbum = song.albumId
-                                            .takeIf { it.isNotEmpty() && it != "0" }
-                                            ?.let { albumId ->
-                                                {
-                                                    openRoute(
-                                                        ContentRoute(
-                                                            kind = RouteKind.Album,
-                                                            id = albumId,
-                                                            title = song.albumName,
-                                                            coverUrl = song.image
-                                                                .takeIf { it.isNotEmpty() },
-                                                            subtitle = song.singer,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                    )
-                                }
-                                if (rowSongs.size == 1) Spacer(Modifier.weight(1f))
+                                        }
+                                    }
                             }
                         }
                     }
                     if (data.cards.isNotEmpty()) {
-                        item {
-                            SectionTitle(
-                                "推荐歌曲",
-                                actionLabel = "换一批",
-                                onAction = { refreshKey++ },
-                            )
-                        }
+                        item { SectionTitle("推荐歌曲卡", showActionIcon = false) }
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(data.cards, key = { it.cardId }) { card ->
@@ -442,10 +499,18 @@ internal fun PlaylistSummary.toRoute(): ContentRoute = ContentRoute(
 private data class CarouselItem(
     val title: String,
     val subtitle: String,
+    val label: String,
     val coverUrl: String?,
     val playlist: PlaylistSummary?,
 )
 
+/**
+ * 首页轮播（v14 .carousel 高216 gap12）：主卡 flex1.9 + 两张
+ * small flex.62 露出，圆角28；主卡左上 12sp letter-spacing 标签、
+ * 标题26/800 left24 bottom20、副14、播放钮56 right16 bottom16；
+ * small 卡标题18/800。无圆点。点主卡进详情、点播放钮直达播放
+ * （原行为），点 small 卡切换为主卡；5s 自动轮换主卡。
+ */
 @Composable
 private fun HomeCarousel(
     data: HomeData,
@@ -461,6 +526,7 @@ private fun HomeCarousel(
                     title = daily.title,
                     subtitle = daily.subtitle
                         ?: "${daily.songs.size} 首 · 为你更新",
+                    label = "每日推荐",
                     coverUrl = daily.coverUrl
                         ?: daily.songs.firstOrNull()?.image?.takeIf { it.isNotEmpty() },
                     playlist = null,
@@ -473,6 +539,7 @@ private fun HomeCarousel(
                     title = playlist.title,
                     subtitle = playlist.subtitleWithPlayCount()
                         .ifEmpty { "推荐歌单" },
+                    label = "推荐歌单",
                     coverUrl = playlist.coverUrl,
                     playlist = playlist,
                 ),
@@ -480,117 +547,149 @@ private fun HomeCarousel(
         }
     }
     if (items.isEmpty()) return
-    val pagerState = rememberPagerState(pageCount = { items.size })
+    var mainIndex by remember(items.size) { mutableIntStateOf(0) }
     LaunchedEffect(items.size) {
         while (true) {
             delay(5000)
-            if (items.size > 1 && !pagerState.isScrollInProgress) {
-                pagerState.animateScrollToPage(
-                    (pagerState.currentPage + 1) % items.size,
-                )
+            if (items.size > 1) {
+                mainIndex = (mainIndex + 1) % items.size
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(Contract.CAROUSEL_HEIGHT_DP.dp),
-            pageSpacing = 12.dp,
-        ) { page ->
-            val item = items[page]
+    val ordered = items.indices.map { items[(mainIndex + it) % items.size] }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(Contract.CAROUSEL_HEIGHT_DP.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ordered.take(3).forEachIndexed { position, item ->
+            val isMain = position == 0
             Box(
                 Modifier
+                    .weight(if (isMain) 1.9f else 0.62f)
                     .fillMaxSize()
                     .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp))
                     .clickable {
-                        if (item.playlist == null) onOpenDaily()
-                        else onOpenPlaylist(item.playlist)
+                        if (isMain) {
+                            if (item.playlist == null) {
+                                onOpenDaily()
+                            } else {
+                                onOpenPlaylist(item.playlist)
+                            }
+                        } else {
+                            mainIndex = items.indexOf(item)
+                        }
                     },
             ) {
                 CoverBackdrop(url = item.coverUrl)
                 HeroScrim()
+                if (isMain) {
+                    Text(
+                        item.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = Contract.CAROUSEL_LABEL_FONT_SP.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.14.em,
+                        ),
+                        color = coverTextColor(),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 24.dp, top = 18.dp),
+                    )
+                }
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(28.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(
+                            start = 24.dp,
+                            end = if (isMain) {
+                                Contract.PLAY_BUTTON_DP.dp
+                            } else {
+                                16.dp
+                            },
+                            bottom = 20.dp,
+                        ),
                 ) {
                     Text(
                         item.title,
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        style = MaterialTheme.typography.headlineSmallEmphasized
+                            .copy(
+                                fontSize = if (isMain) {
+                                    Contract.CAROUSEL_TITLE_FONT_SP.sp
+                                } else {
+                                    Contract.CAROUSEL_SMALL_TITLE_FONT_SP.sp
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
                         color = coverTextColor(),
-                        maxLines = 1,
+                        maxLines = if (isMain) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        item.subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = coverTextColor(0.92f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(20.dp)
-                        .size(Contract.SIDE_BUTTON_DP.dp)
-                        .clickable {
-                            if (item.playlist == null) onPlayDaily()
-                            else onDirectPlay(item.playlist)
-                        },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Symbols.Material.Rounded.Filled.PlayArrow,
-                            contentDescription = "播放${item.title}",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
+                    if (isMain) {
+                        Text(
+                            item.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = coverTextColor(0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            items.indices.forEach { index ->
-                Box(
-                    Modifier
-                        .padding(horizontal = 3.dp)
-                        .size(if (index == pagerState.currentPage) 10.dp else 8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (index == pagerState.currentPage) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
+                if (isMain) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 16.dp)
+                            .size(Contract.SIDE_BUTTON_DP.dp)
+                            .clickable {
+                                if (item.playlist == null) {
+                                    onPlayDaily()
+                                } else {
+                                    onDirectPlay(item.playlist)
+                                }
                             },
-                        ),
-                )
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Symbols.Material.Rounded.Filled.PlayArrow,
+                                contentDescription = "播放${item.title}",
+                                tint = MaterialTheme.colorScheme
+                                    .onPrimaryContainer,
+                                modifier = Modifier.size(
+                                    Contract.ICON_SIZE_LARGE_DP.dp,
+                                ),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+private enum class QuickShape { A, B, C, D }
+
 private data class QuickEntry(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
+    val shape: QuickShape,
     val onClick: () -> Unit,
 )
 
 /**
- * 首页快捷入口（v14 合同四项，自查 C 段）：我喜欢 favorite /
- * 私人 FM radio 无限播放（直达 PersonalFm）/ 排行榜 leaderboard
- * 飙升榜更新 / 最近播放 history 继续上次。我喜欢已登录打开 liked
+ * 首页快捷入口（v14 .quickrow/.quick：min72、padding12/14、圆角20
+ * r-li、gap12、ic48 四形状 sh-a/b/c/d、b15/700、span13）：
+ * 我喜欢 sh-c errorContainer / 私人 FM sh-b tertiaryContainer /
+ * 排行榜 sh-a secondaryContainer / 最近播放 sh-d
+ * surfaceContainerHighest。形状用官方 MaterialShapes 对应
+ * （登记 contract.json registeredGaps）。我喜欢已登录打开 liked
  * 歌单、未登录直达登录（不假装有数据）。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QuickRow(
     openRoute: (ContentRoute) -> Unit,
@@ -602,6 +701,7 @@ private fun QuickRow(
             "我喜欢",
             "收藏的歌",
             Symbols.Material.Rounded.Filled.Favorite,
+            QuickShape.C,
         ) {
             val liked = account?.likedPlaylist
             if (account?.isLoggedIn == true && liked != null) {
@@ -618,6 +718,7 @@ private fun QuickRow(
             "私人 FM",
             "无限播放",
             Symbols.Material.Rounded.Filled.Radio,
+            QuickShape.B,
         ) {
             openRoute(
                 ContentRoute(kind = RouteKind.PersonalFm, title = "私人 FM"),
@@ -627,6 +728,7 @@ private fun QuickRow(
             "排行榜",
             "飙升榜更新",
             Symbols.Material.Rounded.Filled.Leaderboard,
+            QuickShape.A,
         ) {
             openRoute(
                 ContentRoute(kind = RouteKind.RankList, title = "排行榜"),
@@ -636,21 +738,37 @@ private fun QuickRow(
             "最近播放",
             "继续上次",
             Symbols.Material.Rounded.Filled.History,
+            QuickShape.D,
         ) {
             openRoute(
                 ContentRoute(kind = RouteKind.Recent, title = "最近播放"),
             )
         },
     )
-    // 有机 blob 形状（已登记偏差保留）：四种不对称圆角轮换
-    val blobShapes = listOf(
-        RoundedCornerShape(topStart = 24.dp, topEnd = 8.dp, bottomEnd = 24.dp, bottomStart = 8.dp),
-        RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomEnd = 8.dp, bottomStart = 24.dp),
-        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomEnd = 8.dp, bottomStart = 8.dp),
-        RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
-    )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        entries.forEachIndexed { index, entry ->
+        entries.forEach { entry ->
+            val (shape, container, onContainer) = when (entry.shape) {
+                QuickShape.A -> Triple(
+                    MaterialShapes.Cookie4Sided.toShape(),
+                    MaterialTheme.colorScheme.secondaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                QuickShape.B -> Triple(
+                    MaterialShapes.Clover4Leaf.toShape(),
+                    MaterialTheme.colorScheme.tertiaryContainer,
+                    MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                QuickShape.C -> Triple(
+                    MaterialShapes.Heart.toShape(),
+                    MaterialTheme.colorScheme.errorContainer,
+                    MaterialTheme.colorScheme.onErrorContainer,
+                )
+                QuickShape.D -> Triple(
+                    MaterialShapes.PuffyDiamond.toShape(),
+                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                    MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -667,25 +785,32 @@ private fun QuickRow(
                     Box(
                         Modifier
                             .size(Contract.TOUCH_TARGET_MIN_DP.dp)
-                            .clip(blobShapes[index % blobShapes.size])
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .clip(shape)
+                            .background(container),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             entry.icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = onContainer,
+                            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
                         )
                     }
                     Column {
                         Text(
                             entry.title,
-                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            style = MaterialTheme.typography.titleMediumEmphasized
+                                .copy(
+                                    fontSize = Contract.QUICK_TITLE_FONT_SP.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
                             maxLines = 1,
                         )
                         Text(
                             entry.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = Contract.QUICK_SUBTITLE_FONT_SP.sp,
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
@@ -863,8 +988,12 @@ fun DiscoverPage(
 
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.padding(start = 32.dp, end = 32.dp, top = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            Modifier.padding(
+                start = Contract.PANE_PADDING_START_DP.dp,
+                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                top = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -873,7 +1002,7 @@ fun DiscoverPage(
             ) {
                 Text(
                     "发现",
-                    style = MaterialTheme.typography.headlineLargeEmphasized,
+                    style = paneTitleStyle(),
                     modifier = Modifier.weight(1f),
                 )
                 FilledTonalButton(
@@ -970,8 +1099,13 @@ private fun DiscoverPlaylistsTab(
     val scope = rememberCoroutineScope()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 16.dp,
+            bottom = 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             // 全部 + 分组标签（主题/语种/风格/年代/心情/场景，接口下发顺序）
@@ -1021,7 +1155,7 @@ private fun DiscoverPlaylistsTab(
                     )
                 }
                 item { SectionTitle("编辑精选") }
-                items(playlists.drop(1).chunked(4)) { rowPlaylists ->
+                items(playlists.drop(1).chunked(3)) { rowPlaylists ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         rowPlaylists.forEach { playlist ->
                             PlaylistCard(
@@ -1035,9 +1169,11 @@ private fun DiscoverPlaylistsTab(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
+                                coverHeightDp = Contract
+                                    .DISCOVER_PLAYLIST_COVER_HEIGHT_DP,
                             )
                         }
-                        repeat(4 - rowPlaylists.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(3 - rowPlaylists.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -1056,8 +1192,13 @@ private fun DiscoverAlbumsTab(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 16.dp,
+            bottom = 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { SectionTitle("新碟上架", showActionIcon = false) }
         when {
@@ -1090,7 +1231,7 @@ private fun DiscoverAlbumsTab(
                                     .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
                                     .clip(
                                         RoundedCornerShape(
-                                            Contract.SHAPE_LARGE_DP.dp,
+                                            Contract.SHAPE_LARGE_INCREASED_DP.dp,
                                         ),
                                     ),
                             )
@@ -1135,8 +1276,13 @@ private fun DiscoverSingersTab(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 16.dp,
+            bottom = 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { SectionTitle("热门歌手", showActionIcon = false) }
         when {
@@ -1223,6 +1369,11 @@ private fun TagChipRow(
     }
 }
 
+/**
+ * 发现精选卡（v14 .feat：横卡 gap20、surfaceContainerLow、圆角28、
+ * padding20；封面120×120 圆角16；标签12/700 ls.12em tertiary、
+ * 标题22/800、副14 onSurfaceVariant）。
+ */
 @Composable
 private fun FeaturedWideCard(
     playlist: PlaylistSummary,
@@ -1231,46 +1382,58 @@ private fun FeaturedWideCard(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
 ) {
-    Box(
-        Modifier
+    Surface(
+        modifier = Modifier
             .fillMaxWidth()
-            .height(220.dp)
-            .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp))
             .clickable { onOpen() },
+        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        CoverBackdrop(url = playlist.coverUrl)
-        HeroScrim()
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            Modifier.padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "$tagName · 精选",
-                style = MaterialTheme.typography.labelMediumEmphasized,
-                color = coverTextColor(0.9f),
+            CoverImage(
+                url = playlist.coverUrl,
+                contentDescription = playlist.title,
+                modifier = Modifier
+                    .size(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                    .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp)),
             )
-            Text(
-                playlist.title,
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                color = coverTextColor(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = listOfNotNull(
-                playlist.songCount?.takeIf { it > 0 }?.let { "${it}首" },
-                playlist.subtitleWithPlayCount().takeIf { it.isNotEmpty() },
-                playlist.intro?.takeIf { it.isNotEmpty() },
-            ).joinToString(" · ")
-            if (meta.isNotEmpty()) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    meta,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = coverTextColor(0.92f),
+                    "编辑精选",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.12.em,
+                    ),
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                Text(
+                    playlist.title,
+                    style = MaterialTheme.typography.titleLargeEmphasized
+                        .copy(fontWeight = FontWeight.ExtraBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val meta = listOfNotNull(
+                    playlist.songCount?.takeIf { it > 0 }?.let { "${it}首" },
+                    playlist.subtitleWithPlayCount().takeIf { it.isNotEmpty() },
+                    playlist.intro?.takeIf { it.isNotEmpty() },
+                ).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(

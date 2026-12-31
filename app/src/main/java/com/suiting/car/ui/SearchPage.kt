@@ -246,14 +246,16 @@ fun SearchPage(
         Modifier
             .fillMaxSize()
             .padding(
-                horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-                vertical = 24.dp,
+                start = Contract.PANE_PADDING_START_DP.dp,
+                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                top = 24.dp,
+                bottom = 24.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             "搜索",
-            style = MaterialTheme.typography.headlineLargeEmphasized,
+            style = paneTitleStyle(),
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),

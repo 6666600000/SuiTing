@@ -169,8 +169,10 @@ private fun SettingsScaffold(
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-            horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            vertical = 24.dp,
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 24.dp,
+            bottom = 24.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -183,7 +185,7 @@ private fun SettingsScaffold(
             ) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.headlineLargeEmphasized,
+                    style = paneTitleStyle(),
                     modifier = Modifier.weight(1f),
                 )
                 headerAction?.invoke()

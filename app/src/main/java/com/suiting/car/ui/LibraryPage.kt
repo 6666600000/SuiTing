@@ -123,15 +123,17 @@ fun LibraryPage(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-            horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            vertical = 24.dp,
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 24.dp,
+            bottom = 24.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "资料库",
-                style = MaterialTheme.typography.headlineLargeEmphasized,
+                style = paneTitleStyle(),
                 modifier = Modifier.weight(1f),
             )
             if (account != null && account.isLoggedIn) {
@@ -992,8 +994,10 @@ private fun AccountPage(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-            horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            vertical = 24.dp,
+            start = Contract.PANE_PADDING_START_DP.dp,
+            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            top = 24.dp,
+            bottom = 24.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
