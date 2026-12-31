@@ -762,11 +762,12 @@ private fun RankCategoryCard(
 // ---------------------------------------------------------------- 电台
 
 @Composable
-private fun RadioPage(
+internal fun RadioPage(
     engine: PlayerEngine,
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
     openRoute: (ContentRoute) -> Unit,
+    embedded: Boolean = false,
 ) {
     var groups by remember { mutableStateOf<List<FmClassGroup>>(emptyList()) }
     var recommended by remember { mutableStateOf<List<FmStation>>(emptyList()) }
@@ -868,7 +869,10 @@ private fun RadioPage(
         contentPadding = PaddingValues(32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        item { SecondaryHeader(title = "电台", onBack = onBack) }
+        // 发现页电台页签嵌入时不重复页头（自查 B 段四页签）
+        if (!embedded) {
+            item { SecondaryHeader(title = "电台", onBack = onBack) }
+        }
         item {
             // 私人 FM 宽卡（v14 电台屏）
             Surface(
@@ -1054,6 +1058,13 @@ private fun ArtistPage(
     val playerState by engine.state.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val account = LocalAccount.current
+    // 关注状态真数据（follow_list 同步结果）：已关注才明示；
+    // 未同步/未关注不可区分，不假报。关注/取关写接口原版核心
+    // 无实现、粉丝数/相似歌手无接口，登记 contract.json
+    // registeredGaps（自查 B 段），不做假按钮。
+    val isFollowed = account != null && account.isLoggedIn &&
+        account.follows.any { it.id == route.id }
 
     val selection = SongSelectionState(
         selecting = selecting,
@@ -1168,6 +1179,7 @@ private fun ArtistPage(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val meta = listOfNotNull(
+                            "已关注".takeIf { isFollowed },
                             "${albums.size} 张专辑".takeIf { albums.isNotEmpty() },
                             "${hotSongs.size} 首热门".takeIf { hotSongs.isNotEmpty() },
                             artist?.birthday?.takeIf { it.isNotEmpty() },

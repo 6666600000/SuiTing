@@ -111,6 +111,9 @@ object Contract {
     /** 主行动按钮高 56（官方按钮档 32/40/56/96/136 取 56；原硬编码 52 非官方档已改，A 段）。 */
     const val PRIMARY_BUTTON_HEIGHT_DP = 56
 
+    /** ButtonGroup 连接组 S 档高 40（官方 Expressive 尺寸档，发现四页签，自查 B 段）。 */
+    const val BUTTON_GROUP_HEIGHT_DP = 40
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

@@ -1079,7 +1079,26 @@ data class SearchArtistResult(
     val id: String,
     val name: String,
     val avatarUrl: String? = null,
-)
+) {
+    companion object {
+        /**
+         * artist.rs singer_list 条目解析（自查 B 段歌手发现）。
+         * 原版核心只有请求构造（dead_code，未接 Dart 解析），
+         * 字段名按酷狗歌手条目通行口径防御式多名兼容
+         * （singerid/singername/imgurl 等），实机响应待验。
+         */
+        fun fromSingerList(json: JsonElement): SearchArtistResult =
+            SearchArtistResult(
+                id = json.str("singerid", "singer_id", "author_id", "id") ?: "",
+                name = json.str(
+                    "singername", "singer_name", "author_name", "name",
+                ) ?: "未知歌手",
+                avatarUrl = normalizeImageUrl(
+                    json.str("imgurl", "sizable_avatar", "avatar", "pic", "img"),
+                ),
+            )
+    }
+}
 
 /** search_rank.dart SearchAlbumResult（歌手字段名 singer）。 */
 data class SearchAlbumResult(

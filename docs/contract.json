@@ -46,7 +46,8 @@
     "PANE_HEAD_MIN_HEIGHT_DP": 56,
     "TOOLBAR_MIN_HEIGHT_DP": 56,
     "ICON_BUTTON_LARGE_DP": 56,
-    "PRIMARY_BUTTON_HEIGHT_DP": 56
+    "PRIMARY_BUTTON_HEIGHT_DP": 56,
+    "BUTTON_GROUP_HEIGHT_DP": 40
   },
   "shapeLadderDp": [
     4,
@@ -64,6 +65,46 @@
     "vertical EQ sliders (user kept)",
     "organic blob shapes (user kept)",
     "play button 88dp large tier for driving"
+  ],
+  "motion": {
+    "scheme": "expressive",
+    "source": "MaterialExpressiveTheme(motionScheme=MotionScheme.expressive()), material3 1.5.0 locked via composeBom 2026.11.01; values are official MotionScheme.expressive tokens, code must take specs from MaterialTheme.motionScheme, no self-made spring tokens",
+    "spatial": {
+      "fast": {
+        "stiffness": 800,
+        "dampingRatio": 0.6
+      },
+      "default": {
+        "stiffness": 380,
+        "dampingRatio": 0.8
+      },
+      "slow": {
+        "stiffness": 200,
+        "dampingRatio": 0.8
+      }
+    },
+    "effects": {
+      "fast": {
+        "stiffness": 3800,
+        "dampingRatio": 1.0
+      },
+      "default": {
+        "stiffness": 1600,
+        "dampingRatio": 1.0
+      },
+      "slow": {
+        "stiffness": 800,
+        "dampingRatio": 1.0
+      }
+    },
+    "tracks": "spatial for position/size (may overshoot), effects for alpha/color (no overshoot); page transition AnimatedContent slide=slowSpatial fade=defaultEffects, lyric alpha=slowEffects, cover swipe=defaultSpatial, notice=fastSpatial+fastEffects, discover tab fade=default/fastEffects"
+  },
+  "registeredGaps": [
+    "artist follow/unfollow write API: original core has no implementation (api.json route catalogue only, no rust service), artist page shows real followed state from follow_list only, no fake button (audit B)",
+    "artist fans count: artist_detail model has no fans field in original Dart parsing, not shown rather than guessed (audit B)",
+    "similar artists: no endpoint in original core, not shown (audit B)",
+    "album discover top_album and singer discover singer_list: requests ported verbatim from original rust, response parsing defensive (original Dart never parsed them), device verification owed (audit B)",
+    "UPDATE_NOTES motion wording 'same-value tokens' is stale after expressive migration; fix wording in segment C version bump (audit B item 7, registered only)"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",

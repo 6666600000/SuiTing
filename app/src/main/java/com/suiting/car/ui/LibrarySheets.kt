@@ -165,7 +165,7 @@ fun AddToPlaylistSheet(
                         when {
                             account.loading -> LoadingState("正在同步歌单…")
                             account.error != null -> ErrorState(account.error!!) {
-                                scope.launch { account.refreshAll() }
+                                scope.launch { account.refreshAll(manual = true) }
                             }
                             else -> EmptyState(
                                 text = "暂无可加入的歌单",

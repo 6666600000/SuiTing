@@ -1,5 +1,6 @@
 // 批3 内容接口。规格出处（请求逐行对原版 Rust services，解析对 Dart 域方法）：
-// - discover.rs recommend_playlists/new_songs/recommend_songs/top_card/personal_fm
+// - discover.rs recommend_playlists/new_songs/recommend_songs/top_card/personal_fm/top_album
+// - artist.rs singer_list（歌手发现；原版 dead_code，解析防御式，实机待验）
 // - playlist.rs playlist_info/playlist_tracks；music_api_playlist.dart
 //   recommendedPlaylists/playlistTagGroups/playlistsByTag（getSpecial 免登录直连）
 // - rank.rs rank_list/rank_audio；music_api_rank.dart dailyRecommend/topSongs/
@@ -206,6 +207,90 @@ object ContentApi {
             buildRecommendPlaylistsRequest(client.session, categoryId, page)
         }
         return resultOf(root) { parseRecommendedPlaylists(it) }
+    }
+
+    /**
+     * discover.rs top_album（新碟上架，专辑发现，自查 B 段）。
+     * 请求逐字对原版：POST /musicadservice/v1/mobile_newalbum_sp，
+     * body apiver=20/token/page/pagesize/withpriv=1，Default 签名。
+     * 原版 Dart 未接此端点解析，响应按 ArtistAlbum 通行字段
+     * 防御式解析（pickList 首列表兜底），实机响应待验。
+     */
+    fun buildNewAlbumsRequest(
+        session: KgSession,
+        page: Long = 1,
+        pageSize: Long = 30,
+    ): KgRequest = KgRequest.get("/musicadservice/v1/mobile_newalbum_sp")
+        .jsonBody(
+            jsonObj(
+                "apiver" to 20L,
+                "token" to session.token,
+                "page" to page,
+                "pagesize" to pageSize,
+                "withpriv" to 1L,
+            ),
+        )
+        .signatureType(SignatureType.Default)
+
+    fun parseNewAlbums(root: JsonElement): List<ArtistAlbum> =
+        pickList(
+            root,
+            listOf("data", "albums", "list", "album_list"),
+            firstListFallback = true,
+        ).filter { it.isJsonObject }
+            .map { ArtistAlbum.fromJson(it) }
+            .filter { it.id.isNotEmpty() }
+            .distinctBy { it.id }
+
+    suspend fun newAlbums(
+        client: KgClient,
+        page: Long = 1,
+        pageSize: Long = 30,
+    ): KgApiResult<List<ArtistAlbum>> {
+        val root = client.send {
+            buildNewAlbumsRequest(client.session, page, pageSize)
+        }
+        return resultOf(root) { parseNewAlbums(it) }
+    }
+
+    /**
+     * artist.rs singer_list（歌手发现，自查 B 段）。
+     * 请求逐字对原版：GET /ocean/v6/singer/list，
+     * sextype/type/hotsize 参数，Default 签名；缺省值对
+     * api.json 路由目录（sextype=0/type=0/hotsize=200）。
+     * 原版核心此函数 dead_code 未接解析，响应防御式解析，
+     * 实机响应待验。
+     */
+    fun buildSingerListRequest(
+        sexType: Long = 0,
+        type: Long = 0,
+        hotSize: Long = 200,
+    ): KgRequest = KgRequest.get("/ocean/v6/singer/list")
+        .param("sextype", sexType.toString())
+        .param("type", type.toString())
+        .param("hotsize", hotSize.toString())
+        .signatureType(SignatureType.Default)
+
+    fun parseSingerList(root: JsonElement): List<SearchArtistResult> =
+        pickList(
+            root,
+            listOf("data", "singers", "singer_list", "list", "info"),
+            firstListFallback = true,
+        ).filter { it.isJsonObject }
+            .map { SearchArtistResult.fromSingerList(it) }
+            .filter { it.id.isNotEmpty() }
+            .distinctBy { it.id }
+
+    suspend fun singerList(
+        client: KgClient,
+        sexType: Long = 0,
+        type: Long = 0,
+        hotSize: Long = 200,
+    ): KgApiResult<List<SearchArtistResult>> {
+        val root = client.send {
+            buildSingerListRequest(sexType, type, hotSize)
+        }
+        return resultOf(root) { parseSingerList(it) }
     }
 
     /** discover.rs recommend_songs（每日推荐）。 */

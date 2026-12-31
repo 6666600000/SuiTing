@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.data.SessionStore
+import com.suiting.car.data.shouldSync
 import com.suiting.car.kugou.CloudDriveInfo
 import com.suiting.car.kugou.FollowArtist
 import com.suiting.car.kugou.LibraryGroups
@@ -72,8 +73,14 @@ class AccountController(
             else -> profile?.nickname ?: prefs.accountNickname ?: "酷狗账号已登录"
         }
 
-    /** 全量刷新账号数据（歌单/资料/VIP/云盘容量/关注并行；单项失败不拖垮整页）。 */
-    suspend fun refreshAll() {
+    /**
+     * 全量刷新账号数据（歌单/资料/VIP/云盘容量/关注并行；单项失败不拖垮整页）。
+     * 同步开关门控（自查 B 段）：自动入口（manual=false，默认）读
+     * prefs.syncPlaylists，关掉直接返回不发请求；手动入口
+     * （同步键/错误重试/打开开关）传 manual=true 放行。
+     */
+    suspend fun refreshAll(manual: Boolean = false) {
+        if (!shouldSync(prefs.syncPlaylists, manual)) return
         if (!isLoggedIn) {
             playlists = emptyList()
             profile = null
@@ -126,7 +133,8 @@ class AccountController(
         loading = false
     }
 
-    suspend fun refreshPlaylists(): Boolean {
+    suspend fun refreshPlaylists(manual: Boolean = false): Boolean {
+        if (!shouldSync(prefs.syncPlaylists, manual)) return false
         if (!isLoggedIn) return false
         return when (val r = runCatching {
             LibraryApi.userPlaylistsAll(client)
@@ -140,10 +148,17 @@ class AccountController(
         }
     }
 
-    /** 确保我喜欢曲目已加载（心形状态/取消收藏用）。 */
+    /**
+     * 确保我喜欢曲目已加载（心形状态/取消收藏用）。
+     * 同步关掉且尚未加载时不自动拉取（心形按未收藏显示，
+     * 点收藏走手动路径回读）；已加载缓存照常返回。
+     */
     suspend fun ensureLikedSongs(force: Boolean = false): List<SongInfo> {
+        if (!force && !prefs.syncPlaylists && likedLoadedForListId == null) {
+            return likedSongs
+        }
         val liked = likedPlaylist ?: run {
-            if (playlists.isEmpty()) refreshPlaylists()
+            if (playlists.isEmpty()) refreshPlaylists(manual = force)
             likedPlaylist
         } ?: return emptyList()
         if (!force && likedLoadedForListId == liked.id) return likedSongs
@@ -170,7 +185,7 @@ class AccountController(
         if (!isLoggedIn) return "登录后才能收藏，点右上账号扫码登录"
         if (song.hash.isEmpty()) return "这首歌暂不可收藏"
         val liked = likedPlaylist ?: run {
-            refreshPlaylists()
+            refreshPlaylists(manual = true)
             likedPlaylist
         } ?: return "未找到「我喜欢」歌单，同步后重试"
         val listId = liked.listId ?: return "「我喜欢」缺少 listid，同步后重试"
@@ -207,7 +222,7 @@ class AccountController(
     suspend fun favoriteSongs(songs: List<SongInfo>): String {
         if (!isLoggedIn) return "登录后才能收藏，点右上账号扫码登录"
         val liked = likedPlaylist ?: run {
-            refreshPlaylists()
+            refreshPlaylists(manual = true)
             likedPlaylist
         } ?: return "未找到「我喜欢」歌单，同步后重试"
         val listId = liked.listId ?: return "「我喜欢」缺少 listid，同步后重试"
@@ -258,7 +273,7 @@ class AccountController(
             LibraryApi.createPlaylist(client, trimmed)
         }.getOrNull()) {
             is KgApiResult.Success -> {
-                refreshPlaylists()
+                refreshPlaylists(manual = true)
                 "已新建歌单「$trimmed」"
             }
             is KgApiResult.Failure -> "新建失败 error_code=${r.errorCode ?: r.status}"
@@ -273,7 +288,7 @@ class AccountController(
             LibraryApi.collectPlaylist(client, name, gid)
         }.getOrNull()) {
             is KgApiResult.Success -> {
-                refreshPlaylists()
+                refreshPlaylists(manual = true)
                 "已收藏歌单「$name」"
             }
             is KgApiResult.Failure -> "收藏失败 error_code=${r.errorCode ?: r.status}"
@@ -287,7 +302,7 @@ class AccountController(
             LibraryApi.collectAlbum(client, name, albumId, singerId)
         }.getOrNull()) {
             is KgApiResult.Success -> {
-                refreshPlaylists()
+                refreshPlaylists(manual = true)
                 "已收藏专辑「$name」"
             }
             is KgApiResult.Failure -> "收藏失败 error_code=${r.errorCode ?: r.status}"

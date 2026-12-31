@@ -374,8 +374,11 @@ private fun CoverWithSwipe(
     onSwipePrevious: () -> Unit,
 ) {
     var dragX by remember { mutableFloatStateOf(0f) }
+    // 位移走 spatial 轨：封面跟手/回位取 defaultSpatial
+    // （官方 expressive 380/0.8），自查 B 段纠轨。
     val animatedX by animateFloatAsState(
         targetValue = dragX,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "coverSwipe",
     )
     val bitmap = rememberCoverBitmap(coverUrl)

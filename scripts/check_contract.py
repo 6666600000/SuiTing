@@ -12,6 +12,15 @@
 - 种子色/Fidelity/SPEC_2021 精确赋值查：Contract/Theme/PlayerPrefs 三处
   默认值逐字比对合同，改默认值即红（不再是子串存在）。
 - shapeLadderDp/deviations/scaling/insets 字段校验 + 与代码交叉核对。
+- motion 令牌校验（B 段）：contract.json 六档数值须等于官方
+  MotionScheme.expressive 表（脚本内真值表，改合同数值即红）；
+  Theme 须挂 MaterialExpressiveTheme(motionScheme=MotionScheme.expressive())，
+  全站六档规格各至少一处真实取用，禁自研 spring 数值令牌与
+  SuiTingMotion 残留，Shell 换页须 AnimatedContent。
+- registeredGaps 登记校验：非空唯一字符串列表（缺口明示登记，
+  不许悄悄删登记假装已接）。
+- 同步门控接线校验（B 段）：AccountHub refreshAll/refreshPlaylists
+  须读 shouldSync(prefs.syncPlaylists, manual) 门控。
 不一致退出 1。
 """
 import collections
@@ -258,6 +267,72 @@ main_kt = root / "app/src/main/java/com/suiting/car/MainActivity.kt"
 if not re.search(r"\benableEdgeToEdge\s*\(\s*\)", code[main_kt]):
     fail.append("MainActivity does not call enableEdgeToEdge() (inset 不会上报)")
 
+# --- motion 令牌：官方 expressive 六档真值表 + 代码取用分轨 ---
+OFFICIAL_EXPRESSIVE = {
+    "spatial": {
+        "fast": {"stiffness": 800, "dampingRatio": 0.6},
+        "default": {"stiffness": 380, "dampingRatio": 0.8},
+        "slow": {"stiffness": 200, "dampingRatio": 0.8},
+    },
+    "effects": {
+        "fast": {"stiffness": 3800, "dampingRatio": 1.0},
+        "default": {"stiffness": 1600, "dampingRatio": 1.0},
+        "slow": {"stiffness": 800, "dampingRatio": 1.0},
+    },
+}
+motion = contract.get("motion", {})
+if motion.get("scheme") != "expressive":
+    fail.append(f"motion.scheme must be 'expressive', got {motion.get('scheme')!r}")
+for track, tiers in OFFICIAL_EXPRESSIVE.items():
+    for tier, expected in tiers.items():
+        got = motion.get(track, {}).get(tier)
+        if got != expected:
+            fail.append(
+                f"motion.{track}.{tier} {got} != official expressive {expected}"
+            )
+if not motion.get("source") or not motion.get("tracks"):
+    fail.append("motion needs source + tracks (分轨口径登记)")
+theme_code = code[theme_kt]
+if not re.search(r"\bMaterialExpressiveTheme\s*\(", theme_code):
+    fail.append("Theme.kt does not use MaterialExpressiveTheme (动效未纠轨)")
+if not re.search(r"motionScheme\s*=\s*MotionScheme\.expressive\s*\(\s*\)", theme_code):
+    fail.append("Theme.kt motionScheme is not MotionScheme.expressive()")
+for spec in (
+    "fastSpatialSpec", "defaultSpatialSpec", "slowSpatialSpec",
+    "fastEffectsSpec", "defaultEffectsSpec", "slowEffectsSpec",
+):
+    if not re.search(rf"\b{spec}\s*\(\s*\)", all_code):
+        fail.append(f"motion spec {spec} never used (六规格须齐且真取用)")
+if re.search(r"\bSuiTingMotion\b", all_code):
+    fail.append("SuiTingMotion self-made motion tokens still present (须删)")
+for f in kt_files:
+    if re.search(r"(?<![\w.])spring\s*\(\s*stiffness", code[f]):
+        fail.append(
+            f"{rel[f]}: self-made spring(stiffness=...) token; "
+            "take specs from MaterialTheme.motionScheme"
+        )
+if not re.search(r"\bAnimatedContent\s*\(", code[shell_kt]):
+    fail.append("Shell.kt page transition is not AnimatedContent (换页无动画)")
+
+# --- registeredGaps：缺口明示登记，不许空登记 ---
+gaps = contract.get("registeredGaps")
+if (
+    not isinstance(gaps, list)
+    or not gaps
+    or any(not isinstance(g, str) or not g.strip() for g in gaps)
+    or len(set(gaps)) != len(gaps)
+):
+    fail.append("registeredGaps must be a non-empty list of unique non-empty strings")
+
+# --- 同步门控接线：refreshAll/refreshPlaylists 读开关 ---
+hub_kt = root / "app/src/main/java/com/suiting/car/ui/AccountHub.kt"
+hub_code = code[hub_kt]
+for fn in ("refreshAll", "refreshPlaylists"):
+    if not re.search(rf"suspend fun {fn}\(manual: Boolean = false\)", hub_code):
+        fail.append(f"AccountHub.{fn} must take manual flag (同步门控)")
+if len(re.findall(r"shouldSync\(prefs\.syncPlaylists, manual\)", hub_code)) < 2:
+    fail.append("AccountHub refresh paths do not gate on shouldSync(prefs.syncPlaylists, manual)")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -267,5 +342,6 @@ print(
     f"contract gate ok: {len(contract['constants'])} constants "
     f"({len(via_default)} viaDefault), seed/style/spec exact, "
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
-    "shapeLadder/deviations/scaling/insets"
+    "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
+    "registeredGaps, sync gate wiring"
 )

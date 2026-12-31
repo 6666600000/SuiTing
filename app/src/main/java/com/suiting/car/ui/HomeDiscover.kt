@@ -1,10 +1,14 @@
 // 批3 首页/发现。规格：v14 首页屏（轮播 Hero 216 + 形状快捷 + 推荐歌曲）、
-// 发现屏（精选宽卡 + ButtonGroup/FilterChip + 歌单网格）；功能口径对 KuPlay
+// 发现屏（ButtonGroup 四页签歌单/专辑/歌手/电台 + 精选宽卡/FilterChip/网格）；功能口径对 KuPlay
 // home_page.dart 数据装配（每日推荐/推荐歌单/新歌速递/推荐歌曲卡并发、
 // 单组失败不拖垮首屏）与 recommended_playlists_page.dart（标签分组发现）。
 // 偏差保留：形状快捷有机 blob 形状（contract.json deviations）。
 package com.suiting.car.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,11 +61,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.suiting.car.kugou.ArtistAlbum
 import com.suiting.car.kugou.DailyRecommend
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.PlaylistTag
 import com.suiting.car.kugou.PlaylistTagGroup
 import com.suiting.car.kugou.RecommendedSongCard
+import com.suiting.car.kugou.SearchArtistResult
 import com.suiting.car.kugou.SongInfo
 import com.suiting.car.kugou.api.ContentApi
 import com.suiting.car.kugou.api.KgApiResult
@@ -684,12 +690,16 @@ private fun RecommendedCardItem(
 
 // ---------------------------------------------------------------- 发现
 
+/** 发现四页签（合同歌单/专辑/歌手/电台，自查 B 段补齐）。 */
+private val DISCOVER_TABS = listOf("歌单", "专辑", "歌手", "电台")
+
 @Composable
 fun DiscoverPage(
     engine: PlayerEngine,
     onNotice: (String) -> Unit,
     openRoute: (ContentRoute) -> Unit,
 ) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTagId by rememberSaveable { mutableStateOf("") }
     var selectedTagName by rememberSaveable { mutableStateOf(PlaylistTag.ALL.name) }
     var tagGroups by remember { mutableStateOf<List<PlaylistTagGroup>>(emptyList()) }
@@ -697,7 +707,15 @@ fun DiscoverPage(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
+    // 专辑/歌手发现（top_album / singer_list 真接口，首次进页签才拉）
+    var albums by remember { mutableStateOf<List<ArtistAlbum>>(emptyList()) }
+    var albumsLoaded by remember { mutableStateOf(false) }
+    var albumsLoading by remember { mutableStateOf(false) }
+    var albumsError by remember { mutableStateOf<String?>(null) }
+    var singers by remember { mutableStateOf<List<SearchArtistResult>>(emptyList()) }
+    var singersLoaded by remember { mutableStateOf(false) }
+    var singersLoading by remember { mutableStateOf(false) }
+    var singersError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(reloadKey) {
         val client = engine.kgClientRef
@@ -734,12 +752,55 @@ fun DiscoverPage(
         loading = false
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        item {
+    LaunchedEffect(selectedTab, reloadKey) {
+        val client = engine.kgClientRef
+        if (selectedTab == 1 && !albumsLoaded) {
+            albumsLoading = true
+            albumsError = null
+            when (val r = runCatching {
+                ContentApi.newAlbums(client)
+            }.getOrNull()) {
+                is KgApiResult.Success -> albums = r.value
+                is KgApiResult.Failure -> {
+                    albums = emptyList()
+                    albumsError =
+                        "专辑加载失败 error_code=${r.errorCode ?: r.status}"
+                }
+                null -> {
+                    albums = emptyList()
+                    albumsError = "专辑加载失败，检查网络后重试"
+                }
+            }
+            albumsLoaded = true
+            albumsLoading = false
+        }
+        if (selectedTab == 2 && !singersLoaded) {
+            singersLoading = true
+            singersError = null
+            when (val r = runCatching {
+                ContentApi.singerList(client)
+            }.getOrNull()) {
+                is KgApiResult.Success -> singers = r.value
+                is KgApiResult.Failure -> {
+                    singers = emptyList()
+                    singersError =
+                        "歌手加载失败 error_code=${r.errorCode ?: r.status}"
+                }
+                null -> {
+                    singers = emptyList()
+                    singersError = "歌手加载失败，检查网络后重试"
+                }
+            }
+            singersLoaded = true
+            singersLoading = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.padding(start = 32.dp, end = 32.dp, top = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -759,16 +820,95 @@ fun DiscoverPage(
                 ) {
                     Text("排行榜")
                 }
-                FilledTonalButton(
-                    onClick = {
-                        openRoute(ContentRoute(kind = RouteKind.Radio, title = "电台"))
+            }
+            // 官方 ButtonGroup 连接组四页签（S40 档，合同 BUTTON_GROUP_HEIGHT_DP）
+            ConnectedTabGroup(
+                tabs = DISCOVER_TABS,
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        // 页签切换淡入淡出走 effects 轨（alpha 无过冲）
+        val motion = MaterialTheme.motionScheme
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = {
+                fadeIn(animationSpec = motion.defaultEffectsSpec()) togetherWith
+                    fadeOut(animationSpec = motion.fastEffectsSpec())
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "discoverTab",
+        ) { tab ->
+            when (tab) {
+                0 -> DiscoverPlaylistsTab(
+                    tagGroups = tagGroups,
+                    selectedTagId = selectedTagId,
+                    selectedTagName = selectedTagName,
+                    playlists = playlists,
+                    loading = loading,
+                    error = error,
+                    onSelectTag = { tag ->
+                        selectedTagId = tag.id
+                        selectedTagName = tag.name
                     },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Text("电台")
-                }
+                    onRetry = { reloadKey++ },
+                    engine = engine,
+                    onNotice = onNotice,
+                    openRoute = openRoute,
+                )
+                1 -> DiscoverAlbumsTab(
+                    albums = albums,
+                    loading = albumsLoading || !albumsLoaded,
+                    error = albumsError,
+                    onRetry = {
+                        albumsLoaded = false
+                        reloadKey++
+                    },
+                    openRoute = openRoute,
+                )
+                2 -> DiscoverSingersTab(
+                    singers = singers,
+                    loading = singersLoading || !singersLoaded,
+                    error = singersError,
+                    onRetry = {
+                        singersLoaded = false
+                        reloadKey++
+                    },
+                    openRoute = openRoute,
+                )
+                else -> RadioPage(
+                    engine = engine,
+                    onNotice = onNotice,
+                    onBack = { selectedTab = 0 },
+                    openRoute = openRoute,
+                    embedded = true,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun DiscoverPlaylistsTab(
+    tagGroups: List<PlaylistTagGroup>,
+    selectedTagId: String,
+    selectedTagName: String,
+    playlists: List<PlaylistSummary>,
+    loading: Boolean,
+    error: String?,
+    onSelectTag: (PlaylistTag) -> Unit,
+    onRetry: () -> Unit,
+    engine: PlayerEngine,
+    onNotice: (String) -> Unit,
+    openRoute: (ContentRoute) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
         item {
             // 全部 + 分组标签（主题/语种/风格/年代/心情/场景，接口下发顺序）
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -776,27 +916,21 @@ fun DiscoverPage(
                     groupName = null,
                     tags = listOf(PlaylistTag.ALL),
                     selectedTagId = selectedTagId,
-                    onSelect = { tag ->
-                        selectedTagId = tag.id
-                        selectedTagName = tag.name
-                    },
+                    onSelect = onSelectTag,
                 )
                 tagGroups.forEach { group ->
                     TagChipRow(
                         groupName = group.name,
                         tags = group.tags,
                         selectedTagId = selectedTagId,
-                        onSelect = { tag ->
-                            selectedTagId = tag.id
-                            selectedTagName = tag.name
-                        },
+                        onSelect = onSelectTag,
                     )
                 }
             }
         }
         when {
             loading -> item { LoadingState() }
-            error != null -> item { ErrorState(error!!) { reloadKey++ } }
+            error != null -> item { ErrorState(error) { onRetry() } }
             playlists.isEmpty() -> item {
                 EmptyState("「$selectedTagName」暂无歌单")
             }
@@ -841,6 +975,147 @@ fun DiscoverPage(
                         }
                         repeat(4 - rowPlaylists.size) { Spacer(Modifier.weight(1f)) }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 专辑发现：新碟上架（top_album 真接口），点卡进专辑详情。 */
+@Composable
+private fun DiscoverAlbumsTab(
+    albums: List<ArtistAlbum>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    openRoute: (ContentRoute) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item { SectionTitle("新碟上架", showActionIcon = false) }
+        when {
+            loading -> item { LoadingState("正在加载专辑…") }
+            error != null -> item { ErrorState(error) { onRetry() } }
+            albums.isEmpty() -> item { EmptyState("暂无新碟") }
+            else -> items(albums.chunked(4)) { rowAlbums ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    rowAlbums.forEach { album ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clickable {
+                                    openRoute(
+                                        ContentRoute(
+                                            kind = RouteKind.Album,
+                                            id = album.id,
+                                            title = album.name,
+                                            coverUrl = album.coverUrl,
+                                            subtitle = album.authorName,
+                                        ),
+                                    )
+                                },
+                        ) {
+                            CoverImage(
+                                url = album.coverUrl,
+                                contentDescription = album.name,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                                    .clip(
+                                        RoundedCornerShape(
+                                            Contract.SHAPE_LARGE_DP.dp,
+                                        ),
+                                    ),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                album.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = listOfNotNull(
+                                album.authorName?.takeIf { it.isNotEmpty() },
+                                album.publishDate?.takeIf { it.isNotEmpty() },
+                            ).joinToString(" · ")
+                            if (meta.isNotEmpty()) {
+                                Text(
+                                    meta,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    repeat(4 - rowAlbums.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** 歌手发现：热门歌手（singer_list 真接口），点卡进艺人页。 */
+@Composable
+private fun DiscoverSingersTab(
+    singers: List<SearchArtistResult>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    openRoute: (ContentRoute) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item { SectionTitle("热门歌手", showActionIcon = false) }
+        when {
+            loading -> item { LoadingState("正在加载歌手…") }
+            error != null -> item { ErrorState(error) { onRetry() } }
+            singers.isEmpty() -> item { EmptyState("暂无歌手") }
+            else -> items(singers.chunked(4)) { rowSingers ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    rowSingers.forEach { singer ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clickable {
+                                    openRoute(
+                                        ContentRoute(
+                                            kind = RouteKind.Artist,
+                                            id = singer.id,
+                                            title = singer.name,
+                                            coverUrl = singer.avatarUrl,
+                                        ),
+                                    )
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CoverImage(
+                                url = singer.avatarUrl,
+                                contentDescription = singer.name,
+                                modifier = Modifier
+                                    .size(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                                    .clip(CircleShape),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                singer.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(4 - rowSingers.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

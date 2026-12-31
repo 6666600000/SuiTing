@@ -113,7 +113,7 @@ fun LibraryPage(
                 IconButton(
                     onClick = {
                         scope.launch {
-                            account.refreshAll()
+                            account.refreshAll(manual = true)
                             recentCount = store.recentCount()
                             onNotice(account.error ?: "歌单与收藏已同步")
                         }
@@ -483,7 +483,15 @@ private fun CollectedPlaylistsPage(
             account.loading && created.isEmpty() && collected.isEmpty() ->
                 LoadingState("正在同步歌单…")
             account.error != null && created.isEmpty() && collected.isEmpty() ->
-                ErrorState(account.error!!) { scope.launch { account.refreshAll() } }
+                ErrorState(account.error!!) {
+                    scope.launch { account.refreshAll(manual = true) }
+                }
+            created.isEmpty() && collected.isEmpty() &&
+                !account.prefs.syncPlaylists ->
+                EmptyState(
+                    "自动同步已关闭",
+                    "开启「同步歌单与收藏」或在资料库点同步键手动同步",
+                )
             created.isEmpty() && collected.isEmpty() ->
                 EmptyState("暂无歌单，点右上新建")
             else -> LazyColumn(
@@ -635,7 +643,13 @@ private fun CollectedAlbumsPage(
             account == null || !account.isLoggedIn -> EmptyState("登录后同步收藏专辑")
             account.loading && albums.isEmpty() -> LoadingState("正在同步…")
             account.error != null && albums.isEmpty() ->
-                ErrorState(account.error!!) { scope.launch { account.refreshAll() } }
+                ErrorState(account.error!!) {
+                    scope.launch { account.refreshAll(manual = true) }
+                }
+            albums.isEmpty() && !account.prefs.syncPlaylists -> EmptyState(
+                "自动同步已关闭",
+                "开启「同步歌单与收藏」或在资料库点同步键手动同步",
+            )
             albums.isEmpty() -> EmptyState("暂无收藏专辑")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
@@ -848,7 +862,13 @@ private fun FollowsPage(
             account == null || !account.isLoggedIn -> EmptyState("登录后同步关注歌手")
             account.loading && follows.isEmpty() -> LoadingState("正在同步…")
             account.error != null && follows.isEmpty() ->
-                ErrorState(account.error!!) { scope.launch { account.refreshAll() } }
+                ErrorState(account.error!!) {
+                    scope.launch { account.refreshAll(manual = true) }
+                }
+            follows.isEmpty() && !account.prefs.syncPlaylists -> EmptyState(
+                "自动同步已关闭",
+                "开启「同步歌单与收藏」或在资料库点同步键手动同步",
+            )
             follows.isEmpty() -> EmptyState("暂无关注歌手")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
@@ -969,15 +989,19 @@ private fun AccountPage(
                 if (account != null && account.isLoggedIn) {
                     SettingsSwitchRow(
                         title = "同步歌单与收藏",
-                        subtitle = account.lastSyncMs?.let {
-                            "上次同步 ${java.text.SimpleDateFormat("HH:mm").format(it)}"
-                        } ?: "进入资料库时同步",
+                        subtitle = if (!syncEnabled) {
+                            "已关闭自动同步，资料库同步键仍可手动同步"
+                        } else {
+                            account.lastSyncMs?.let {
+                                "上次同步 ${java.text.SimpleDateFormat("HH:mm").format(it)}"
+                            } ?: "进入资料库时同步"
+                        },
                         checked = syncEnabled,
                         onCheckedChange = {
                             syncEnabled = it
                             account.prefs.syncPlaylists = it
                             onNotice("同步歌单与收藏${if (it) "已开" else "已关"}")
-                            if (it) scope.launch { account.refreshAll() }
+                            if (it) scope.launch { account.refreshAll(manual = true) }
                         },
                     )
                     SettingsNavRow(

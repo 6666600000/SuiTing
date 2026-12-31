@@ -1,7 +1,16 @@
 package com.suiting.car.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -205,6 +214,22 @@ private enum class Destination(val label: String, val icon: ImageVector) {
     Settings("设置", Icons.Filled.Settings),
 }
 
+/**
+ * 内容窗格页快照（换页动画 targetState）：退场页按快照渲染，
+ * 不读当前状态，避免 AnimatedContent 退场期串成新页内容。
+ * depth 定滑动方向（进深向右入、返回向左入），同深按目的地序。
+ */
+private data class ShellPageState(
+    val showLyrics: Boolean,
+    val showLogin: Boolean,
+    val route: ContentRoute?,
+    val routeDepth: Int,
+    val destination: Destination,
+) {
+    val depth: Int
+        get() = routeDepth + if (showLyrics || showLogin) 1 else 0
+}
+
 @Composable
 private fun ShellContent(
     gateway: QrAuthGateway?,
@@ -323,100 +348,136 @@ private fun ShellContent(
             onOpenLyrics = { showLyrics = true },
         )
 
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (showLyrics) {
-                // 批5 经典半屏歌词：只占内容窗格，左播放器与导航不动
-                LyricPage(
-                    engine = engine,
-                    onBack = { showLyrics = false },
-                    onNotice = { notice = it },
-                )
-            } else if (showLogin) {
-                LoginScreen(
-                    gateway = gateway,
-                    onBack = { showLogin = false },
-                    onGuestSkip = {
-                        showLogin = false
-                        notice = "已进入游客模式，推荐与歌单可直接听"
-                    },
-                    onLoginSuccess = { poll ->
-                        showLogin = false
-                        notice = "登录成功${poll.nickname?.let { "，$it" } ?: ""}"
-                        onLoginSuccess(poll)
-                        scope.launch { account.refreshAll() }
-                    },
-                )
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f)) {
-                        if (currentRoute != null) {
-                            ContentRoutePage(
-                                route = currentRoute,
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            // 换页动画（自查 B 段）：AnimatedContent 整页过渡，
+            // 位移 slowSpatial（整页大位移档）、淡入淡出 defaultEffects，
+            // 左播放器与导航轨不动。旧版瞬时替换无动画。
+            val motion = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = ShellPageState(
+                    showLyrics = showLyrics,
+                    showLogin = showLogin,
+                    route = currentRoute,
+                    routeDepth = routeStack.size,
+                    destination = destination,
+                ),
+                transitionSpec = {
+                    val forward = targetState.depth > initialState.depth ||
+                        (targetState.depth == initialState.depth &&
+                            targetState.destination.ordinal >=
+                            initialState.destination.ordinal)
+                    val enter = slideInHorizontally(
+                        animationSpec = motion.slowSpatialSpec(),
+                    ) { full -> if (forward) full / 12 else -full / 12 } +
+                        fadeIn(animationSpec = motion.defaultEffectsSpec())
+                    val exit = slideOutHorizontally(
+                        animationSpec = motion.slowSpatialSpec(),
+                    ) { full -> if (forward) -full / 12 else full / 12 } +
+                        fadeOut(animationSpec = motion.defaultEffectsSpec())
+                    enter togetherWith exit
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "shellPage",
+            ) { page ->
+                Box(Modifier.fillMaxSize()) {
+                    when {
+                        page.showLyrics -> LyricPage(
+                            engine = engine,
+                            onBack = { showLyrics = false },
+                            onNotice = { notice = it },
+                        )
+                        page.showLogin -> LoginScreen(
+                            gateway = gateway,
+                            onBack = { showLogin = false },
+                            onGuestSkip = {
+                                showLogin = false
+                                notice = "已进入游客模式，推荐与歌单可直接听"
+                            },
+                            onLoginSuccess = { poll ->
+                                showLogin = false
+                                notice = "登录成功${poll.nickname?.let { "，$it" } ?: ""}"
+                                onLoginSuccess(poll)
+                                scope.launch { account.refreshAll() }
+                            },
+                        )
+                        page.route != null -> ContentRoutePage(
+                            route = page.route,
+                            engine = engine,
+                            onNotice = { notice = it },
+                            onBack = { goBack() },
+                            openRoute = { openRoute(it) },
+                        )
+                        else -> when (page.destination) {
+                            Destination.Home -> HomePage(
+                                accountLabel = account.displayName,
                                 engine = engine,
                                 onNotice = { notice = it },
-                                onBack = { goBack() },
                                 openRoute = { openRoute(it) },
                             )
-                        } else {
-                            when (destination) {
-                                Destination.Home -> HomePage(
-                                    accountLabel = account.displayName,
-                                    engine = engine,
-                                    onNotice = { notice = it },
-                                    openRoute = { openRoute(it) },
-                                )
-                                Destination.Discover -> DiscoverPage(
-                                    engine = engine,
-                                    onNotice = { notice = it },
-                                    openRoute = { openRoute(it) },
-                                )
-                                Destination.Search -> SearchPage(
-                                    engine = engine,
-                                    onNotice = { notice = it },
-                                    openRoute = { openRoute(it) },
-                                )
-                                Destination.Library -> LibraryPage(
-                                    engine = engine,
-                                    onNotice = { notice = it },
-                                    onOpenLogin = { showLogin = true },
-                                    openRoute = { openRoute(it) },
-                                )
-                                Destination.Settings -> SettingsPage(
-                                    engine = engine,
-                                    prefs = prefs,
-                                    theme = theme,
-                                    onThemeChange = onThemeChange,
-                                    onNotice = { notice = it },
-                                    onOpenLogin = { showLogin = true },
-                                    openRoute = { openRoute(it) },
-                                )
-                            }
+                            Destination.Discover -> DiscoverPage(
+                                engine = engine,
+                                onNotice = { notice = it },
+                                openRoute = { openRoute(it) },
+                            )
+                            Destination.Search -> SearchPage(
+                                engine = engine,
+                                onNotice = { notice = it },
+                                openRoute = { openRoute(it) },
+                            )
+                            Destination.Library -> LibraryPage(
+                                engine = engine,
+                                onNotice = { notice = it },
+                                onOpenLogin = { showLogin = true },
+                                openRoute = { openRoute(it) },
+                            )
+                            Destination.Settings -> SettingsPage(
+                                engine = engine,
+                                prefs = prefs,
+                                theme = theme,
+                                onThemeChange = onThemeChange,
+                                onNotice = { notice = it },
+                                onOpenLogin = { showLogin = true },
+                                openRoute = { openRoute(it) },
+                            )
                         }
                     }
-                    notice?.let { text ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 32.dp, vertical = 12.dp),
-                            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
-                            color = MaterialTheme.colorScheme.inverseSurface,
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text,
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                                )
-                                TextButton(onClick = { notice = null }) {
-                                    Text(
-                                        "知道了",
-                                        color = MaterialTheme.colorScheme.inversePrimary,
-                                    )
-                                }
-                            }
+                }
+            }
+            // 通知条显隐：高度 fastSpatial + 淡入淡出 fastEffects（小组件档）。
+            var shownNotice by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(notice) {
+                if (notice != null) shownNotice = notice
+            }
+            AnimatedVisibility(
+                visible = notice != null,
+                enter = expandVertically(
+                    animationSpec = motion.fastSpatialSpec(),
+                ) + fadeIn(animationSpec = motion.fastEffectsSpec()),
+                exit = shrinkVertically(
+                    animationSpec = motion.fastSpatialSpec(),
+                ) + fadeOut(animationSpec = motion.fastEffectsSpec()),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 32.dp, vertical = 12.dp),
+                    shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            shownNotice.orEmpty(),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                        )
+                        TextButton(onClick = { notice = null }) {
+                            Text(
+                                "知道了",
+                                color = MaterialTheme.colorScheme.inversePrimary,
+                            )
                         }
                     }
                 }

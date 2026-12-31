@@ -689,4 +689,76 @@ class ContentApiMappingTest {
         assertNotNull(failure)
         assertEquals(20028L, failure!!.errorCode)
     }
+
+    // ===== 发现专辑/歌手（自查 B 段，请求对原版 top_album/singer_list） =====
+
+    @Test
+    fun newAlbumsRequestMatchesOriginalTopAlbum() {
+        val session = KgSession(userid = "1001", token = "TOK", dfid = "DFID123")
+        session.normalize()
+        val req = ContentApi.buildNewAlbumsRequest(session, page = 2, pageSize = 30)
+        val prepared = KgTransport.prepare(session, req, nowSecs = 1700000000L)
+        assertTrue(prepared.url.contains("/musicadservice/v1/mobile_newalbum_sp"))
+        val body = bodyOf(prepared)
+        assertEquals(20, body.get("apiver").asInt)
+        assertEquals("TOK", body.get("token").asString)
+        assertEquals(2, body.get("page").asInt)
+        assertEquals(30, body.get("pagesize").asInt)
+        assertEquals(1, body.get("withpriv").asInt)
+    }
+
+    @Test
+    fun parseNewAlbumsDefensiveShapes() {
+        val albums = ContentApi.parseNewAlbums(
+            json(
+                """{"data":[{"album_id":"11","album_name":"夜航","author_name":"甲",
+                  "sizable_cover":"http://x/{size}.jpg","publish_date":"2026-12-01"},
+                  {"album_id":"11","album_name":"重复"},
+                  {"album_name":"无id"}]}""",
+            ),
+        )
+        assertEquals(1, albums.size)
+        assertEquals("11", albums[0].id)
+        assertEquals("夜航", albums[0].name)
+        assertEquals("甲", albums[0].authorName)
+        // 嵌套首列表兜底
+        val nested = ContentApi.parseNewAlbums(
+            json("""{"data":{"album_list":[{"id":"22","name":"乙碟"}]}}"""),
+        )
+        assertEquals(listOf("22"), nested.map { it.id })
+        assertTrue(ContentApi.parseNewAlbums(json("""{"status":1}""")).isEmpty())
+    }
+
+    @Test
+    fun singerListRequestMatchesOriginal() {
+        val session = KgSession(userid = "0", dfid = "DFID123")
+        session.normalize()
+        val req = ContentApi.buildSingerListRequest()
+        val prepared = KgTransport.prepare(session, req, nowSecs = 1700000000L)
+        assertTrue(prepared.url.contains("/ocean/v6/singer/list"))
+        assertTrue(prepared.url.contains("sextype=0"))
+        assertTrue(prepared.url.contains("type=0"))
+        assertTrue(prepared.url.contains("hotsize=200"))
+    }
+
+    @Test
+    fun parseSingerListDefensiveShapes() {
+        val singers = ContentApi.parseSingerList(
+            json(
+                """{"data":[{"singerid":"501","singername":"歌手甲",
+                  "imgurl":"http://x/{size}.jpg"},
+                  {"singerid":"501","singername":"重复"},
+                  {"singername":"无id"}]}""",
+            ),
+        )
+        assertEquals(1, singers.size)
+        assertEquals("501", singers[0].id)
+        assertEquals("歌手甲", singers[0].name)
+        assertTrue(singers[0].avatarUrl!!.contains("800"))
+        val nested = ContentApi.parseSingerList(
+            json("""{"data":{"singers":[{"author_id":"502","author_name":"歌手乙"}]}}"""),
+        )
+        assertEquals(listOf("502"), nested.map { it.id })
+        assertTrue(ContentApi.parseSingerList(json("""{"status":1}""")).isEmpty())
+    }
 }

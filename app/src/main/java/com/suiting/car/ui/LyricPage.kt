@@ -357,7 +357,8 @@ private fun LyricRow(
     translationOn: Boolean,
     onClick: () -> Unit,
 ) {
-    // 当前行字号/透明度 spatial slow 弹簧（stiffness 300/damping 0.9，v14 动效节）
+    // alpha 走 effects 轨（无过冲）：歌词行推进取 slowEffects
+    // （官方 expressive 800/1.0）；旧版误用 spatialSlow 会过冲，自查 B 段纠轨。
     val targetAlpha = when {
         isCurrent -> 1f
         isNear -> 0.75f
@@ -365,7 +366,7 @@ private fun LyricRow(
     }
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = com.suiting.car.ui.theme.SuiTingMotion.spatialSlow,
+        animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
         label = "lyricAlpha",
     )
     val baseSize = if (isCurrent) {

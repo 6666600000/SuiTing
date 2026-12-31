@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +44,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -664,4 +668,78 @@ fun ChipCheckIcon() {
         contentDescription = null,
         modifier = Modifier.size(18.dp),
     )
+}
+
+/**
+ * 官方 connected ButtonGroup 页签（自查 B 段发现四页签）：
+ * ButtonGroup + ToggleButton 连接组，S 档高
+ * Contract.BUTTON_GROUP_HEIGHT_DP（40，官方 Expressive 档，
+ * 低于 48 触控属官方档本身取舍，与 Neo 同口径登记），
+ * 间隙 ConnectedSpaceBetween（2dp 官方值）、等宽撑满、
+ * connected shapes（外侧全圆/内侧小圆角，选中全胶囊）、
+ * 选中/未选走 ToggleButton 官方默认色，不带勾。
+ * 签名出处：锁定 composeBom 2026.11.01 / material3 1.5.0，
+ * 与 OneBoxNeo OfficialConnectedToggleGroup 同 BOM 已编译用法一致。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ConnectedTabGroup(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (tabs.isEmpty()) return
+    ButtonGroup(
+        overflowIndicator = { menuState ->
+            ButtonGroupDefaults.OverflowIndicator(menuState)
+        },
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(
+            ButtonGroupDefaults.ConnectedSpaceBetween,
+        ),
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            customItem(
+                buttonGroupContent = {
+                    ToggleButton(
+                        checked = index == selectedIndex,
+                        onCheckedChange = { checked ->
+                            if (checked) onSelect(index)
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = ToggleButtonDefaults.contentPaddingFor(
+                            Contract.BUTTON_GROUP_HEIGHT_DP.dp,
+                        ),
+                        shapes = when {
+                            tabs.size == 1 ->
+                                ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            index == 0 ->
+                                ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            index == tabs.lastIndex ->
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else ->
+                                ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        icon = null,
+                    ) {
+                        Text(
+                            text = tab,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                menuContent = { state ->
+                    DropdownMenuItem(
+                        text = { Text(tab, maxLines = 1) },
+                        onClick = {
+                            onSelect(index)
+                            state.dismiss()
+                        },
+                    )
+                },
+            )
+        }
+    }
 }

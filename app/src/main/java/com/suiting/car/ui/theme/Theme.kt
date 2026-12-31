@@ -3,14 +3,14 @@ package com.suiting.car.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.os.Build
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -49,6 +49,7 @@ val PALETTE_STYLE_OPTIONS: List<Pair<String, String>> = listOf(
 fun styleSupportsSpec2025(styleName: String): Boolean =
     styleName != "Fidelity" && styleName != "Content"
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SuiTingTheme(
     isDark: Boolean = isSystemInDarkTheme(),
@@ -96,28 +97,19 @@ fun SuiTingTheme(
         largeIncreased = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         extraLarge = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
     )
-    MaterialTheme(
+    // 动效纠轨（自查 B 段）：官方 MaterialExpressiveTheme +
+    // MotionScheme.expressive() 六档（spatial 800/0.6、380/0.8、
+    // 200/0.8；effects 3800/1600/800@1.0，数值登记
+    // docs/contract.json motion，check_contract 校验）。
+    // 签名出处：锁定 composeBom 2026.11.01 / material3 1.5.0，
+    // 与 OneBoxNeo Md3PureTheme 同 BOM 已编译用法一致。
+    // 全站取用分轨：位置/尺寸 spatial，alpha/颜色 effects，
+    // 经 MaterialTheme.motionScheme 取官方规格，不自研数值令牌。
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
         shapes = shapes,
         typography = Typography(),
         content = content,
     )
-}
-
-/**
- * 动效令牌（v14 动效节 MotionScheme 双轨数值，S-17）：
- * spatial 管位置/尺寸（可过冲），effects 管颜色/透明（不过冲）。
- * 锁定 material3 的 MaterialExpressiveTheme/MotionScheme 签名未经本地
- * 编译核实，不猜 API（硬规矩）；此处以官方数值同值弹簧令牌落地，
- * 全站动画统一取用，待锁定版 API 核实后平移为 MotionScheme.expressive()。
- */
-object SuiTingMotion {
-    /** spatial fast：导航指示器/按钮按压，stiffness 1400/damping 0.9。 */
-    val spatialFast: SpringSpec<Float> = spring(stiffness = 1400f, dampingRatio = 0.9f)
-    /** spatial default：页面切换/封面切歌/抽屉，stiffness 700/damping 0.9。 */
-    val spatialDefault: SpringSpec<Float> = spring(stiffness = 700f, dampingRatio = 0.9f)
-    /** spatial slow：歌词行推进，stiffness 300/damping 0.9。 */
-    val spatialSlow: SpringSpec<Float> = spring(stiffness = 300f, dampingRatio = 0.9f)
-    /** effects default：颜色/透明度，stiffness 1600/damping 1.0 无过冲。 */
-    val effectsDefault: SpringSpec<Float> = spring(stiffness = 1600f, dampingRatio = 1.0f)
 }
