@@ -125,15 +125,15 @@
     "cover/Hero text uses inverseOnSurface on scrim gradient (audit C registered exception): constant-light text on artwork; QR card stays white/dark-gray for scan contrast",
     "FM thumb_down is local dislike-and-next (audit C): original core has no FM dislike write API, no fabricated server feedback",
     "cache limit old tiers migrated to 2/5/10GB (audit C): 0=unlimited migrates to 10GB, default 5GB per contract",
-    "IME adjustResize: keyboard shrinks safe area, CarCanvas fills remaining area; search field visibility with keyboard owed on device",
+    "IME adjustResize: keyboard shrinks safe area, CarCanvas density-scales to remaining width; search field visibility with keyboard owed on device",
     "fontScale locked 1f: system font scaling does not change contract type scale on car",
     "cleartext global true aligned with original shiyin AndroidManifest usesCleartextTraffic=true: runtime cover/play URLs are http on CDN hosts outside any allowlist; narrowing to two domains in 0.7.x broke playback (0.6.0 ok, 0.7.4 cannot play), gate asserts manifest stays true",
-    "phone no longer identical picture (user 2026-12-31 car-size direct layout): phone shows layout at its own dp size, may crop/overflow vs car"
+    "density scaling fills width (user 2027-01-01 screenshot fix): layout constant 1280x720dp at any screen width; taller panels centre vertically with surface-colour bands"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
-  "scaling": "car direct layout 1280x720 logical dp (2560x1440 design area), fill available area after WindowInsets.safeDrawing deduction, no letterbox scaling; phone identical picture no longer guaranteed (user 2026-12-31)",
-  "insets": "Shell CarCanvas deducts WindowInsets.safeDrawing (status/navigation bars, and Flyme dock if reported as inset) then fills remaining area at contract dp values; MainActivity enableEdgeToEdge; design area 1280x720; whether Flyme dock reports as inset to verify on car",
+  "scaling": "car density scaling 1280x720 logical dp (2560x1440 design area): LocalDensity density = availableWidthPx / 1280 after WindowInsets.safeDrawing deduction, layout always renders at 1280x720 contract dp and fills screen width, no letterbox, no stretch; height centred at same density",
+  "insets": "Shell CarCanvas deducts WindowInsets.safeDrawing (status/navigation bars, and Flyme dock if reported as inset) then density-scales 1280x720 canvas to fill remaining width; MainActivity enableEdgeToEdge; design area 1280x720; whether Flyme dock reports as inset to verify on car",
   "viaDefault": {
     "RAIL_INDICATOR_WIDTH_DP": {
       "component": "NavigationRailItem",
@@ -154,10 +154,6 @@
     "SWITCH_HEIGHT_DP": {
       "component": "Switch",
       "reason": "official Switch default 52x32, SettingsSwitchRow uses stock Switch with no size override"
-    },
-    "CANVAS_WIDTH_DP": {
-      "component": "CarCanvas",
-      "reason": "car design area width 1280dp reference; direct fill layout no longer sizes to canvas (user 2026-12-31), constant kept as contract design-area record"
     }
   },
   "hardcodedDpAllowedValues": [

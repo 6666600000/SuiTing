@@ -30,6 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -166,13 +167,13 @@ fun SuiTingShell(
 }
 
 /**
- * 车机直铺画布（用户 2026-12-31 改口径「按照车机的尺寸做」）：
- * 设计区 2560×1440 物理像素 = 1280×720 逻辑 dp，布局按合同 dp 数值
- * 直接铺满可用区，不再等比缩放 letterbox、不再保证手机同画面。
- * WindowInsets.safeDrawing 避让保留（状态栏/导航栏/Flyme dock 若以
- * inset 上报），MainActivity enableEdgeToEdge 后 inset 才真实上报；
- * dock 是否以 inset 上报待车机实测（docs/contract.json insets）。
- * fontScale 锁定 1f 保留：车机字阶按合同，不随系统字体缩放漂移。
+ * 车机尺寸画布（用户 2026-12-31「按照车机的尺寸做」+ 截图反馈修正）：
+ * 设计区 2560×1440 物理像素 = 1280×720 逻辑 dp 不变，用密度缩放铺满——
+ * LocalDensity 强制 density = 可用区宽px / 1280（KuPlay uiScale 同原理），
+ * 布局始终按 1280×720 dp 合同数值渲染并铺满屏幕宽度，无 letterbox、
+ * 无拉宽变形；高度按同一 density 居中（16:10 面板多出的高度均分上下）。
+ * WindowInsets.safeDrawing 先扣再算可用区（dock/状态栏避让保留），
+ * fontScale 锁定 1f。
  */
 @Composable
 fun CarCanvas(content: @Composable () -> Unit) {
@@ -183,21 +184,37 @@ fun CarCanvas(content: @Composable () -> Unit) {
     val insetTop = with(baseDensity) { insets.getTop(baseDensity).toDp() }
     val insetEnd = with(baseDensity) { insets.getRight(baseDensity, layoutDirection).toDp() }
     val insetBottom = with(baseDensity) { insets.getBottom(baseDensity).toDp() }
-    CompositionLocalProvider(
-        LocalDensity provides Density(baseDensity.density, 1f),
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = insetStart,
+                top = insetTop,
+                end = insetEnd,
+                bottom = insetBottom,
+            ),
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = insetStart,
-                    top = insetTop,
-                    end = insetEnd,
-                    bottom = insetBottom,
-                ),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            content()
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val availWidthPx = with(baseDensity) { maxWidth.toPx() }
+            val canvasDensity = availWidthPx / Contract.CANVAS_WIDTH_DP
+            CompositionLocalProvider(
+                LocalDensity provides Density(canvasDensity, 1f),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(
+                            Contract.CANVAS_WIDTH_DP.dp,
+                            Contract.CANVAS_HEIGHT_DP.dp,
+                        ),
+                    ) {
+                        content()
+                    }
+                }
+            }
         }
     }
 }

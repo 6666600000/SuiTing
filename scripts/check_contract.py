@@ -255,7 +255,7 @@ else:
             fail.append(f"deviation '{d}' disagrees with PLAY_BUTTON_DP")
 scaling = contract.get("scaling", "")
 canvas = f"{contract['constants']['CANVAS_WIDTH_DP']}x{contract['constants']['CANVAS_HEIGHT_DP']}"
-for token in (canvas, "car direct", "safeDrawing"):
+for token in (canvas, "density", "availableWidthPx / 1280", "safeDrawing"):
     if token not in scaling:
         fail.append(f"scaling field missing '{token}': {scaling!r}")
 insets_field = contract.get("insets", "")
@@ -265,6 +265,12 @@ for token in ("WindowInsets.safeDrawing", "enableEdgeToEdge", canvas):
 shell_kt = root / "app/src/main/java/com/suiting/car/ui/Shell.kt"
 if "WindowInsets.safeDrawing" not in code[shell_kt]:
     fail.append("Shell.kt does not use WindowInsets.safeDrawing (inset/dock避让未落地)")
+# 密度缩放门禁（2027-01-01 截图变形根因）：density 必须由可用区宽/1280 推导，
+# 禁回退设备真实 density 直铺（布局被拉宽、合同数值相对变小）。
+if not re.search(r"availWidthPx\s*/\s*Contract\.CANVAS_WIDTH_DP", code[shell_kt]):
+    fail.append("Shell.kt canvas density must be availWidthPx / Contract.CANVAS_WIDTH_DP (density scaling)")
+if "Density(baseDensity.density" in code[shell_kt]:
+    fail.append("Shell.kt must not use device density directly (direct layout stretches contract layout)")
 # cleartext 回归门禁（0.7.4 不能播放根因）：原版全局明文，取流/封面 http CDN
 # 域名不在白名单内，收窄即断播放。Manifest 必须 usesCleartextTraffic=true，
 # 且不得存在 base-config cleartextTrafficPermitted=false 的 network config。
