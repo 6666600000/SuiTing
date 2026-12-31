@@ -413,7 +413,7 @@ private fun WavySeekBar(
     onSeek: (Long) -> Unit,
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
-    var dragFraction by remember { mutableFloatStateOf<Float?>(null) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
     val fraction = dragFraction
         ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val density = LocalDensity.current

@@ -121,6 +121,47 @@ class PlayerEngine(
     val player: ExoPlayer
     val session: MediaSession
 
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(isPlaying = isPlaying) }
+            if (isPlaying) {
+                consecutiveErrors = 0
+                CarBridge.notifyPlayStarted()
+            } else {
+                CarBridge.notifyPaused()
+            }
+            syncMetadata(force = true)
+            pushEasState()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            _state.update {
+                it.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            _state.update { it.copy(currentIndex = player.currentMediaItemIndex) }
+            onTrackChanged()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val message = lastResolveError ?: "播放失败：${error.errorCodeName}"
+            lastResolveError = null
+            consecutiveErrors++
+            val queueSize = player.mediaItemCount
+            if (queueSize > 1 && consecutiveErrors < queueSize && player.hasNextMediaItem()) {
+                _state.update { it.copy(error = "$message，已跳下一首") }
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
+            } else {
+                _state.update { it.copy(error = message, isPlaying = false) }
+            }
+        }
+    }
+
+
     init {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("SuiTing/0.3.0 (Android)")
@@ -356,46 +397,6 @@ class PlayerEngine(
     }
 
     // ---------------------------------------------------------------- 监听/同步
-
-    private val playerListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) {
-                consecutiveErrors = 0
-                CarBridge.notifyPlayStarted()
-            } else {
-                CarBridge.notifyPaused()
-            }
-            syncMetadata(force = true)
-            pushEasState()
-        }
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            _state.update {
-                it.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
-            }
-        }
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            _state.update { it.copy(currentIndex = player.currentMediaItemIndex) }
-            onTrackChanged()
-        }
-
-        override fun onPlayerError(error: PlaybackException) {
-            val message = lastResolveError ?: "播放失败：${error.errorCodeName}"
-            lastResolveError = null
-            consecutiveErrors++
-            val queueSize = player.mediaItemCount
-            if (queueSize > 1 && consecutiveErrors < queueSize && player.hasNextMediaItem()) {
-                _state.update { it.copy(error = "$message，已跳下一首") }
-                player.seekToNextMediaItem()
-                player.prepare()
-                player.play()
-            } else {
-                _state.update { it.copy(error = message, isPlaying = false) }
-            }
-        }
-    }
 
     private fun onTrackChanged() {
         val song = _state.value.current ?: run {
