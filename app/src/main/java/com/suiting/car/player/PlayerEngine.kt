@@ -217,6 +217,29 @@ class PlayerEngine(
         onTrackChanged()
     }
 
+    /**
+     * 多选批量「下一首」（car_song_list_actions.dart CarSelectionBottomBar）：
+     * 插入当前曲之后；队列为空时等价整队播放。
+     */
+    fun playNext(songs: List<SongInfo>) {
+        val playable = songs.filter { it.hash.isNotEmpty() }
+        if (playable.isEmpty()) return
+        if (player.mediaItemCount == 0) {
+            playQueue(playable, 0)
+            return
+        }
+        playable.forEach { registry[it.hash] = it }
+        val insertAt = (player.currentMediaItemIndex + 1)
+            .coerceIn(0, player.mediaItemCount)
+        player.addMediaItems(insertAt, playable.map { mediaItemOf(it) })
+        _state.update { state ->
+            val queue = state.queue.toMutableList()
+            val at = insertAt.coerceIn(0, queue.size)
+            queue.addAll(at, playable)
+            state.copy(queue = queue)
+        }
+    }
+
     fun togglePlay() {
         if (player.mediaItemCount == 0) return
         if (player.isPlaying) {

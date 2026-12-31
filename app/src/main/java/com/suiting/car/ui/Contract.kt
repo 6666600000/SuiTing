@@ -41,6 +41,28 @@ object Contract {
     /** 蓝牙标题歌词提前量 400ms（AVRCP 链路延迟补偿，player_controller.lyrics.dart）。 */
     const val BLUETOOTH_LYRIC_LEAD_MS = 400
 
+    // 批3 内容页数值（v14 稿面 CSS/规格节，见 docs/contract.json 同名常量）
+    /** 首页轮播高 216（.carousel height:216）。 */
+    const val CAROUSEL_HEIGHT_DP = 216
+
+    /** 详情通栏 Hero 高 252（.hero height:252）。 */
+    const val HERO_HEIGHT_DP = 252
+
+    /** SearchBar 高 56（规格07）。 */
+    const val SEARCH_BAR_HEIGHT_DP = 56
+
+    /** FilterChip 高 32（规格07，外层 48 触控）。 */
+    const val FILTER_CHIP_HEIGHT_DP = 32
+
+    /** 歌曲行两行高 72（规格07 ListItem / .songcard min-height:72）。 */
+    const val SONG_ROW_MIN_HEIGHT_DP = 72
+
+    /** 歌单卡封面高 120（.plcard .cov height:120，四列网格）。 */
+    const val PLAYLIST_COVER_HEIGHT_DP = 120
+
+    /** 歌单卡右下直达播放键 48（规格07 Card）。 */
+    const val CARD_PLAY_BUTTON_DP = 48
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 
