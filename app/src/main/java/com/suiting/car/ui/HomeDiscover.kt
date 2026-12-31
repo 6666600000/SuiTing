@@ -123,6 +123,28 @@ internal suspend fun directPlayPlaylist(
     }
 }
 
+/**
+ * 首页/发现数据缓存（进程级）：AnimatedContent 换页销毁页面组合，
+ * plain remember 数据随之丢失、LaunchedEffect 重跑，表现为切回首页
+ * 重新加载闪「正在为你准备歌单…」（S-16 只保了目的地/路由栈，
+ * 没保页面数据）。缓存已加载数据 + 已加载的 refreshKey，切回直接
+ * 恢复不请求；仅下拉刷新/换一批（refreshKey 变化）才重载。
+ */
+private object HomePageCache {
+    var data: HomeData? = null
+    var loadedRefreshKey: Int = -1
+}
+
+private object DiscoverPageCache {
+    var tagGroups: List<PlaylistTagGroup> = emptyList()
+    var playlists: List<PlaylistSummary> = emptyList()
+    var playlistsLoadedFor: Pair<String, Int>? = null
+    var albums: List<ArtistAlbum> = emptyList()
+    var albumsLoaded: Boolean = false
+    var singers: List<SearchArtistResult> = emptyList()
+    var singersLoaded: Boolean = false
+}
+
 private data class HomeData(
     val daily: DailyRecommend? = null,
     val playlists: List<PlaylistSummary> = emptyList(),
@@ -139,8 +161,8 @@ fun HomePage(
     openRoute: (ContentRoute) -> Unit,
 ) {
     var refreshKey by rememberSaveable { mutableIntStateOf(0) }
-    var data by remember { mutableStateOf(HomeData()) }
-    var loading by remember { mutableStateOf(true) }
+    var data by remember { mutableStateOf(HomePageCache.data ?: HomeData()) }
+    var loading by remember { mutableStateOf(HomePageCache.data == null) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -153,7 +175,16 @@ fun HomePage(
     }
     LaunchedEffect(refreshKey) {
         val key = refreshKey
-        if (key == 0) loading = true else refreshing = true
+        // 切回首页且该 refreshKey 已加载过：直接恢复缓存不请求不闪加载态
+        if (HomePageCache.data != null &&
+            HomePageCache.loadedRefreshKey == key
+        ) {
+            data = HomePageCache.data!!
+            loading = false
+            refreshing = false
+            return@LaunchedEffect
+        }
+        if (HomePageCache.data == null) loading = true else refreshing = true
         val client = engine.kgClientRef
         val loaded = coroutineScope {
             val dailyDeferred = async {
@@ -191,8 +222,13 @@ fun HomePage(
             data.topSongs.isNotEmpty() || data.cards.isNotEmpty()
         if (loaded.error != null && hasContent) {
             onNotice("刷新失败，已保留当前内容")
+            HomePageCache.loadedRefreshKey = key
         } else {
             data = loaded
+            if (loaded.error == null) {
+                HomePageCache.data = loaded
+                HomePageCache.loadedRefreshKey = key
+            }
         }
         if (refreshKey == key) {
             loading = false
@@ -958,33 +994,48 @@ fun DiscoverPage(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTagId by rememberSaveable { mutableStateOf("") }
     var selectedTagName by rememberSaveable { mutableStateOf(PlaylistTag.ALL.name) }
-    var tagGroups by remember { mutableStateOf<List<PlaylistTagGroup>>(emptyList()) }
-    var playlists by remember { mutableStateOf<List<PlaylistSummary>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    var tagGroups by remember { mutableStateOf(DiscoverPageCache.tagGroups) }
+    var playlists by remember { mutableStateOf(DiscoverPageCache.playlists) }
+    var loading by remember {
+        mutableStateOf(DiscoverPageCache.playlistsLoadedFor == null)
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
     // 专辑/歌手发现（top_album / singer_list 真接口，首次进页签才拉）
-    var albums by remember { mutableStateOf<List<ArtistAlbum>>(emptyList()) }
-    var albumsLoaded by remember { mutableStateOf(false) }
+    var albums by remember { mutableStateOf(DiscoverPageCache.albums) }
+    var albumsLoaded by remember { mutableStateOf(DiscoverPageCache.albumsLoaded) }
     var albumsLoading by remember { mutableStateOf(false) }
     var albumsError by remember { mutableStateOf<String?>(null) }
-    var singers by remember { mutableStateOf<List<SearchArtistResult>>(emptyList()) }
-    var singersLoaded by remember { mutableStateOf(false) }
+    var singers by remember { mutableStateOf(DiscoverPageCache.singers) }
+    var singersLoaded by remember { mutableStateOf(DiscoverPageCache.singersLoaded) }
     var singersLoading by remember { mutableStateOf(false) }
     var singersError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(reloadKey) {
+        if (DiscoverPageCache.tagGroups.isNotEmpty() && reloadKey == 0) {
+            tagGroups = DiscoverPageCache.tagGroups
+            return@LaunchedEffect
+        }
         val client = engine.kgClientRef
         val groupsResult = runCatching {
             ContentApi.playlistTagGroups(client.http)
         }.getOrNull()
         if (groupsResult is KgApiResult.Success) {
             tagGroups = groupsResult.value
+            DiscoverPageCache.tagGroups = groupsResult.value
         }
     }
 
     LaunchedEffect(selectedTagId, reloadKey) {
-        loading = true
+        // 切回发现且同标签已加载：恢复缓存不请求不闪加载态
+        if (DiscoverPageCache.playlistsLoadedFor ==
+            (selectedTagId to reloadKey)
+        ) {
+            playlists = DiscoverPageCache.playlists
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = playlists.isEmpty()
         error = null
         val client = engine.kgClientRef
         val result = runCatching {
@@ -995,7 +1046,12 @@ fun DiscoverPage(
             }
         }.getOrNull()
         when (result) {
-            is KgApiResult.Success -> playlists = result.value
+            is KgApiResult.Success -> {
+                playlists = result.value
+                DiscoverPageCache.playlists = result.value
+                DiscoverPageCache.playlistsLoadedFor =
+                    selectedTagId to reloadKey
+            }
             is KgApiResult.Failure -> {
                 playlists = emptyList()
                 error = "歌单加载失败 错误码 ${result.errorCode ?: result.status}"
@@ -1016,7 +1072,10 @@ fun DiscoverPage(
             when (val r = runCatching {
                 ContentApi.newAlbums(client)
             }.getOrNull()) {
-                is KgApiResult.Success -> albums = r.value
+                is KgApiResult.Success -> {
+                    albums = r.value
+                    DiscoverPageCache.albums = r.value
+                }
                 is KgApiResult.Failure -> {
                     albums = emptyList()
                     albumsError =
@@ -1028,6 +1087,7 @@ fun DiscoverPage(
                 }
             }
             albumsLoaded = true
+            DiscoverPageCache.albumsLoaded = true
             albumsLoading = false
         }
         if (selectedTab == 2 && !singersLoaded) {
@@ -1036,7 +1096,10 @@ fun DiscoverPage(
             when (val r = runCatching {
                 ContentApi.singerList(client)
             }.getOrNull()) {
-                is KgApiResult.Success -> singers = r.value
+                is KgApiResult.Success -> {
+                    singers = r.value
+                    DiscoverPageCache.singers = r.value
+                }
                 is KgApiResult.Failure -> {
                     singers = emptyList()
                     singersError =
@@ -1048,6 +1111,7 @@ fun DiscoverPage(
                 }
             }
             singersLoaded = true
+            DiscoverPageCache.singersLoaded = true
             singersLoading = false
         }
     }

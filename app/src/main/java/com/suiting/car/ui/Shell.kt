@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -427,6 +428,9 @@ private fun ShellContent(
             // 位移 slowSpatial（整页大位移档）、淡入淡出 defaultEffects，
             // 左播放器与导航轨不动。旧版瞬时替换无动画。
             val motion = MaterialTheme.motionScheme
+            // 状态保持：各目的地 rememberSaveable 状态（列表滚动位置/
+            // 选中页签等）跨换页保留，不随 AnimatedContent 销毁重置。
+            val pageStateHolder = rememberSaveableStateHolder()
             AnimatedContent(
                 targetState = ShellPageState(
                     showLyrics = showLyrics,
@@ -481,7 +485,10 @@ private fun ShellContent(
                             onBack = { goBack() },
                             openRoute = { openRoute(it) },
                         )
-                        else -> when (page.destination) {
+                        else -> pageStateHolder.SaveableStateProvider(
+                            page.destination.name,
+                        ) {
+                            when (page.destination) {
                             Destination.Home -> HomePage(
                                 accountLabel = account.displayName,
                                 engine = engine,
@@ -513,6 +520,7 @@ private fun ShellContent(
                                 onOpenLogin = { showLogin = true },
                                 openRoute = { openRoute(it) },
                             )
+                            }
                         }
                     }
                 }

@@ -68,3 +68,14 @@
 - 同类：蓝牙/通知歌词走引擎 ticker syncMetadata（行变化才
   replace，蓝牙提前 400ms），与歌词页跟随判定无关，未受影响；
   EAS HUD 行同理。
+
+## 6. 切 tab 状态保持
+- 根因：Shell AnimatedContent 换页销毁页面组合，首页/发现数据在
+  plain remember 里随之丢失，LaunchedEffect 重跑重新请求并闪加载
+  态。S-16 当时只保目的地/路由栈/登录态，没保页面数据，非回归
+  而是未覆盖。
+- 修复：首页/发现进程级数据缓存（已加载数据+refreshKey/标签
+  标记，切回恢复不请求；下拉刷新/换一批才重载）；Shell 用
+  rememberSaveableStateHolder 按目的地保 rememberSaveable 状态
+  （滚动位置/选中页签）。搜索历史走 prefs、资料库走账号状态、
+  设置走 prefs，本就不重载。
