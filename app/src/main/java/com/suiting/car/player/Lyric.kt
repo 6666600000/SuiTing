@@ -13,6 +13,7 @@
 package com.suiting.car.player
 
 import com.google.gson.JsonElement
+import com.suiting.car.ui.Contract
 import com.google.gson.JsonParser
 import java.util.Base64
 import kotlin.math.abs
@@ -576,8 +577,12 @@ object LyricParser {
 data class LyricMetadata(val title: String, val artist: String, val displayTitle: String)
 
 object LyricMetadataMatrix {
-    /** player_controller.lyrics.dart _bluetoothLyricLead = 400ms。 */
-    const val BLUETOOTH_LEAD_MS = 400L
+    /**
+     * player_controller.lyrics.dart _bluetoothLyricLead = 400ms。
+     * 单源：数值只在 docs/contract.json / Contract.BLUETOOTH_LYRIC_LEAD_MS，
+     * 此处别名引用，不再双写（A 段门禁查使用，防双源漂移）。
+     */
+    val BLUETOOTH_LEAD_MS: Long = Contract.BLUETOOTH_LYRIC_LEAD_MS.toLong()
 
     /**
      * 双开关矩阵（见文件头口径）。[positionMs] 为准时位置；

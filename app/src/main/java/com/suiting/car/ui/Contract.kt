@@ -108,6 +108,9 @@ object Contract {
     /** 大档图标按钮 56（.iconbtn.large，图标 28）。 */
     const val ICON_BUTTON_LARGE_DP = 56
 
+    /** 主行动按钮高 56（官方按钮档 32/40/56/96/136 取 56；原硬编码 52 非官方档已改，A 段）。 */
+    const val PRIMARY_BUTTON_HEIGHT_DP = 56
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -74,7 +77,7 @@ import kotlinx.coroutines.launch
  * 二级页只在内容窗格导航栈内（左播放器与导航不动）。
  * S-16 状态保持：目的地/路由栈/登录态/深色选择 rememberSaveable，
  * 各内容页内部状态（排序/多选/标签/搜索词等）同口径。
- * 控件全部真实可点；未接数据的功能明示批次（PLACEHOLDER(批N) 注释 + 界面文案含批），
+ * 控件全部真实可点；未接数据的功能须同处标注批次占位注释 + 界面文案含同一批次号，
  * 不留空 onClick。
  */
 @Composable
@@ -147,23 +150,40 @@ fun SuiTingShell(
 }
 
 /**
- * 固定画布缩放：scale=min(w/1280,h/720)，letterbox 居中。
- * 通过放大 LocalDensity 实现等比缩放，触控坐标与字号随画布一致放大，
- * 任意窗口（手机竖屏/车机横屏）都是同一画面，不重排。
+ * 固定画布缩放：先扣除 WindowInsets.safeDrawing（状态栏/导航栏，以及
+ * Flyme dock 若以 inset 上报的占用，合同 v14「叠加 dock/状态栏 inset」），
+ * 再在剩余安全区内 scale=min(w/1280,h/720)，letterbox 居中。
+ * 画布恒 1280×720，手机与车机同画面不变，只是可用区变小、scale 相应变小；
+ * letterbox 背景仍铺满物理屏。MainActivity enableEdgeToEdge 后 inset
+ * 才真实上报；dock 是否以 inset 上报待车机实测（docs/contract.json insets）。
+ * 通过放大 LocalDensity 实现等比缩放，触控坐标与字号随画布一致放大，不重排。
  */
 @Composable
 fun ScaledCanvas(content: @Composable () -> Unit) {
+    val baseDensity = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val insets = WindowInsets.safeDrawing
+    val insetStart = with(baseDensity) { insets.getLeft(baseDensity, layoutDirection).toDp() }
+    val insetTop = with(baseDensity) { insets.getTop(baseDensity).toDp() }
+    val insetEnd = with(baseDensity) { insets.getRight(baseDensity, layoutDirection).toDp() }
+    val insetBottom = with(baseDensity) { insets.getBottom(baseDensity).toDp() }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(
+                start = insetStart,
+                top = insetTop,
+                end = insetEnd,
+                bottom = insetBottom,
+            ),
         contentAlignment = Alignment.Center,
     ) {
+        // maxWidth/maxHeight 已是扣除 safeDrawing 后的安全区尺寸
         val scale = min(
             maxWidth.value / Contract.CANVAS_WIDTH_DP,
             maxHeight.value / Contract.CANVAS_HEIGHT_DP,
         ).coerceAtLeast(0.01f)
-        val baseDensity = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale),
         ) {

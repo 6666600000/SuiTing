@@ -255,7 +255,7 @@ private fun SettingsMain(
                     } else {
                         Button(
                             onClick = onOpenLogin,
-                            modifier = Modifier.height(52.dp),
+                            modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                         ) {
                             Text("扫码登录")
                         }

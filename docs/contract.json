@@ -45,7 +45,8 @@
     "STATE_ICON_BOX_DP": 72,
     "PANE_HEAD_MIN_HEIGHT_DP": 56,
     "TOOLBAR_MIN_HEIGHT_DP": 56,
-    "ICON_BUTTON_LARGE_DP": 56
+    "ICON_BUTTON_LARGE_DP": 56,
+    "PRIMARY_BUTTON_HEIGHT_DP": 56
   },
   "shapeLadderDp": [
     4,
@@ -66,5 +67,199 @@
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
-  "scaling": "fixed canvas 1280x720, scale=min(w/1280,h/720), letterbox; phone identical picture to car"
+  "scaling": "fixed canvas 1280x720, WindowInsets.safeDrawing deducted first, scale=min(safeW/1280,safeH/720), letterbox; phone identical picture to car",
+  "insets": "Shell ScaledCanvas deducts WindowInsets.safeDrawing (status/navigation bars, and Flyme dock if reported as inset) before computing scale; MainActivity enableEdgeToEdge; canvas stays 1280x720; whether Flyme dock reports as inset to verify on car",
+  "viaDefault": {
+    "RAIL_INDICATOR_WIDTH_DP": {
+      "component": "NavigationRailItem",
+      "reason": "official NavigationRailItem indicator default 56x32, no size override in code"
+    },
+    "RAIL_INDICATOR_HEIGHT_DP": {
+      "component": "NavigationRailItem",
+      "reason": "official NavigationRailItem indicator default 56x32, no size override in code"
+    },
+    "FILTER_CHIP_HEIGHT_DP": {
+      "component": "FilterChip",
+      "reason": "official FilterChip body height default 32 (48 touch placeholder); search page chips forced to 48 touch height, registered separately in audit, not via this constant"
+    },
+    "SWITCH_WIDTH_DP": {
+      "component": "Switch",
+      "reason": "official Switch default 52x32, SettingsSwitchRow uses stock Switch with no size override"
+    },
+    "SWITCH_HEIGHT_DP": {
+      "component": "Switch",
+      "reason": "official Switch default 52x32, SettingsSwitchRow uses stock Switch with no size override"
+    }
+  },
+  "hardcodedDpAllowedValues": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16,
+    18,
+    20,
+    24,
+    28,
+    32,
+    36
+  ],
+  "hardcodedDpAllowedReason": "spacing/icon-scale literals up to 36dp are layout rhythm, not contract-bound component sizes; anything larger, or any value outside this list, must be a Contract constant or a registered hardcodedDpExceptions entry (file+value+exact count)",
+  "hardcodedDpExceptions": [
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
+      "value": 48,
+      "count": 1,
+      "reason": "empty/error state vertical padding"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
+      "value": 72,
+      "count": 1,
+      "reason": "pull-to-refresh trigger threshold"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
+      "value": 44,
+      "count": 1,
+      "reason": "song-row rank number column width"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/DetailPages.kt",
+      "value": 96,
+      "count": 2,
+      "reason": "rank category cover 96; multi-select bottom content padding 96"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/DetailPages.kt",
+      "value": 160,
+      "count": 1,
+      "reason": "personal FM wide card height"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt",
+      "value": 240,
+      "count": 1,
+      "reason": "recommended song card width"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt",
+      "value": 48,
+      "count": 1,
+      "reason": "tag group label column width"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt",
+      "value": 220,
+      "count": 1,
+      "reason": "featured wide card height"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
+      "value": 64,
+      "count": 2,
+      "reason": "account header avatar / placeholder 64"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
+      "value": 96,
+      "count": 1,
+      "reason": "followed artist avatar 96"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
+      "value": 56,
+      "count": 1,
+      "reason": "guest/account row avatar 56"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LibrarySheets.kt",
+      "value": 360,
+      "count": 1,
+      "reason": "add-to-playlist sheet list height"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LoginScreen.kt",
+      "value": 40,
+      "count": 1,
+      "reason": "login two-pane spacing"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LoginScreen.kt",
+      "value": 48,
+      "count": 1,
+      "reason": "saved account avatar 48"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LoginScreen.kt",
+      "value": 72,
+      "count": 1,
+      "reason": "login success icon 72"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LyricPage.kt",
+      "value": 160,
+      "count": 1,
+      "reason": "lyric list vertical content padding (half-pane centring)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
+      "value": 44,
+      "count": 1,
+      "reason": "play button icon 44 inside 88 button"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
+      "value": 64,
+      "count": 1,
+      "reason": "cover swipe dismiss threshold"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
+      "value": 160,
+      "count": 2,
+      "reason": "cover swipe drag clamp +-160"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
+      "value": 420,
+      "count": 1,
+      "reason": "queue sheet list height"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/SearchPage.kt",
+      "value": 56,
+      "count": 2,
+      "reason": "artist result avatar / placeholder 56"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
+      "value": 44,
+      "count": 1,
+      "reason": "EQ slider thumb width 44x10"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
+      "value": 320,
+      "count": 1,
+      "reason": "update notes dialog scroll area height"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
+      "value": 640,
+      "count": 1,
+      "reason": "EQ sheet height (canvas-anchoring registered in audit, not A segment)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/SongListScaffold.kt",
+      "value": 96,
+      "count": 1,
+      "reason": "multi-select bottom content padding 96"
+    }
+  ]
 }

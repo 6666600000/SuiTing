@@ -209,7 +209,7 @@ fun LibraryPage(
                 } else {
                     Button(
                         onClick = onOpenLogin,
-                        modifier = Modifier.height(52.dp),
+                        modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
                         Text("扫码登录")
                     }
@@ -1013,7 +1013,7 @@ private fun AccountPage(
                         trailingContent = {
                             Button(
                                 onClick = onOpenLogin,
-                                modifier = Modifier.height(52.dp),
+                                modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                             ) {
                                 Text("登录")
                             }

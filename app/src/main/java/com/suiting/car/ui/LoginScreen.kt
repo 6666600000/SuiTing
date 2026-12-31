@@ -179,7 +179,7 @@ fun LoginScreen(
                                 scope.launch { dispatch(machine.refresh()) }
                             }
                         },
-                        modifier = Modifier.height(52.dp),
+                        modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -193,7 +193,7 @@ fun LoginScreen(
                                 showMobileLogin = true
                             }
                         },
-                        modifier = Modifier.height(52.dp),
+                        modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
                         Text("手机号登录")
                     }
@@ -330,7 +330,7 @@ private fun MobileLoginDialog(
                                 }
                             },
                             enabled = mobile.length >= 11 && countdown == 0 && !busy,
-                            modifier = Modifier.height(52.dp),
+                            modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                         ) {
                             Text(if (countdown > 0) "${countdown}s" else "发送验证码")
                         }

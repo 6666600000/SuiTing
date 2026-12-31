@@ -1,23 +1,271 @@
 #!/usr/bin/env python3
-"""门禁①：合同数值 vs 代码常量，不一致退出 1。"""
-import json, pathlib, re, sys
+"""门禁①：合同数值 vs 代码——查存在、查使用、查绕过（A 段加固）。
+
+- 注释/字符串剥离后解析：注释里写常量、字符串里提名字都不算数。
+- 每合同常量：Contract.kt 定义恰一处且数值相等（反向：Contract.kt 数值常量
+  必须全在合同里）；除 Contract.kt 外至少一处真实引用，或在 contract.json
+  viaDefault 登记（靠官方组件默认值实现，门禁核该组件确在用；登记过期也红）。
+- 硬编码 dp 白名单扫描：<=36 的间距/图标档字面量须在
+  hardcodedDpAllowedValues 内；更大或档外值须是 Contract 常量，或在
+  hardcodedDpExceptions 按 file+value+exact count 登记（多一处/少一处都红，
+  防登记过期与悄悄新增）。RoundedCornerShape 字面量圆角须在 shapeLadderDp 内。
+- 种子色/Fidelity/SPEC_2021 精确赋值查：Contract/Theme/PlayerPrefs 三处
+  默认值逐字比对合同，改默认值即红（不再是子串存在）。
+- shapeLadderDp/deviations/scaling/insets 字段校验 + 与代码交叉核对。
+不一致退出 1。
+"""
+import collections
+import json
+import pathlib
+import re
+import sys
+
 root = pathlib.Path(__file__).resolve().parent.parent
 contract = json.loads((root / "docs/contract.json").read_text())
-kt_files = list((root / "app/src/main/java").rglob("*.kt"))
-src = "\n".join(f.read_text() for f in kt_files)
 fail = []
+
+
+def strip_comments(text, blank_strings=False):
+    """剥离 // 与 /* */ 注释（保行号）；blank_strings 时字符串内容一并抹空。
+
+    Kotlin 块注释可嵌套；字符串含转义与 ${} 模板（模板内代码按字符串抹掉，
+    本门禁只查常量/尺寸字面量，不依赖模板内引用）。
+    """
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                elif text.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            out.append("".join(c if c == "\n" else " " for c in text[i:j]))
+            i = j
+        elif text.startswith('"""', i):
+            j = text.find('"""', i + 3)
+            j = n if j < 0 else j + 3
+            seg = text[i:j]
+            out.append(
+                "".join(c if c == "\n" else " " for c in seg) if blank_strings else seg
+            )
+            i = j
+        elif text[i] == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                elif text[j] == '"':
+                    j += 1
+                    break
+                elif text[j] == "\n":
+                    break
+                else:
+                    j += 1
+            seg = text[i:j]
+            out.append(" " * len(seg) if blank_strings else seg)
+            i = j
+        elif text[i] == "'":
+            # char 字面量，避免其中 // 或 /* 被误判为注释
+            j = i + 1
+            while j < n and text[j] not in "'\n":
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + 1, n)
+            out.append(text[i:j])
+            i = j
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+kt_files = sorted((root / "app/src/main/java").rglob("*.kt"))
+raw = {f: f.read_text() for f in kt_files}
+code = {f: strip_comments(t, blank_strings=True) for f, t in raw.items()}  # 无注释无字符串
+code_str = {f: strip_comments(t) for f, t in raw.items()}  # 无注释，保留字符串
+rel = {f: str(f.relative_to(root)) for f in kt_files}
+contract_kt = root / "app/src/main/java/com/suiting/car/ui/Contract.kt"
+
+# --- 常量定义：恰一处、数值相等、双向覆盖 ---
+defined = {}
+for m in re.finditer(r"\bconst val ([A-Z][A-Z0-9_]*)\s*=\s*(\d+)\b", code[contract_kt]):
+    name, value = m.group(1), int(m.group(2))
+    if name in defined:
+        fail.append(f"duplicate constant definition {name} in Contract.kt")
+    defined[name] = value
 for name, value in contract["constants"].items():
-    m = re.search(rf"const val {name}\s*=\s*(\d+)", src)
-    if not m:
+    if name not in defined:
         fail.append(f"missing constant {name} (contract {value})")
-    elif int(m.group(1)) != value:
-        fail.append(f"{name}: code {m.group(1)} != contract {value}")
-seed = contract["seedColor"].lstrip("#")
-if seed not in src:
-    fail.append(f"seed color {contract['seedColor']} not found in code")
-for token in ("PaletteStyle.Fidelity", "SPEC_2021"):
-    if token not in src:
-        fail.append(f"theme token {token} not found")
+    elif defined[name] != value:
+        fail.append(f"{name}: code {defined[name]} != contract {value}")
+for name in defined:
+    if name not in contract["constants"]:
+        fail.append(f"Contract.kt constant {name} not in contract.json (双向覆盖)")
+
+# --- 常量使用：至少一引用，或 viaDefault 登记且组件确在用 ---
+via_default = contract.get("viaDefault", {})
+if not isinstance(via_default, dict):
+    fail.append("viaDefault must be an object")
+    via_default = {}
+all_code = "\n".join(code[f] for f in kt_files if f != contract_kt)
+for name in contract["constants"]:
+    refs = len(re.findall(rf"\b{name}\b", all_code))
+    if refs:
+        if name in via_default:
+            fail.append(f"{name}: already referenced ({refs}x), stale viaDefault entry")
+        continue
+    entry = via_default.get(name)
+    if not entry:
+        fail.append(f"{name}: defined but never referenced and no viaDefault entry")
+        continue
+    component = entry.get("component", "")
+    if not component or not entry.get("reason"):
+        fail.append(f"{name}: viaDefault needs component + reason")
+    elif not re.search(rf"\b{re.escape(component)}\s*\(", all_code):
+        fail.append(f"{name}: viaDefault component {component} not used in code")
+for name in via_default:
+    if name not in contract["constants"]:
+        fail.append(f"viaDefault entry {name} is not a contract constant")
+
+# --- 硬编码 dp 白名单扫描 ---
+allowed = contract.get("hardcodedDpAllowedValues")
+if (
+    not isinstance(allowed, list)
+    or not allowed
+    or any(not isinstance(v, (int, float)) or v > 36 for v in allowed)
+    or not contract.get("hardcodedDpAllowedReason")
+):
+    fail.append("hardcodedDpAllowedValues must be non-empty numbers <=36 + reason")
+    allowed = allowed if isinstance(allowed, list) else []
+exceptions = contract.get("hardcodedDpExceptions", [])
+expected = {}
+for e in exceptions:
+    key = (e.get("file"), e.get("value"))
+    if key in expected or not e.get("reason") or not isinstance(e.get("count"), int):
+        fail.append(f"bad/duplicate hardcodedDpExceptions entry {e}")
+    expected[key] = e.get("count")
+found = collections.Counter()
+for f in kt_files:
+    if f == contract_kt:
+        continue
+    for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?)\.dp\b", code[f]):
+        value = float(m.group(1))
+        value = int(value) if value == int(value) else value
+        if value in allowed:
+            continue
+        found[(rel[f], value)] += 1
+for key, count in sorted(found.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
+    if key not in expected:
+        fail.append(
+            f"hardcoded {key[1]}.dp x{count} in {key[0]}: use a Contract constant "
+            "or register hardcodedDpExceptions"
+        )
+    elif expected[key] != count:
+        fail.append(
+            f"hardcoded {key[1]}.dp in {key[0]}: found x{count}, "
+            f"registered x{expected[key]} (登记过期)"
+        )
+for key in expected:
+    if key not in found:
+        fail.append(f"stale hardcodedDpExceptions entry {key}: no longer in code")
+
+# --- shapeLadderDp：与 SHAPE_* 常量一致、Theme 绑定、字面量圆角在阶梯内 ---
+ladder = contract.get("shapeLadderDp")
+shape_constants = {
+    k: v for k, v in contract["constants"].items() if k.startswith("SHAPE_")
+}
+if ladder != sorted(set(shape_constants.values())):
+    fail.append(
+        f"shapeLadderDp {ladder} != sorted SHAPE_* constants "
+        f"{sorted(set(shape_constants.values()))}"
+    )
+theme_kt = root / "app/src/main/java/com/suiting/car/ui/theme/Theme.kt"
+shape_slots = {
+    "extraSmall": "SHAPE_EXTRA_SMALL_DP",
+    "small": "SHAPE_SMALL_DP",
+    "medium": "SHAPE_MEDIUM_DP",
+    "large": "SHAPE_LARGE_DP",
+    "largeIncreased": "SHAPE_LARGE_INCREASED_DP",
+    "extraLarge": "SHAPE_EXTRA_LARGE_DP",
+}
+for slot, const_name in shape_slots.items():
+    if not re.search(
+        rf"\b{slot}\s*=\s*RoundedCornerShape\(\s*Contract\.{const_name}\.dp\s*\)",
+        code[theme_kt],
+    ):
+        fail.append(f"Theme Shapes.{slot} not bound to Contract.{const_name}")
+for f in kt_files:
+    for m in re.finditer(r"RoundedCornerShape\(\s*(\d+(?:\.\d+)?)\.dp\s*\)", code[f]):
+        if float(m.group(1)) not in (ladder or []):
+            fail.append(f"{rel[f]}: RoundedCornerShape({m.group(1)}.dp) not in shapeLadderDp")
+
+# --- 种子色 / Fidelity / SPEC_2021 精确赋值 ---
+seed = contract["seedColor"].lstrip("#").upper()
+style, spec = contract["colorStyle"], contract["colorSpec"]
+prefs_kt = root / "app/src/main/java/com/suiting/car/data/PlayerPrefs.kt"
+exact_checks = [
+    (contract_kt, rf'const val SEED_COLOR_HEX\s*=\s*"#{seed}"', "Contract SEED_COLOR_HEX"),
+    (theme_kt, rf"seedColorArgb\s*:\s*Long\s*=\s*0xFF{seed}L", "Theme seedColorArgb default"),
+    (theme_kt, rf'paletteStyleName\s*:\s*String\s*=\s*"{style}"', "Theme paletteStyleName default"),
+    (theme_kt, rf'colorSpecName\s*:\s*String\s*=\s*"{spec}"', "Theme colorSpecName default"),
+    (theme_kt, rf"else\s*->\s*PaletteStyle\.{style}\b", "Theme style fallback"),
+    (theme_kt, rf"ColorSpec\.SpecVersion\.{spec}\b", "Theme spec fallback"),
+    (prefs_kt, rf"getLong\(KEY_SEED_COLOR,\s*0xFF{seed}L\)", "PlayerPrefs seed default"),
+    (prefs_kt, rf'getString\(KEY_PALETTE_STYLE,\s*null\)\s*\?:\s*"{style}"', "PlayerPrefs style default"),
+    (prefs_kt, rf'getString\(KEY_COLOR_SPEC,\s*null\)\s*\?:\s*"{spec}"', "PlayerPrefs spec default"),
+]
+for path, pattern, label in exact_checks:
+    if not re.search(pattern, code_str[path]):
+        fail.append(f"{label}: exact assignment not found in {rel[path]} (pattern {pattern})")
+
+# --- deviations / scaling / insets 字段校验 ---
+deviations = contract.get("deviations")
+if (
+    not isinstance(deviations, list)
+    or not deviations
+    or any(not isinstance(d, str) or not d.strip() for d in deviations)
+    or len(set(deviations)) != len(deviations)
+):
+    fail.append("deviations must be a non-empty list of unique non-empty strings")
+else:
+    for d in deviations:
+        m = re.search(r"(\d+)dp", d)
+        if m and "play button" in d and contract["constants"].get("PLAY_BUTTON_DP") != int(m.group(1)):
+            fail.append(f"deviation '{d}' disagrees with PLAY_BUTTON_DP")
+scaling = contract.get("scaling", "")
+canvas = f"{contract['constants']['CANVAS_WIDTH_DP']}x{contract['constants']['CANVAS_HEIGHT_DP']}"
+for token in (canvas, "letterbox", "safeDrawing"):
+    if token not in scaling:
+        fail.append(f"scaling field missing '{token}': {scaling!r}")
+insets_field = contract.get("insets", "")
+for token in ("WindowInsets.safeDrawing", "enableEdgeToEdge", canvas):
+    if token not in insets_field:
+        fail.append(f"insets field missing '{token}'")
+shell_kt = root / "app/src/main/java/com/suiting/car/ui/Shell.kt"
+if "WindowInsets.safeDrawing" not in code[shell_kt]:
+    fail.append("Shell.kt does not use WindowInsets.safeDrawing (inset/dock避让未落地)")
+main_kt = root / "app/src/main/java/com/suiting/car/MainActivity.kt"
+if not re.search(r"\benableEdgeToEdge\s*\(\s*\)", code[main_kt]):
+    fail.append("MainActivity does not call enableEdgeToEdge() (inset 不会上报)")
+
 if fail:
-    print("CONTRACT GATE FAIL:"); [print(" -", f) for f in fail]; sys.exit(1)
-print(f"contract gate ok: {len(contract['constants'])} constants + seed/style/spec")
+    print("CONTRACT GATE FAIL:")
+    for f in fail:
+        print(" -", f)
+    sys.exit(1)
+print(
+    f"contract gate ok: {len(contract['constants'])} constants "
+    f"({len(via_default)} viaDefault), seed/style/spec exact, "
+    f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
+    "shapeLadder/deviations/scaling/insets"
+)

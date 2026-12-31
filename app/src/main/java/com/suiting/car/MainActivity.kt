@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.app.ActivityCompat
@@ -29,6 +30,8 @@ import okhttp3.OkHttpClient
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // edge-to-edge 后 WindowInsets.safeDrawing 真实上报，Shell 画布据此避让状态栏/导航栏/dock
+        enableEdgeToEdge()
         requestNotificationPermission()
         val engine = PlayerHub.getOrCreate(this)
         val kg = engine.kgClientRef

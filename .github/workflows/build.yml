@@ -32,8 +32,24 @@ jobs:
             if [ "$HIGHER" != "$VN" ] || [ "$PREV" = "$VN" ]; then
               echo "FAIL: version $VN not greater than previous $PREV"; exit 1
             fi
+            # versionCode 单调：与上一 tag 的 version.properties 比对必须递增
+            # （VN 升 VC 降会覆盖安装失败，A 段补断言；读不到上一版 VC 直接红，不跳过）
+            PREV_PROPS=$(git show "v$PREV:version.properties")
+            PREV_VC=$(printf '%s\n' "$PREV_PROPS" | grep '^versionCode=' | cut -d= -f2)
+            case "$PREV_VC" in
+              ''|*[!0-9]*) echo "FAIL: cannot parse previous versionCode from v$PREV"; exit 1 ;;
+            esac
+            if [ "$VC" -le "$PREV_VC" ]; then
+              echo "FAIL: versionCode $VC not greater than previous $PREV_VC (v$PREV)"; exit 1
+            fi
+            echo "versionCode monotonic ok: $PREV_VC (v$PREV) -> $VC"
+          fi
+          # UPDATE_NOTES 本版段：标题必须就是本版（preflight 另查恰一节/正文非空）
+          if ! grep -Fqx "## 本版 $VN" UPDATE_NOTES.md; then
+            echo "FAIL: UPDATE_NOTES.md has no '## 本版 $VN' section"; exit 1
           fi
           echo "VN=$VN" >> "$GITHUB_ENV"
+          echo "VC=$VC" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -59,6 +75,7 @@ jobs:
           BADGING=$("$AAPT" dump badging "$APK")
           echo "$BADGING" | head -3
           echo "$BADGING" | grep -q "package: name='com.suiting.car'"
+          echo "$BADGING" | grep -q "versionCode='$VC'"
           echo "$BADGING" | grep -q "versionName='$VN'"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           CERTS=$("$APKSIGNER" verify --print-certs "$APK")
@@ -68,6 +85,29 @@ jobs:
           mkdir -p dist
           cp "$APK" "dist/SuiTing-$VN-debug.apk"
           sha256sum "dist/SuiTing-$VN-debug.apk"
+      # release 形态 CI 验证（A 段）：选 assembleRelease 而非 lint——lint 不验
+      # R8 收缩/混淆与 keep 规则，release 形态从未验证正是断言洞；此处只验证
+      # 能出包+身份/签名/非 debuggable，不发布 release 包（交付形态仍 debug）。
+      - name: Verify release form builds (R8, gate 3)
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease --stacktrace
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          test -n "$APK"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          BADGING=$("$AAPT" dump badging "$APK")
+          echo "$BADGING" | head -3
+          echo "$BADGING" | grep -q "package: name='com.suiting.car'"
+          echo "$BADGING" | grep -q "versionCode='$VC'"
+          echo "$BADGING" | grep -q "versionName='$VN'"
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "FAIL: release APK is debuggable"; exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
+          EXPECTED=$(python3 -c "import json;print(json.load(open('docs/contract.json'))['signingSha256'].replace(':','').lower())")
+          echo "$CERTS" | tr -d ': ' | tr 'A-F' 'a-f' | grep -q "$EXPECTED"
+          echo "release form ok (verified, not published)"
       - uses: actions/upload-artifact@v4
         with:
           name: SuiTing-${{ env.VN }}-debug

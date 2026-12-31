@@ -230,7 +230,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
         action = {
             FilledTonalButton(
                 onClick = onRetry,
-                modifier = Modifier.height(52.dp),
+                modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
             ) {
                 Icon(
                     Icons.Filled.Refresh,
