@@ -656,8 +656,8 @@ private fun PlaylistGrid(
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    style = MaterialTheme.typography.bodyMedium,
                                     if (playlist.isCreatedPlaylist) "删除" else "取消收藏",
+                                    style = MaterialTheme.typography.labelLarge,
                                 )
                             }
                         }

@@ -1347,8 +1347,8 @@ private fun ArtistPage(
                         )
                         Text("全选", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            style = MaterialTheme.typography.bodyMedium,
                             "已选 ${selection.count(hotSongs)} 首",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(
