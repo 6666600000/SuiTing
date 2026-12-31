@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -15,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,18 +25,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -49,33 +46,33 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.suiting.car.kugou.SongInfo
+import com.suiting.car.kugou.api.KgApiResult
+import com.suiting.car.kugou.api.SongApi
+import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.theme.SuiTingTheme
 import kotlin.math.min
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 随听批1外壳。规格：music-md3ex-car-design-v14.html 规格节 + docs/contract.json。
@@ -89,6 +86,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SuiTingShell(
     gateway: QrAuthGateway?,
+    engine: PlayerEngine,
     onLoginSuccess: (QrPoll) -> Unit,
 ) {
     var isDark by remember { mutableStateOf<Boolean?>(null) }
@@ -97,6 +95,7 @@ fun SuiTingShell(
         ScaledCanvas {
             ShellContent(
                 gateway = gateway,
+                engine = engine,
                 onLoginSuccess = onLoginSuccess,
                 isDark = isDark ?: systemDark,
                 onDarkChange = { isDark = it },
@@ -147,6 +146,7 @@ private enum class Destination(val label: String, val icon: ImageVector) {
 @Composable
 private fun ShellContent(
     gateway: QrAuthGateway?,
+    engine: PlayerEngine,
     onLoginSuccess: (QrPoll) -> Unit,
     isDark: Boolean,
     onDarkChange: (Boolean) -> Unit,
@@ -190,7 +190,7 @@ private fun ShellContent(
             Spacer(Modifier.height(16.dp))
         }
 
-        PlayerPane(onNotice = { notice = it })
+        PlayerPane(engine = engine, onNotice = { notice = it })
 
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (showLogin) {
@@ -220,13 +220,14 @@ private fun ShellContent(
                                 onNotice = { notice = it },
                             )
                             Destination.Discover -> DiscoverPage(onNotice = { notice = it })
-                            Destination.Search -> SearchPage(onNotice = { notice = it })
+                            Destination.Search -> SearchPage(engine = engine, onNotice = { notice = it })
                             Destination.Library -> LibraryPage(
                                 accountLabel = accountLabel,
                                 onOpenLogin = { showLogin = true },
                                 onNotice = { notice = it },
                             )
                             Destination.Settings -> SettingsPage(
+                                engine = engine,
                                 accountLabel = accountLabel,
                                 isDark = isDark,
                                 onDarkChange = onDarkChange,
@@ -263,202 +264,6 @@ private fun ShellContent(
     }
 }
 
-// ---------------------------------------------------------------- 播放器窗格
-
-private data class PlaceholderTrack(val title: String, val artist: String, val durationSec: Int)
-
-// PLACEHOLDER(批2)：曲目为界面骨架示意，批2接酷狗数据与 Media3 播放
-private val placeholderTracks = listOf(
-    PlaceholderTrack("夜航星", "界面示意 · 批2接数据", 258),
-    PlaceholderTrack("星尘集", "界面示意 · 批2接数据", 232),
-    PlaceholderTrack("海岛来信", "界面示意 · 批2接数据", 248),
-)
-
-@Composable
-private fun PlayerPane(onNotice: (String) -> Unit) {
-    var trackIndex by remember { mutableIntStateOf(0) }
-    var isPlaying by remember { mutableStateOf(false) }
-    var isFavorite by remember { mutableStateOf(false) }
-    var shuffle by remember { mutableStateOf(false) }
-    var repeat by remember { mutableStateOf(false) }
-    var progressSec by remember { mutableFloatStateOf(0f) }
-    val track = placeholderTracks[trackIndex]
-
-    LaunchedEffect(isPlaying, trackIndex) {
-        while (isPlaying) {
-            delay(1_000)
-            if (progressSec + 1f >= track.durationSec) {
-                if (repeat) {
-                    progressSec = 0f
-                } else {
-                    trackIndex = (trackIndex + 1) % placeholderTracks.size
-                    progressSec = 0f
-                }
-            } else {
-                progressSec += 1f
-            }
-        }
-    }
-
-    Surface(
-        modifier = Modifier.width(Contract.PLAYER_PANE_WIDTH_DP.dp).fillMaxHeight(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                // 偏差保留：有机 blob 形状（contract.json deviations），封面背衬装饰
-                BlobBackdrop(Modifier.size(Contract.COVER_SIZE_DP.dp))
-                Surface(
-                    modifier = Modifier.size(Contract.COVER_SIZE_DP.dp),
-                    shape = RoundedCornerShape(Contract.COVER_CORNER_DP.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                "随听",
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                Contract.SLOGAN,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            EqBars(isPlaying = isPlaying)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(track.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        track.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        isFavorite = !isFavorite
-                        onNotice(if (isFavorite) "已收藏（批2同步到账号）" else "已取消收藏")
-                    },
-                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(
-                        if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = "收藏",
-                        tint = if (isFavorite) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Slider(
-                value = progressSec,
-                onValueChange = { progressSec = it },
-                valueRange = 0f..track.durationSec.toFloat(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(Modifier.fillMaxWidth()) {
-                Text(formatTime(progressSec.toInt()), style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "-${formatTime(track.durationSec - progressSec.toInt())}",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                // material-icons-core 无 shuffle/repeat/skip 字形，缺的用文字标签
-                TextButton(
-                    onClick = {
-                        shuffle = !shuffle
-                        onNotice(if (shuffle) "随机播放已开（批2接队列）" else "随机播放已关")
-                    },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Text(if (shuffle) "随机·开" else "随机")
-                }
-                FilledTonalButton(
-                    onClick = {
-                        trackIndex = (trackIndex - 1 + placeholderTracks.size) % placeholderTracks.size
-                        progressSec = 0f
-                    },
-                    modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-                    shape = CircleShape,
-                ) {
-                    Text("上首")
-                }
-                Button(
-                    onClick = { isPlaying = !isPlaying },
-                    modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp),
-                    shape = CircleShape,
-                ) {
-                    if (isPlaying) {
-                        Text("暂停", style = MaterialTheme.typography.titleMedium)
-                    } else {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "播放", modifier = Modifier.size(40.dp))
-                    }
-                }
-                FilledTonalButton(
-                    onClick = {
-                        trackIndex = (trackIndex + 1) % placeholderTracks.size
-                        progressSec = 0f
-                    },
-                    modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-                    shape = CircleShape,
-                ) {
-                    Text("下首")
-                }
-                TextButton(
-                    onClick = {
-                        repeat = !repeat
-                        onNotice(if (repeat) "单曲循环已开" else "单曲循环已关")
-                    },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Text(if (repeat) "循环·开" else "循环")
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // PLACEHOLDER(批2)：队列/音质/歌词/音效批2接入，批1点击明示
-                listOf("队列", "无损", "歌词", "音效").forEach { label ->
-                    FilledTonalButton(
-                        onClick = { onNotice("$label 批2接入，批1为界面骨架") },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text(label)
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "播放引擎批2接入 · 批1界面骨架",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-private fun formatTime(totalSec: Int): String {
-    val sec = totalSec.coerceAtLeast(0)
-    return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
-}
-
 /** 偏差保留：三柱均衡器动画（eq-bar now-playing animation，contract.json deviations）。 */
 @Composable
 fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
@@ -484,26 +289,6 @@ fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
                     .background(MaterialTheme.colorScheme.primary),
             )
         }
-    }
-}
-
-/** 偏差保留：有机 blob 形状（organic blob shapes，contract.json deviations）。 */
-@Composable
-private fun BlobBackdrop(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.tertiaryContainer
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.52f, h * 0.02f)
-            cubicTo(w * 0.82f, h * 0.00f, w * 1.00f, h * 0.24f, w * 0.97f, h * 0.52f)
-            cubicTo(w * 0.94f, h * 0.82f, w * 0.76f, h * 1.00f, w * 0.46f, h * 0.98f)
-            cubicTo(w * 0.18f, h * 0.96f, w * 0.00f, h * 0.78f, w * 0.03f, h * 0.48f)
-            cubicTo(w * 0.06f, h * 0.18f, w * 0.24f, h * 0.04f, w * 0.52f, h * 0.02f)
-            close()
-        }
-        drawPath(path, color)
-        drawCircle(color, radius = w * 0.05f, center = Offset(w * 0.94f, h * 0.10f))
     }
 }
 
@@ -533,12 +318,12 @@ private fun HomePage(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // PLACEHOLDER(批2)：推荐歌单批2接酷狗数据，批1卡片点击明示/跳转真实目的地
+        // PLACEHOLDER(批3)：推荐歌单批3接酷狗数据，批1卡片点击明示/跳转真实目的地
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             listOf("每日推荐", "夜航电台", "新歌速递").forEach { name ->
                 Surface(
                     modifier = Modifier.weight(1f).height(160.dp).clickable {
-                        onNotice("$name 批2接数据，批1先看发现页骨架")
+                        onNotice("$name 批3接数据，先看发现页骨架")
                         onGoDiscover()
                     },
                     shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
@@ -549,7 +334,7 @@ private fun HomePage(
                         Spacer(Modifier.height(12.dp))
                         Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "批2接数据",
+                            "批3接数据",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -568,13 +353,13 @@ private fun DiscoverPage(onNotice: (String) -> Unit) {
     var selectedChip by remember { mutableStateOf("推荐") }
     PageScaffold("发现") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // PLACEHOLDER(批2)：分类内容批2接数据，批1选中态真实切换
+            // PLACEHOLDER(批3)：分类内容批3接数据，批1选中态真实切换
             listOf("推荐", "排行榜", "电台", "艺人", "专辑").forEach { chip ->
                 FilterChip(
                     selected = selectedChip == chip,
                     onClick = {
                         selectedChip = chip
-                        onNotice("$chip 内容批2接数据")
+                        onNotice("$chip 内容批3接数据")
                     },
                     label = { Text(chip) },
                     leadingIcon = if (selectedChip == chip) {
@@ -588,7 +373,7 @@ private fun DiscoverPage(onNotice: (String) -> Unit) {
         }
         Surface(
             modifier = Modifier.fillMaxWidth().height(220.dp).clickable {
-                onNotice("精选宽卡批2接数据")
+                onNotice("精选宽卡批3接数据")
             },
             shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -602,7 +387,7 @@ private fun DiscoverPage(onNotice: (String) -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "批2接酷狗数据后填充真实封面与歌单",
+                    "批3接酷狗数据后填充真实封面与歌单",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -612,44 +397,94 @@ private fun DiscoverPage(onNotice: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchPage(onNotice: (String) -> Unit) {
+private fun SearchPage(engine: PlayerEngine, onNotice: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    PageScaffold("搜索") {
-        // PLACEHOLDER(批2)：搜索结果批2接数据，批1输入/清空/提交真实可用
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            placeholder = { Text("搜索歌曲、艺人、歌单") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "清空")
+    var results by remember { mutableStateOf<List<SongInfo>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun doSearch() {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) {
+            onNotice("先输入关键词")
+            return
+        }
+        searching = true
+        scope.launch {
+            val result = runCatching {
+                SongApi.searchSongs(engine.kgClientRef, keyword)
+            }.getOrElse { e ->
+                searching = false
+                onNotice("搜索失败：${e.message}")
+                return@launch
+            }
+            searching = false
+            when (result) {
+                is KgApiResult.Success -> {
+                    results = result.value.songs
+                    if (results.isEmpty()) onNotice("没有找到「$keyword」")
+                }
+                is KgApiResult.Failure ->
+                    onNotice("搜索失败 error_code=${result.errorCode}")
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Text("搜索", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.weight(1f).height(56.dp),
+                placeholder = { Text("搜索歌曲、艺人") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "清空")
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(percent = 50),
+            )
+            Button(onClick = { doSearch() }, modifier = Modifier.height(52.dp)) {
+                Text(if (searching) "搜索中…" else "搜索")
+            }
+        }
+        if (results.isEmpty()) {
+            Text(
+                if (searching) "正在搜索…" else "输入关键词搜索酷狗曲库，点歌曲开始播放",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(results) { index, song ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            engine.playQueue(results, index)
+                            onNotice("播放「${song.name}」")
+                        },
+                        shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(song.name) },
+                            supportingContent = { Text("${song.singer} · ${song.albumName}") },
+                            trailingContent = { Text(formatTime(song.duration.toInt())) },
+                        )
                     }
                 }
-            } else {
-                null
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(percent = 50),
-        )
-        Button(
-            onClick = {
-                onNotice(
-                    if (query.isBlank()) "先输入关键词，搜索结果批2接数据"
-                    else "「$query」搜索结果批2接数据",
-                )
-            },
-            modifier = Modifier.height(52.dp),
-        ) {
-            Text("搜索")
+            }
         }
-        Text(
-            "热门搜索批2接数据",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -662,12 +497,12 @@ private fun LibraryPage(accountLabel: String, onOpenLogin: () -> Unit, onNotice:
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // PLACEHOLDER(批2)：资料库条目批2接账号数据，批1选中态真实切换
+        // PLACEHOLDER(批4)：资料库条目批4接账号数据，批1选中态真实切换
         listOf("我喜欢", "云盘", "收藏歌单", "最近播放").forEach { name ->
             Surface(
                 modifier = Modifier.fillMaxWidth().clickable {
                     selected = name
-                    onNotice("$name 批2接账号数据")
+                    onNotice("$name 批4接账号数据")
                 },
                 shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
                 color = if (selected == name) MaterialTheme.colorScheme.secondaryContainer
@@ -675,7 +510,7 @@ private fun LibraryPage(accountLabel: String, onOpenLogin: () -> Unit, onNotice:
             ) {
                 ListItem(
                     headlineContent = { Text(name, style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text("批2接数据") },
+                    supportingContent = { Text("批4接数据") },
                     trailingContent = {
                         if (selected == name) {
                             Icon(Icons.Filled.Check, contentDescription = "已选中")
@@ -692,12 +527,14 @@ private fun LibraryPage(accountLabel: String, onOpenLogin: () -> Unit, onNotice:
 
 @Composable
 private fun SettingsPage(
+    engine: PlayerEngine,
     accountLabel: String,
     isDark: Boolean,
     onDarkChange: (Boolean) -> Unit,
     onOpenLogin: () -> Unit,
     onNotice: (String) -> Unit,
 ) {
+    val playerState by engine.state.collectAsState()
     var autoPlay by remember { mutableStateOf(false) }
     var lyricTranslation by remember { mutableStateOf(true) }
     PageScaffold("设置") {
@@ -726,39 +563,79 @@ private fun SettingsPage(
                         Switch(checked = isDark, onCheckedChange = onDarkChange)
                     },
                 )
-                // PLACEHOLDER(批2)：自动播放/歌词翻译批2接播放与歌词，批1开关状态真实保存于界面
                 ListItem(
-                    headlineContent = { Text("启动自动播放", style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text("批2接播放引擎后生效") },
+                    headlineContent = { Text("蓝牙歌词", style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text("车机蓝牙标题显示歌词行，提前 400ms") },
                     trailingContent = {
                         Switch(
-                            checked = autoPlay,
+                            checked = playerState.bluetoothLyrics,
                             onCheckedChange = {
-                                autoPlay = it
-                                onNotice("启动自动播放${if (it) "已开" else "已关"}（批2生效）")
+                                engine.setBluetoothLyrics(it)
+                                onNotice("蓝牙歌词${if (it) "已开" else "已关"}")
                             },
                         )
                     },
                 )
                 ListItem(
+                    headlineContent = { Text("通知栏歌词", style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text("通知副标题显示当前歌词行") },
+                    trailingContent = {
+                        Switch(
+                            checked = playerState.notificationLyrics,
+                            onCheckedChange = {
+                                engine.setNotificationLyrics(it)
+                                onNotice("通知栏歌词${if (it) "已开" else "已关"}")
+                            },
+                        )
+                    },
+                )
+                ListItem(
+                    headlineContent = { Text("方向盘控制", style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text("Flyme Auto 媒体中心方控与 HUD") },
+                    trailingContent = {
+                        Switch(
+                            checked = playerState.easEnabled,
+                            onCheckedChange = {
+                                engine.setEasEnabled(it)
+                                onNotice("方向盘控制${if (it) "已开" else "已关"}")
+                            },
+                        )
+                    },
+                )
+                // PLACEHOLDER(批3)：启动自动播放批3接队列恢复，开关状态真实保存于界面
+                ListItem(
+                    headlineContent = { Text("启动自动播放", style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text("批3接队列恢复后生效") },
+                    trailingContent = {
+                        Switch(
+                            checked = autoPlay,
+                            onCheckedChange = {
+                                autoPlay = it
+                                onNotice("启动自动播放${if (it) "已开" else "已关"}（批3生效）")
+                            },
+                        )
+                    },
+                )
+                // PLACEHOLDER(批5)：歌词翻译批5接经典歌词页，开关状态真实保存于界面
+                ListItem(
                     headlineContent = { Text("歌词翻译", style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text("批2接歌词后生效") },
+                    supportingContent = { Text("批5接经典歌词页后生效") },
                     trailingContent = {
                         Switch(
                             checked = lyricTranslation,
                             onCheckedChange = {
                                 lyricTranslation = it
-                                onNotice("歌词翻译${if (it) "已开" else "已关"}（批2生效）")
+                                onNotice("歌词翻译${if (it) "已开" else "已关"}（批5生效）")
                             },
                         )
                     },
                 )
                 ListItem(
                     headlineContent = { Text("关于随听", style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text("${Contract.SLOGAN} · 批1界面骨架") },
+                    supportingContent = { Text("${Contract.SLOGAN} · 批2播放内核") },
                     trailingContent = {
                         TextButton(
-                            onClick = { onNotice("随听批1：外壳+主题+扫码登录状态机，批2接数据与播放") },
+                            onClick = { onNotice("随听批2：播放内核+方控+左播放器接真") },
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
                             Text("版本")

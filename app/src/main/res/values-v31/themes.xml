@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- S-27 splash：种子色底 + 图标前景（系统 SplashScreen API）。 -->
+    <style name="Theme.SuiTing" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#0F6FD8</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

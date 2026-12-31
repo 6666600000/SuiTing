@@ -51,6 +51,8 @@ data class SongInfo(
     val albumName: String = "",
     val duration: Long = 0,
     val image: String = "",
+    /** song.dart albumAudioId：album_audio_id 优先，回退 MixSongID/mixsongid/audio_id。 */
+    val albumAudioId: String = "",
 ) {
     /** models.rs SongInfo::cover：Image 的 {size} 替换为 400。 */
     fun cover(): String = resolveSizePlaceholder(image, "400")
@@ -67,6 +69,10 @@ data class SongInfo(
             albumName = json.fieldOrNull("AlbumName").asStringOr(),
             duration = json.fieldOrNull("Duration").asLongOr(),
             image = json.fieldOrNull("Image").asStringOr(),
+            albumAudioId = listOf("album_audio_id", "MixSongID", "mixsongid", "audio_id")
+                .firstNotNullOfOrNull { key ->
+                    json.fieldOrNull(key).asStringOr().takeIf { it.isNotEmpty() }
+                } ?: "",
         )
     }
 }

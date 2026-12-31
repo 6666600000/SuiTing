@@ -35,6 +35,12 @@ object Contract {
     const val SHAPE_LARGE_INCREASED_DP = 20
     const val SHAPE_EXTRA_LARGE_DP = 28
 
+    /** 波浪进度轨高 6dp（设计合同 5–8 档内，S-18 官方 LinearWavyProgressIndicator）。 */
+    const val WAVY_TRACK_HEIGHT_DP = 6
+
+    /** 蓝牙标题歌词提前量 400ms（AVRCP 链路延迟补偿，player_controller.lyrics.dart）。 */
+    const val BLUETOOTH_LYRIC_LEAD_MS = 400
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

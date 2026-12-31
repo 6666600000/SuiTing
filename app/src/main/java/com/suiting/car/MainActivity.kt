@@ -1,36 +1,48 @@
-// 随听入口：主题 + 三窗格壳 + 登录网关接线（AuthApi -> QrAuthGateway）。
+// 随听入口：主题 + 三窗格壳 + 登录网关 + 播放引擎装配。
+// S-12 t1 刷新链时机：冷启恢复登录态后主动刷新；扫码登录成功后刷新补 t1
+// （auth_controller.dart 两处口径）；会话失效重放在 KgClient。
 package com.suiting.car
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.suiting.car.data.SessionStore
 import com.suiting.car.kugou.KgSession
 import com.suiting.car.kugou.api.AuthApi
 import com.suiting.car.kugou.api.KgApiResult
+import com.suiting.car.player.PlayerHub
 import com.suiting.car.ui.QrAuthGateway
 import com.suiting.car.ui.QrKey
 import com.suiting.car.ui.QrPoll
 import com.suiting.car.ui.SuiTingShell
 import com.suiting.car.ui.theme.SuiTingTheme
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestNotificationPermission()
+        val engine = PlayerHub.getOrCreate(this)
+        val kg = engine.kgClientRef
         val store = SessionStore(this)
-        val session = store.load()
-        val client = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
-        val gateway = KugouQrGateway(client, session)
+        val session = kg.session
+        if (session.isLoggedIn) {
+            lifecycleScope.launch { kg.refreshSession() }
+        }
+        val gateway = KugouQrGateway(kg.http, session)
         setContent {
             SuiTingTheme(isDark = isSystemInDarkTheme()) {
                 SuiTingShell(
                     gateway = gateway,
+                    engine = engine,
                     onLoginSuccess = { poll ->
                         session.updateAuth(
                             userid = poll.userId ?: "0",
@@ -40,9 +52,22 @@ class MainActivity : ComponentActivity() {
                             t1 = session.t1,
                         )
                         store.save(session)
+                        lifecycleScope.launch { kg.refreshSession() }
                     },
                 )
             }
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1,
+            )
         }
     }
 }

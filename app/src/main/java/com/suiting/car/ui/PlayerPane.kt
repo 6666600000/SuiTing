@@ -1,0 +1,593 @@
+// 左固定播放器（批2 接真）：真封面/真进度/真控制、封面横滑切歌、
+// 官方 LinearWavyProgressIndicator 波浪进度（S-18，轨高 6dp 在设计合同
+// 5–8 档内）、队列底抽屉、音质档位菜单、歌词行列表。
+// 规格：music-md3ex-car-design-v14.html 规格节 07/08（封面切歌 spatial
+// default 横滑跟手松手落位；波浪已播 primary、未播 secondaryContainer）。
+// 偏差保留：有机 blob 背衬、三柱均衡器动画（contract.json deviations）。
+package com.suiting.car.ui
+
+import android.graphics.BitmapFactory
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.suiting.car.kugou.api.AudioQuality
+import com.suiting.car.player.LyricParser
+import com.suiting.car.player.PlayMode
+import com.suiting.car.player.PlayerEngine
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Pause
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
+import io.github.hlcaptain.symbols.material.rounded.vectors.QueueMusic
+import io.github.hlcaptain.symbols.material.rounded.vectors.Repeat
+import io.github.hlcaptain.symbols.material.rounded.vectors.RepeatOne
+import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
+import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
+import io.github.hlcaptain.symbols.material.rounded.vectors.SkipPrevious
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
+    val state by engine.state.collectAsState()
+    val song = state.current
+    var isFavorite by remember(song?.hash) { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var qualityMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.error) {
+        state.error?.let {
+            onNotice(it)
+            engine.clearError()
+        }
+    }
+
+    Surface(
+        modifier = Modifier.width(Contract.PLAYER_PANE_WIDTH_DP.dp).fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CoverWithSwipe(
+                coverUrl = song?.cover().orEmpty(),
+                isPlaying = state.isPlaying,
+                hasSong = song != null,
+                onSwipeNext = { if (!engine.next()) onNotice("已经是最后一首") },
+                onSwipePrevious = { if (!engine.previous()) onNotice("已经是第一首") },
+            )
+            Spacer(Modifier.height(24.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song?.name ?: "随听",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        song?.let { "${it.singer} · ${it.albumName}" } ?: Contract.SLOGAN,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        isFavorite = !isFavorite
+                        onNotice(if (isFavorite) "已收藏（批4同步到账号）" else "已取消收藏")
+                    },
+                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Icon(
+                        if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = "收藏",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            // 当前歌词行（准时行；经典半屏歌词页批5）
+            val currentLine = LyricParser.lineAt(state.lyricLines, state.positionMs)
+            Text(
+                currentLine?.takeIf { it.isNotEmpty() } ?: " ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            WavySeekBar(
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                enabled = song != null,
+                onSeek = { engine.seekTo(it) },
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatTime((state.positionMs / 1000).toInt()), style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "-${formatTime(((state.durationMs - state.positionMs).coerceAtLeast(0) / 1000).toInt())}",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        engine.cycleMode()
+                        onNotice(engine.state.value.mode.label)
+                    },
+                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Icon(
+                        when (state.mode) {
+                            PlayMode.Sequence -> Symbols.Material.Rounded.Filled.Repeat
+                            PlayMode.Shuffle -> Symbols.Material.Rounded.Filled.Shuffle
+                            PlayMode.RepeatOne -> Symbols.Material.Rounded.Filled.RepeatOne
+                        },
+                        contentDescription = state.mode.label,
+                        tint = if (state.mode == PlayMode.Sequence) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { if (!engine.previous()) onNotice("已经是第一首") },
+                    modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        Symbols.Material.Rounded.Filled.SkipPrevious,
+                        contentDescription = "上一首",
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Button(
+                    onClick = {
+                        if (song == null) onNotice("先在搜索页选一首歌") else engine.togglePlay()
+                    },
+                    modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp),
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        if (state.isPlaying) {
+                            Symbols.Material.Rounded.Filled.Pause
+                        } else {
+                            Symbols.Material.Rounded.Filled.PlayArrow
+                        },
+                        contentDescription = if (state.isPlaying) "暂停" else "播放",
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { if (!engine.next()) onNotice("已经是最后一首") },
+                    modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        Symbols.Material.Rounded.Filled.SkipNext,
+                        contentDescription = "下一首",
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Box {
+                    TextButton(
+                        onClick = { qualityMenu = true },
+                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text(state.actualQuality?.badge ?: state.quality.badge)
+                    }
+                    DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                        AudioQuality.entries.forEach { quality ->
+                            DropdownMenuItem(
+                                text = { Text("${quality.label} ${quality.badge}") },
+                                onClick = {
+                                    qualityMenu = false
+                                    engine.setQuality(quality)
+                                    onNotice("音质切到${quality.label}")
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(
+                    onClick = { showQueue = true },
+                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Icon(Symbols.Material.Rounded.Filled.QueueMusic, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("队列 ${state.queue.size}")
+                }
+                FilledTonalButton(
+                    onClick = { showLyrics = true },
+                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Text("歌词")
+                }
+                // PLACEHOLDER(批4)：音效均衡器批4接入，点击明示不假装可用
+                FilledTonalButton(
+                    onClick = { onNotice("音效批4接入") },
+                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Text("音效")
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                when {
+                    song == null -> "搜索选歌开始播放 · ${Contract.SLOGAN}"
+                    state.isBuffering -> "缓冲中…"
+                    else -> "${state.mode.label} · ${state.actualQuality?.label ?: state.quality.label}"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (showQueue) {
+        QueueSheet(engine = engine, onDismiss = { showQueue = false })
+    }
+    if (showLyrics) {
+        LyricSheet(engine = engine, onDismiss = { showLyrics = false })
+    }
+}
+
+/** 封面横滑切歌：跟手位移，松手过阈值切歌、未过弹簧回位（spatial default 近似）。 */
+@Composable
+private fun CoverWithSwipe(
+    coverUrl: String,
+    isPlaying: Boolean,
+    hasSong: Boolean,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+) {
+    var dragX by remember { mutableFloatStateOf(0f) }
+    val animatedX by animateFloatAsState(
+        targetValue = dragX,
+        label = "coverSwipe",
+    )
+    val bitmap = rememberCoverBitmap(coverUrl)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.pointerInput(hasSong) {
+            if (!hasSong) return@pointerInput
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    val threshold = 64.dp.toPx()
+                    when {
+                        dragX < -threshold -> onSwipeNext()
+                        dragX > threshold -> onSwipePrevious()
+                    }
+                    dragX = 0f
+                },
+                onDragCancel = { dragX = 0f },
+            ) { _, dragAmount ->
+                dragX = (dragX + dragAmount).coerceIn(-160.dp.toPx(), 160.dp.toPx())
+            }
+        },
+    ) {
+        BlobBackdrop(Modifier.size(Contract.COVER_SIZE_DP.dp))
+        Surface(
+            modifier = Modifier
+                .size(Contract.COVER_SIZE_DP.dp)
+                .offset { IntOffset(animatedX.roundToInt(), 0) },
+            shape = RoundedCornerShape(Contract.COVER_CORNER_DP.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "专辑封面",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "随听",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            Contract.SLOGAN,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        EqBars(isPlaying = isPlaying)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 封面位图加载（无图库依赖，IO 线程解码；失败回退品牌面）。 */
+@Composable
+private fun rememberCoverBitmap(url: String): ImageBitmap? {
+    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url) {
+        bitmap = if (url.isEmpty()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    java.net.URL(url).openStream().use { input ->
+                        BitmapFactory.decodeStream(input)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+    return bitmap
+}
+
+/** 官方波浪进度 + 点按/拖动 seek。轨高 6dp（合同 5–8 档内）。 */
+@Composable
+private fun WavySeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    enabled: Boolean,
+    onSeek: (Long) -> Unit,
+) {
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    var dragFraction by remember { mutableFloatStateOf<Float?>(null) }
+    val fraction = dragFraction
+        ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val density = LocalDensity.current
+    val strokePx = with(density) { Contract.WAVY_TRACK_HEIGHT_DP.dp.toPx() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Contract.TOUCH_TARGET_MIN_DP.dp)
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(enabled, durationMs) {
+                if (!enabled || durationMs <= 0) return@pointerInput
+                detectTapGestures { offset ->
+                    onSeek((offset.x / widthPx * durationMs).toLong().coerceIn(0, durationMs))
+                }
+            }
+            .pointerInput(enabled, durationMs) {
+                if (!enabled || durationMs <= 0) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragFraction = (offset.x / widthPx).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = {
+                        dragFraction?.let { onSeek((it * durationMs).toLong()) }
+                        dragFraction = null
+                    },
+                    onDragCancel = { dragFraction = null },
+                ) { change, _ ->
+                    dragFraction = (change.position.x / widthPx).coerceIn(0f, 1f)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        LinearWavyProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.fillMaxWidth().height(12.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.secondaryContainer,
+            stroke = Stroke(width = strokePx),
+            trackStroke = Stroke(width = strokePx),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
+    val state by engine.state.collectAsState()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {
+            Text(
+                "播放队列 · ${state.queue.size} 首 · ${state.mode.label}",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(16.dp))
+            if (state.queue.isEmpty()) {
+                Text(
+                    "队列为空，先在搜索页选歌",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(Modifier.height(420.dp)) {
+                    itemsIndexed(state.queue) { index, song ->
+                        val current = index == state.currentIndex
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                engine.playAt(index)
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                            color = if (current) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                        ) {
+                            ListItem(
+                                headlineContent = {
+                                    Text(song.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Text(song.singer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = {
+                                    if (current) EqBars(isPlaying = state.isPlaying)
+                                    else Text(formatTime(song.duration.toInt()))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LyricSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
+    val state by engine.state.collectAsState()
+    val currentIndex = LyricParser.indexAt(state.lyricLines, state.positionMs)
+    val listState = rememberLazyListState()
+    LaunchedEffect(currentIndex) {
+        if (currentIndex >= 0) {
+            listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {
+            Text(
+                state.current?.name ?: "歌词",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(16.dp))
+            if (state.lyricLines.isEmpty()) {
+                Text(
+                    "暂无歌词",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(state = listState, modifier = Modifier.height(420.dp)) {
+                    itemsIndexed(state.lyricLines) { index, line ->
+                        val current = index == currentIndex
+                        Text(
+                            line.text.ifEmpty { "·" },
+                            style = if (current) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
+                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                            color = if (current) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { engine.seekTo(line.timeMs) }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+internal fun formatTime(totalSec: Int): String {
+    val sec = totalSec.coerceAtLeast(0)
+    return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+}
+
+/** 偏差保留：有机 blob 形状（contract.json deviations）。 */
+@Composable
+private fun BlobBackdrop(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.tertiaryContainer
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.52f, h * 0.02f)
+            cubicTo(w * 0.82f, h * 0.00f, w * 1.00f, h * 0.24f, w * 0.97f, h * 0.52f)
+            cubicTo(w * 0.94f, h * 0.82f, w * 0.76f, h * 1.00f, w * 0.46f, h * 0.98f)
+            cubicTo(w * 0.18f, h * 0.96f, w * 0.00f, h * 0.78f, w * 0.03f, h * 0.48f)
+            cubicTo(w * 0.06f, h * 0.18f, w * 0.24f, h * 0.04f, w * 0.52f, h * 0.02f)
+            close()
+        }
+        drawPath(path, color)
+        drawCircle(color, radius = w * 0.05f, center = Offset(w * 0.94f, h * 0.10f))
+    }
+}

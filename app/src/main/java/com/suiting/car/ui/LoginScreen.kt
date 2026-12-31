@@ -166,7 +166,7 @@ fun LoginScreen(
                         onClick = {
                             notice = null
                             if (gateway == null) {
-                                notice = "登录网络未接入（批1骨架，批2接 AuthApi），可先游客跳过"
+                                notice = "登录网络未接入，可先游客跳过"
                             } else {
                                 scope.launch { dispatch(machine.refresh()) }
                             }
@@ -177,12 +177,12 @@ fun LoginScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("刷新二维码")
                     }
-                    // PLACEHOLDER(批2)：账号密码登录批2接入，批1点击明示不假装可用
+                    // PLACEHOLDER(批4)：账号密码登录批4接入，点击明示不假装可用
                     OutlinedButton(
-                        onClick = { notice = "账号密码登录批2接入，批1请用扫码或游客跳过" },
+                        onClick = { notice = "账号密码登录批4接入，请用扫码或游客跳过" },
                         modifier = Modifier.height(52.dp),
                     ) {
-                        Text("账号密码登录（批2）")
+                        Text("账号密码登录（批4）")
                     }
                 }
                 Text(
