@@ -664,8 +664,9 @@ data class PlaylistSummary(
         /** PlaylistSummary.fromSearch（/search type=special，只认 gid）。 */
         fun fromSearch(json: JsonElement): PlaylistSummary {
             val nickname = json.str("nickname")
+            val gid = json.str("gid") ?: ""
             return PlaylistSummary(
-                id = json.str("gid") ?: "",
+                id = gid,
                 title = json.str("specialname") ?: "未命名歌单",
                 subtitle = nickname,
                 coverUrl = normalizeImageUrl(json.str("img")),
@@ -675,7 +676,7 @@ data class PlaylistSummary(
                         ?: json.lng("play_count"),
                 ),
                 creatorName = nickname,
-                sourceGlobalId = id.ifEmpty { null },
+                sourceGlobalId = gid.ifEmpty { null },
             )
         }
 

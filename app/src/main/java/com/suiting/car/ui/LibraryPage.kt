@@ -95,7 +95,7 @@ fun LibraryPage(
     }
 
     fun guestGate(feature: String) {
-        onNotice("$feature需登录后同步，点扫码登录")
+        onNotice("${feature}需登录后同步，点扫码登录")
     }
 
     Column(
