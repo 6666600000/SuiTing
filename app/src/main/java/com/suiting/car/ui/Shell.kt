@@ -272,6 +272,7 @@ private fun ShellContent(
             notice = null
         }
     }
+    val context = LocalContext.current
     val overlayState = remember { CanvasOverlayHostState() }
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -280,7 +281,6 @@ private fun ShellContent(
         kotlinx.coroutines.delay(1200)
         showSplash = false
     }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 启动自动播放：冷启恢复上次队列，安全确认开则仅启动弹一次
     // （home_page.dart：数据就绪才弹窗，取消/遮罩/返回=本次不播，队列已装载）
