@@ -19,13 +19,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -71,6 +78,7 @@ fun LoginScreen(
     val machine = remember { LoginStateMachine() }
     var loginState by remember { mutableStateOf<LoginState>(machine.state) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var showMobileLogin by remember { mutableStateOf(false) }
     val effects = remember { Channel<LoginEffect>(Channel.UNLIMITED) }
     val scope = rememberCoroutineScope()
 
@@ -177,12 +185,17 @@ fun LoginScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("刷新二维码")
                     }
-                    // PLACEHOLDER(批4)：账号密码登录批4接入，点击明示不假装可用
                     OutlinedButton(
-                        onClick = { notice = "账号密码登录批4接入，请用扫码或游客跳过" },
+                        onClick = {
+                            if (gateway == null) {
+                                notice = "登录网络未接入，可先游客跳过"
+                            } else {
+                                showMobileLogin = true
+                            }
+                        },
                         modifier = Modifier.height(52.dp),
                     ) {
-                        Text("账号密码登录（批4）")
+                        Text("手机号登录")
                     }
                 }
                 Text(
@@ -201,6 +214,186 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    if (showMobileLogin && gateway != null) {
+        MobileLoginDialog(
+            gateway = gateway,
+            onDismiss = { showMobileLogin = false },
+            onSuccess = { poll ->
+                showMobileLogin = false
+                onLoginSuccess(poll)
+            },
+        )
+    }
+}
+
+/**
+ * 手机号验证码登录弹窗（批4，login.rs send_sms_code/login_by_mobile）：
+ * 发码 60s 倒计时、多账号 34175 候选选择后同验证码重登。
+ */
+@Composable
+private fun MobileLoginDialog(
+    gateway: QrAuthGateway,
+    onDismiss: () -> Unit,
+    onSuccess: (QrPoll) -> Unit,
+) {
+    var mobile by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var countdown by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var accounts by remember {
+        mutableStateOf<List<com.suiting.car.kugou.api.AuthApi.MobileAccount>>(emptyList())
+    }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(countdown) {
+        if (countdown > 0) {
+            delay(1_000)
+            countdown--
+        }
+    }
+
+    fun doLogin(userid: String? = null) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            val result = runCatching {
+                gateway.loginByMobile(mobile.trim(), code.trim(), userid)
+            }.getOrElse {
+                busy = false
+                error = it.message ?: "登录失败"
+                return@launch
+            }
+            busy = false
+            when (result) {
+                is com.suiting.car.kugou.api.AuthApi.MobileLoginResult.Success ->
+                    onSuccess(
+                        QrPoll(
+                            status = 4,
+                            token = result.token,
+                            userId = result.userId,
+                            nickname = result.nickname,
+                            avatar = result.avatar,
+                        ),
+                    )
+                is com.suiting.car.kugou.api.AuthApi.MobileLoginResult.AccountSelection -> {
+                    accounts = result.accounts
+                    error = result.message
+                }
+                is com.suiting.car.kugou.api.AuthApi.MobileLoginResult.Failure ->
+                    error = result.message +
+                        (result.errorCode?.let { "（错误码 $it）" } ?: "")
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+        title = { Text("手机号登录", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (accounts.isEmpty()) {
+                    OutlinedTextField(
+                        value = mobile,
+                        onValueChange = { mobile = it.filter { c -> c.isDigit() } },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("手机号") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { code = it.filter { c -> c.isDigit() } },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("验证码") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                if (busy || countdown > 0) return@FilledTonalButton
+                                busy = true
+                                error = null
+                                scope.launch {
+                                    runCatching { gateway.sendSmsCode(mobile.trim()) }
+                                        .onSuccess { countdown = 60 }
+                                        .onFailure {
+                                            error = it.message ?: "发送验证码失败"
+                                        }
+                                    busy = false
+                                }
+                            },
+                            enabled = mobile.length >= 11 && countdown == 0 && !busy,
+                            modifier = Modifier.height(52.dp),
+                        ) {
+                            Text(if (countdown > 0) "${countdown}s" else "发送验证码")
+                        }
+                    }
+                } else {
+                    accounts.forEach { account ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable { doLogin(account.userId) },
+                            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            ListItem(
+                                headlineContent = { Text(account.displayName) },
+                                supportingContent = {
+                                    Text(
+                                        listOfNotNull(
+                                            account.username,
+                                            account.appId?.takeIf { it != 0L }
+                                                ?.let { "AppID $it" },
+                                        ).joinToString(" · ").ifEmpty { "酷狗账号" },
+                                    )
+                                },
+                                leadingContent = {
+                                    CoverImage(
+                                        url = account.avatar,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(48.dp)
+                                            .clip(CircleShape),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                error?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (accounts.isEmpty()) {
+                Button(
+                    onClick = { doLogin() },
+                    enabled = mobile.length >= 11 && code.isNotEmpty() && !busy,
+                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Text(if (busy) "登录中…" else "登录")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+            ) {
+                Text("取消")
+            }
+        },
+    )
 }
 
 private fun statusText(state: LoginState, gatewayMissing: Boolean): String = when {

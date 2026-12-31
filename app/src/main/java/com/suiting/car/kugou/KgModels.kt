@@ -55,6 +55,8 @@ data class SongInfo(
     val albumAudioId: String = "",
     /** song.dart id（各来源工厂的 id 口径，批3 内容页定位/多选键；无 hash 曲目靠它区分）。 */
     val id: String = "",
+    /** song.dart isCloudDrive：云盘曲目取流走 cloudSongUrl 专属接口（批4）。 */
+    val isCloudDrive: Boolean = false,
 ) {
     /** models.rs SongInfo::cover：Image 的 {size} 替换为 400。 */
     fun cover(): String = resolveSizePlaceholder(image, "400")

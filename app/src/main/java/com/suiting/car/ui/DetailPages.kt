@@ -88,6 +88,9 @@ fun ContentRoutePage(
         RouteKind.PersonalFm -> PersonalFmPage(route, engine, onNotice, onBack, openRoute)
         RouteKind.Artist -> ArtistPage(route, engine, onNotice, onBack, openRoute)
         RouteKind.Album -> AlbumPage(route, engine, onNotice, onBack, openRoute)
+        RouteKind.CollectedPlaylists, RouteKind.CollectedAlbums, RouteKind.Cloud,
+        RouteKind.Recent, RouteKind.Follows, RouteKind.Account ->
+            LibraryRoutePage(route, engine, onNotice, onBack, openRoute)
     }
 }
 
@@ -142,6 +145,8 @@ private fun PlaylistDetailPage(
     }
 
     val merged = info
+    val account = LocalAccount.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val playCount = merged?.playCount ?: route.extra?.toLongOrNull()
     val subtitle = listOfNotNull(
         "${songs.size} 首".takeIf { songs.isNotEmpty() },
@@ -164,6 +169,17 @@ private fun PlaylistDetailPage(
         openRoute = openRoute,
         heroKicker = "歌单",
         showFilter = true,
+        extraActionLabel = "收藏歌单",
+        onExtraAction = {
+            scope.launch {
+                onNotice(
+                    account?.collectPlaylist(
+                        merged?.title?.takeIf { it.isNotEmpty() } ?: route.title,
+                        route.id,
+                    ) ?: "登录后才能收藏歌单，点右上账号扫码登录",
+                )
+            }
+        },
     )
 }
 
@@ -560,6 +576,8 @@ private fun AlbumPage(
     }
 
     val album = detail
+    val account = LocalAccount.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val subtitle = listOfNotNull(
         album?.authorName?.takeIf { it.isNotEmpty() } ?: route.subtitle,
         "${songs.size} 首".takeIf { songs.isNotEmpty() },
@@ -582,6 +600,19 @@ private fun AlbumPage(
         openRoute = openRoute,
         heroKicker = "专辑",
         showNumbers = true,
+        extraActionLabel = "收藏专辑",
+        onExtraAction = {
+            scope.launch {
+                onNotice(
+                    account?.collectAlbum(
+                        album?.name?.takeIf { it.isNotEmpty() } ?: route.title,
+                        route.id,
+                        album?.authorId ?: songs.firstOrNull()
+                            ?.singers?.firstOrNull { it.id.isNotEmpty() }?.id ?: "",
+                    ) ?: "登录后才能收藏专辑，点右上账号扫码登录",
+                )
+            }
+        },
     )
 }
 
@@ -1405,8 +1436,10 @@ private fun ArtistPage(
                 }
             }
         }
+        var addToPlaylistOpen by rememberSaveable { mutableStateOf(false) }
         if (selecting) {
             val selectedSongs = selection.selectedSongs(hotSongs)
+            val account = LocalAccount.current
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1433,6 +1466,32 @@ private fun ArtistPage(
                     ) {
                         Text("下一首")
                     }
+                    FilledTonalButton(
+                        onClick = { addToPlaylistOpen = true },
+                        enabled = selectedSongs.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text("加入歌单")
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                onNotice(
+                                    account?.favoriteSongs(selectedSongs)
+                                        ?: "登录后才能收藏，点右上账号扫码登录",
+                                )
+                                applySelection(selection.exit())
+                            }
+                        },
+                        enabled = selectedSongs.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text("收藏")
+                    }
                     Button(
                         onClick = {
                             engine.playQueue(selectedSongs, 0)
@@ -1448,6 +1507,15 @@ private fun ArtistPage(
                     }
                 }
             }
+        }
+        if (addToPlaylistOpen) {
+            AddToPlaylistSheet(
+                songs = selection.selectedSongs(hotSongs),
+                onDismiss = {
+                    addToPlaylistOpen = false
+                    applySelection(selection.exit())
+                },
+            )
         }
     }
 }

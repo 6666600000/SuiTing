@@ -1,7 +1,6 @@
 // 歌曲列表页脚手架：通栏 Hero 252 + 浮动操作条 + 定位/排序/多选矩阵。
 // 规格：v14 详情屏（Hero 252、浮动操作条、播放全部+随机、定位/排序/多选）、
-// car_song_list_actions.dart 矩阵与多选批量栏（下一首/播放所选；加歌单随
-// 批4 资料库账号数据接入，本批不放假控件）。
+// car_song_list_actions.dart 矩阵与多选批量栏（下一首/加入歌单/收藏/播放所选）。
 // S-16：排序/多选/筛选词 rememberSaveable，列表滚动 rememberLazyListState 自带保持。
 package com.suiting.car.ui
 
@@ -448,9 +447,11 @@ fun SongListScaffold(
             }
         }
 
-        // 多选底部批量栏（下一首 / 播放所选）
+        // 多选底部批量栏（下一首 / 加入歌单 / 收藏 / 播放所选，v14 多选态屏）
+        var addToPlaylistOpen by rememberSaveable { mutableStateOf(false) }
         if (selecting) {
             val selectedSongs = selection.selectedSongs(playablePool)
+            val account = LocalAccount.current
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -477,6 +478,32 @@ fun SongListScaffold(
                     ) {
                         Text("下一首")
                     }
+                    FilledTonalButton(
+                        onClick = { addToPlaylistOpen = true },
+                        enabled = selectedSongs.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text("加入歌单")
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                onNotice(
+                                    account?.favoriteSongs(selectedSongs)
+                                        ?: "登录后才能收藏，点右上账号扫码登录",
+                                )
+                                applySelection(selection.exit())
+                            }
+                        },
+                        enabled = selectedSongs.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text("收藏")
+                    }
                     Button(
                         onClick = {
                             engine.playQueue(selectedSongs, 0)
@@ -492,6 +519,15 @@ fun SongListScaffold(
                     }
                 }
             }
+        }
+        if (addToPlaylistOpen) {
+            AddToPlaylistSheet(
+                songs = selection.selectedSongs(playablePool),
+                onDismiss = {
+                    addToPlaylistOpen = false
+                    applySelection(selection.exit())
+                },
+            )
         }
     }
 }

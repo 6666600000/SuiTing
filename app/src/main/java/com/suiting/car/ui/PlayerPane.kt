@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +43,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -55,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,17 +92,35 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipPrevious
 import kotlin.math.roundToInt
+import com.suiting.car.data.PlayerPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
     val state by engine.state.collectAsState()
     val song = state.current
+    val account = LocalAccount.current
+    val context = LocalContext.current
+    val prefs = remember { PlayerPrefs(context) }
+    val scope = rememberCoroutineScope()
     var isFavorite by remember(song?.hash) { mutableStateOf(false) }
+    var favoriteBusy by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
     var qualityMenu by remember { mutableStateOf(false) }
+
+    // 收藏状态以账号「我喜欢」为真值（批4 同步，批2 本地态转真）
+    LaunchedEffect(song?.hash, account?.isLoggedIn, account?.likedSongs) {
+        isFavorite = if (song != null && account != null && account.isLoggedIn) {
+            account.likedSongs.any { it.hash == song.hash } ||
+                account.isFavorite(song)
+        } else {
+            false
+        }
+    }
 
     LaunchedEffect(state.error) {
         state.error?.let {
@@ -142,8 +164,20 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
                 }
                 IconButton(
                     onClick = {
-                        isFavorite = !isFavorite
-                        onNotice(if (isFavorite) "已收藏（批4同步到账号）" else "已取消收藏")
+                        val current = song
+                        if (current == null) {
+                            onNotice("先选一首歌再收藏")
+                        } else if (!favoriteBusy) {
+                            favoriteBusy = true
+                            scope.launch {
+                                val message = account?.toggleFavorite(current)
+                                    ?: "登录后才能收藏，点右上账号扫码登录"
+                                isFavorite = account?.likedSongs
+                                    ?.any { it.hash == current.hash } ?: isFavorite
+                                onNotice(message)
+                                favoriteBusy = false
+                            }
+                        }
                     },
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
@@ -156,10 +190,16 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
                 }
             }
             // 当前歌词行（准时行；经典半屏歌词页批5）
-            val currentLine = LyricParser.lineAt(state.lyricLines, state.positionMs)
+            val currentLine = LyricParser.lineAt(
+                state.lyricLines,
+                state.positionMs + state.lyricOffsetMs,
+            )
             Text(
                 currentLine?.takeIf { it.isNotEmpty() } ?: " ",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = MaterialTheme.typography.bodyMedium.fontSize *
+                        prefs.lyricFontScale,
+                ),
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -282,9 +322,8 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
                 ) {
                     Text("歌词")
                 }
-                // PLACEHOLDER(批4)：音效均衡器批4接入，点击明示不假装可用
                 FilledTonalButton(
-                    onClick = { onNotice("音效批4接入") },
+                    onClick = { showEqualizer = true },
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
                     Text("音效")
@@ -304,7 +343,19 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
     }
 
     if (showQueue) {
-        QueueSheet(engine = engine, onDismiss = { showQueue = false })
+        QueueSheet(
+            engine = engine,
+            onNotice = onNotice,
+            onDismiss = { showQueue = false },
+        )
+    }
+    if (showEqualizer) {
+        EqualizerSheet(
+            engine = engine,
+            prefs = prefs,
+            onNotice = onNotice,
+            onDismiss = { showEqualizer = false },
+        )
     }
     if (showLyrics) {
         LyricSheet(engine = engine, onDismiss = { showLyrics = false })
@@ -457,52 +508,236 @@ private fun WavySeekBar(
     }
 }
 
+/**
+ * 队列底抽屉（v14 队列屏 + 空队列屏，ModalBottomSheet 圆角 28、宽 680）：
+ * 定位+多选无排序（队列顺序是信息）、当前曲不可选、批量下一首/移除、
+ * 点曲播放不关抽屉、左上返回箭头关闭。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
+private fun QueueSheet(
+    engine: PlayerEngine,
+    onNotice: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val state by engine.state.collectAsState()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {
-            Text(
-                "播放队列 · ${state.queue.size} 首 · ${state.mode.label}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    // 打开时定位到当前曲
+    LaunchedEffect(Unit) {
+        if (state.currentIndex > 0) {
+            listState.scrollToItem((state.currentIndex - 2).coerceAtLeast(0))
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(
+            topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
+            topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
+        ),
+    ) {
+        Column(
+            Modifier
+                .width(Contract.SHEET_WIDTH_DP.dp)
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+                ) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "关闭队列")
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "播放队列",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (state.queue.isEmpty()) {
+                            "空"
+                        } else {
+                            "${state.queue.size} 首 · ${state.mode.label}" +
+                                if (selecting) " · 已选 ${selectedIndices.size} 首" else ""
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.queue.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            if (state.currentIndex < 0) {
+                                onNotice("当前没有播放歌曲")
+                            } else {
+                                scope.launch {
+                                    listState.animateScrollToItem(
+                                        (state.currentIndex - 2).coerceAtLeast(0),
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text("定位")
+                    }
+                    TextButton(
+                        onClick = {
+                            selecting = !selecting
+                            selectedIndices = emptySet()
+                        },
+                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                    ) {
+                        Text(if (selecting) "完成" else "多选")
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             if (state.queue.isEmpty()) {
-                Text(
-                    "队列为空，先在搜索页选歌",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "队列是空的",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "点任意歌曲开始播放",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
-                LazyColumn(Modifier.height(420.dp)) {
-                    itemsIndexed(state.queue) { index, song ->
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.height(420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(
+                        state.queue,
+                        key = { index, song -> "${song.hash}_$index" },
+                    ) { index, song ->
                         val current = index == state.currentIndex
+                        val selected = index in selectedIndices
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable {
-                                engine.playAt(index)
-                                onDismiss()
+                                if (selecting) {
+                                    if (current) {
+                                        onNotice("当前曲不可选")
+                                    } else {
+                                        selectedIndices = if (selected) {
+                                            selectedIndices - index
+                                        } else {
+                                            selectedIndices + index
+                                        }
+                                    }
+                                } else {
+                                    // 点曲播放不关抽屉（KuPlay 口径）
+                                    engine.playAt(index)
+                                }
                             },
-                            shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
                             color = if (current) {
                                 MaterialTheme.colorScheme.secondaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                MaterialTheme.colorScheme.surfaceContainerLow
                             },
                         ) {
                             ListItem(
                                 headlineContent = {
-                                    Text(song.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        song.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (current) {
+                                            FontWeight.Bold
+                                        } else {
+                                            FontWeight.Normal
+                                        },
+                                    )
                                 },
                                 supportingContent = {
-                                    Text(song.singer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        if (current) {
+                                            "${song.singer} · 当前曲"
+                                        } else {
+                                            song.singer
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingContent = if (selecting) {
+                                    {
+                                        Checkbox(
+                                            checked = selected,
+                                            onCheckedChange = {
+                                                if (current) {
+                                                    onNotice("当前曲不可选")
+                                                } else {
+                                                    selectedIndices = if (selected) {
+                                                        selectedIndices - index
+                                                    } else {
+                                                        selectedIndices + index
+                                                    }
+                                                }
+                                            },
+                                            enabled = !current,
+                                        )
+                                    }
+                                } else {
+                                    null
                                 },
                                 trailingContent = {
-                                    if (current) EqBars(isPlaying = state.isPlaying)
-                                    else Text(formatTime(song.duration.toInt()))
+                                    if (current) {
+                                        EqBars(isPlaying = state.isPlaying)
+                                    } else {
+                                        Text(formatTime(song.duration.toInt()))
+                                    }
                                 },
                             )
+                        }
+                    }
+                }
+                if (selecting) {
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                engine.moveQueueToNext(selectedIndices)
+                                onNotice("已移到下一首 ${selectedIndices.size} 首")
+                                selectedIndices = emptySet()
+                                selecting = false
+                            },
+                            enabled = selectedIndices.isNotEmpty(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                        ) {
+                            Text("下一首")
+                        }
+                        Button(
+                            onClick = {
+                                val removed =
+                                    engine.removeQueueIndices(selectedIndices)
+                                onNotice("已从队列移除 $removed 首")
+                                selectedIndices = emptySet()
+                                selecting = false
+                            },
+                            enabled = selectedIndices.isNotEmpty(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                        ) {
+                            Text("移除")
                         }
                     }
                 }
@@ -516,22 +751,43 @@ private fun QueueSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
 @Composable
 private fun LyricSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
     val state by engine.state.collectAsState()
-    val currentIndex = LyricParser.indexAt(state.lyricLines, state.positionMs)
+    val context = LocalContext.current
+    val prefs = remember { PlayerPrefs(context) }
+    val adjustedPosition = state.positionMs + state.lyricOffsetMs
     val listState = rememberLazyListState()
-    LaunchedEffect(currentIndex) {
-        if (currentIndex >= 0) {
-            listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
+    // 双语歌词：同时间戳第二行视为翻译行（翻译开关控制显示）
+    val grouped = remember(state.lyricLines) {
+        state.lyricLines.groupBy { it.timeMs }.entries
+            .sortedBy { it.key }
+            .map { (time, lines) ->
+                Triple(time, lines.first().text, lines.getOrNull(1)?.text)
+            }
+    }
+    val currentGroup = grouped.indexOfLast { it.first <= adjustedPosition }
+    LaunchedEffect(currentGroup) {
+        if (currentGroup >= 0) {
+            listState.animateScrollToItem((currentGroup - 2).coerceAtLeast(0))
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(
+            topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
+            topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
+        ),
+    ) {
+        Column(
+            Modifier
+                .width(Contract.SHEET_WIDTH_DP.dp)
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+        ) {
             Text(
                 state.current?.name ?: "歌词",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(16.dp))
-            if (state.lyricLines.isEmpty()) {
+            if (grouped.isEmpty()) {
                 Text(
                     "暂无歌词",
                     style = MaterialTheme.typography.bodyMedium,
@@ -539,26 +795,50 @@ private fun LyricSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
                 )
             } else {
                 LazyColumn(state = listState, modifier = Modifier.height(420.dp)) {
-                    itemsIndexed(state.lyricLines) { index, line ->
-                        val current = index == currentIndex
-                        Text(
-                            line.text.ifEmpty { "·" },
-                            style = if (current) {
-                                MaterialTheme.typography.titleMedium
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                            color = if (current) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
+                    itemsIndexed(grouped) { index, (timeMs, text, translation) ->
+                        val current = index == currentGroup
+                        Column(
+                            Modifier
                                 .fillMaxWidth()
-                                .clickable { engine.seekTo(line.timeMs) }
+                                .clickable { engine.seekTo(timeMs) }
                                 .padding(vertical = 8.dp),
-                        )
+                        ) {
+                            Text(
+                                text.ifEmpty { "·" },
+                                style = (
+                                    if (current) {
+                                        MaterialTheme.typography.titleMedium
+                                    } else {
+                                        MaterialTheme.typography.bodyMedium
+                                    }
+                                    ).copy(
+                                    fontSize = (
+                                        if (current) {
+                                            MaterialTheme.typography.titleMedium.fontSize
+                                        } else {
+                                            MaterialTheme.typography.bodyMedium.fontSize
+                                        }
+                                        ) * prefs.lyricFontScale,
+                                ),
+                                fontWeight = if (current) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                color = if (current) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            if (prefs.lyricTranslation && !translation.isNullOrEmpty()) {
+                                Text(
+                                    translation,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

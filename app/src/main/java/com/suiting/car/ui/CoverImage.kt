@@ -42,7 +42,15 @@ private object CoverBitmapCache {
     fun put(url: String, bitmap: ImageBitmap) {
         cache[url] = bitmap
     }
+
+    @Synchronized
+    fun clear() {
+        cache.clear()
+    }
 }
+
+/** 设置「清理缓存」同步清封面内存缓存。 */
+fun clearCoverBitmapCache() = CoverBitmapCache.clear()
 
 @Composable
 fun rememberCoverBitmapCached(url: String?): ImageBitmap? {

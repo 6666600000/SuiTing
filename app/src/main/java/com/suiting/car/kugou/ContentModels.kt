@@ -552,7 +552,11 @@ fun songFromRank(json: JsonElement): SongInfo {
 
 // ---------------------------------------------------------------- 歌单
 
-/** playlist.dart PlaylistSummary（批3 只取内容页需要的展示字段）。 */
+/**
+ * playlist.dart PlaylistSummary（批4 补齐账号字段与分类判定，逐行对原版）：
+ * type 0=自建 1=收藏；source 1=自建 2=音乐库；listId 数字 id（增删曲目）；
+ * musiclibId 收藏专辑的专辑 id。
+ */
 data class PlaylistSummary(
     val id: String,
     val title: String,
@@ -562,7 +566,76 @@ data class PlaylistSummary(
     val playCount: Long? = null,
     val creatorName: String? = null,
     val intro: String? = null,
+    val isDefault: Long? = null,
+    val creatorUserId: String? = null,
+    val currentUserId: String? = null,
+    val sourceGlobalId: String? = null,
+    val sourceListId: String? = null,
+    val type: Long? = null,
+    val source: Long? = null,
+    val listId: String? = null,
+    val musiclibId: String? = null,
 ) {
+    /** playlist.dart isLikedPlaylist：is_def=2 或标题「我喜欢」。 */
+    val isLikedPlaylist: Boolean get() = isDefault == 2L || title.trim() == "我喜欢"
+
+    /** playlist.dart isSystemDefaultCollect：is_def=1「默认收藏」，不可删、一般不展示。 */
+    val isSystemDefaultCollect: Boolean
+        get() = isDefault == 1L || title.trim() == "默认收藏"
+
+    /** playlist.dart _hasValidMusiclibId：musiclib_id=0 视为无效（issue #56）。 */
+    private val hasValidMusiclibId: Boolean
+        get() {
+            val raw = musiclibId?.trim()
+            if (raw.isNullOrEmpty()) return false
+            val parsed = raw.toLongOrNull()
+            return parsed == null || parsed != 0L
+        }
+
+    /**
+     * playlist.dart isCollectedAlbum（车机分叉口径）：musiclib_id 有效且
+     * list_create_gid 为空才是真专辑收藏；音乐库歌单同时带 gid 不是专辑。
+     */
+    val isCollectedAlbum: Boolean
+        get() {
+            if (isLikedPlaylist) return false
+            if (hasValidMusiclibId) return sourceGlobalId.isNullOrEmpty()
+            if (type == 0L || type == 1L) return false
+            if (isDefault == 0L || isDefault == 1L || isDefault == 2L) return false
+            if (!sourceGlobalId.isNullOrEmpty()) return false
+            return !sourceListId.isNullOrEmpty()
+        }
+
+    /** playlist.dart albumId。 */
+    val albumId: String?
+        get() = when {
+            !isCollectedAlbum -> null
+            hasValidMusiclibId -> musiclibId
+            !sourceListId.isNullOrEmpty() -> sourceListId
+            else -> null
+        }
+
+    /** playlist.dart isCreatedPlaylist。 */
+    val isCreatedPlaylist: Boolean
+        get() {
+            if (isLikedPlaylist || isCollectedAlbum || isSystemDefaultCollect) return false
+            if (type == 0L) return true
+            if (type == 1L) return false
+            if (!currentUserId.isNullOrEmpty() && !creatorUserId.isNullOrEmpty()) {
+                return currentUserId == creatorUserId
+            }
+            return false
+        }
+
+    /** playlist.dart canEditTracks：自建/我喜欢/默认收藏可增删曲目。 */
+    val canEditTracks: Boolean
+        get() = isLikedPlaylist || isCreatedPlaylist || isSystemDefaultCollect
+
+    /** playlist.dart canDeleteOrUncollect。 */
+    val canDeleteOrUncollect: Boolean
+        get() = !isLikedPlaylist && !isSystemDefaultCollect &&
+            (isCreatedPlaylist || type == 1L || isCollectedAlbum)
+
     /** 副标题拼播放量（F 方案：无封面角标，播放量进副标题）。 */
     fun subtitleWithPlayCount(): String {
         val parts = listOfNotNull(
@@ -584,6 +657,7 @@ data class PlaylistSummary(
                 playCount = positivePlayCount(json.lng("play_count")),
                 creatorName = json.str("nickname"),
                 intro = json.str("intro"),
+                sourceGlobalId = gid,
             )
         }
 
@@ -601,6 +675,7 @@ data class PlaylistSummary(
                         ?: json.lng("play_count"),
                 ),
                 creatorName = nickname,
+                sourceGlobalId = id.ifEmpty { null },
             )
         }
 
@@ -623,6 +698,31 @@ data class PlaylistSummary(
             )
         }
 
+        /** PlaylistSummary.fromUser（/user/playlist info 条目，字段逐行对原版）。 */
+        fun fromUser(json: JsonElement, currentUserId: String? = null): PlaylistSummary {
+            val creatorName = json.str("list_create_username")
+            val sourceGlobalId = json.str("list_create_gid")
+            val sourceListId = json.str("list_create_listid")
+            return PlaylistSummary(
+                id = sourceGlobalId ?: json.str("global_collection_id")
+                    ?: json.str("listid") ?: "",
+                title = json.str("name") ?: "我的歌单",
+                subtitle = creatorName,
+                coverUrl = normalizeImageUrl(json.str("pic")),
+                songCount = json.lng("count"),
+                isDefault = json.lng("is_def", "is_default"),
+                creatorName = creatorName,
+                creatorUserId = json.str("list_create_userid"),
+                currentUserId = currentUserId,
+                sourceGlobalId = sourceGlobalId,
+                sourceListId = sourceListId,
+                type = json.lng("type"),
+                source = json.lng("source"),
+                listId = json.str("listid"),
+                musiclibId = json.str("musiclib_id"),
+            )
+        }
+
         /** PlaylistSummary.fromDetail（/playlist/detail）。 */
         fun fromDetail(json: JsonElement): PlaylistSummary = PlaylistSummary(
             id = json.str("global_collection_id", "listid") ?: "",
@@ -637,6 +737,14 @@ data class PlaylistSummary(
             ),
             creatorName = json.str("list_create_username"),
             intro = json.str("intro"),
+            isDefault = json.lng("is_def", "is_default"),
+            creatorUserId = json.str("list_create_userid"),
+            sourceGlobalId = json.str("global_collection_id", "list_create_gid"),
+            sourceListId = json.str("list_create_listid"),
+            type = json.lng("type"),
+            source = json.lng("source"),
+            listId = json.str("listid"),
+            musiclibId = json.str("musiclib_id"),
         )
 
         /** PlaylistSummary._kugouSpecialCoverUrl：240 档补升 800。 */

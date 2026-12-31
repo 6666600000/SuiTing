@@ -63,6 +63,29 @@ object Contract {
     /** 歌单卡右下直达播放键 48（规格07 Card）。 */
     const val CARD_PLAY_BUTTON_DP = 48
 
+    // 批4 资料库/设置/队列/弹窗数值（v14 稿面 CSS/规格07，见 docs/contract.json 同名常量）
+    /** 资料库预览磁贴 min-height 112（.tile）。 */
+    const val LIBRARY_TILE_MIN_HEIGHT_DP = 112
+
+    /** 磁贴图标盒 48（.tile .ic）。 */
+    const val LIBRARY_TILE_ICON_DP = 48
+
+    /** 底抽屉宽 680（.sheet width:680，队列/加入歌单）。 */
+    const val SHEET_WIDTH_DP = 680
+
+    /** 均衡器竖滑杆轨高 300（.eqbar .track height:300，偏差保留竖滑杆）。 */
+    const val EQ_TRACK_HEIGHT_DP = 300
+
+    /** 均衡器竖滑杆轨宽 16（.eqbar .track width:16，官方 Slider 粗轨 16）。 */
+    const val EQ_TRACK_WIDTH_DP = 16
+
+    /** Switch 52×32（规格07 官方尺寸）。 */
+    const val SWITCH_WIDTH_DP = 52
+    const val SWITCH_HEIGHT_DP = 32
+
+    /** 菜单行高 48（规格07 菜单圆角 12、行高 48）。 */
+    const val MENU_ROW_HEIGHT_DP = 48
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

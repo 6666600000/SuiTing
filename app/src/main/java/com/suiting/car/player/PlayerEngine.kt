@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import com.suiting.car.MainActivity
+import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.eas.CarBridge
 import com.suiting.car.eas.EasControlHandler
@@ -37,6 +38,7 @@ import com.suiting.car.kugou.KgClient
 import com.suiting.car.kugou.SongInfo
 import com.suiting.car.kugou.api.AudioQuality
 import com.suiting.car.kugou.api.KgApiResult
+import com.suiting.car.kugou.api.LibraryApi
 import com.suiting.car.kugou.api.SongApi
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -78,6 +80,8 @@ data class PlayerUiState(
     val actualQuality: AudioQuality? = null,
     val bluetoothLyrics: Boolean = true,
     val notificationLyrics: Boolean = false,
+    val hudLyrics: Boolean = true,
+    val lyricOffsetMs: Long = 0L,
     val easEnabled: Boolean = true,
     val lyricLines: List<LyricLine> = emptyList(),
     val error: String? = null,
@@ -100,6 +104,8 @@ class PlayerEngine(
             quality = prefs.quality,
             bluetoothLyrics = prefs.bluetoothLyrics,
             notificationLyrics = prefs.notificationLyrics,
+            hudLyrics = prefs.hudLyrics,
+            lyricOffsetMs = prefs.lyricOffsetMs,
             easEnabled = prefs.easEnabled,
         ),
     )
@@ -114,6 +120,9 @@ class PlayerEngine(
     @Volatile
     private var lastResolveError: String? = null
 
+    private val libraryStore = LibraryStore(appContext)
+    private var equalizer: android.media.audiofx.Equalizer? = null
+    private var snapshotTick = 0
     private var consecutiveErrors = 0
     private var lastMetadataKey: String? = null
     private var lyricJobHash: String? = null
@@ -164,7 +173,7 @@ class PlayerEngine(
 
     init {
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("SuiTing/0.3.0 (Android)")
+            .setUserAgent("SuiTing/0.5.0 (Android)")
             .setAllowCrossProtocolRedirects(true)
         val resolvingFactory = DataSource.Factory {
             ResolvingDataSource(
@@ -194,6 +203,7 @@ class PlayerEngine(
             .setSessionActivity(sessionActivity)
             .build()
         player.addListener(playerListener)
+        applyEqualizer()
         CarBridge.handler = this
         CarBridge.init(appContext, prefs.easEnabled)
         startTicker()
@@ -201,20 +211,43 @@ class PlayerEngine(
 
     // ---------------------------------------------------------------- 队列/控制
 
-    fun playQueue(songs: List<SongInfo>, startIndex: Int) {
+    fun playQueue(songs: List<SongInfo>, startIndex: Int) =
+        loadQueue(songs, startIndex, 0L, startPlaying = true)
+
+    /**
+     * 装载队列（启动恢复用）：startPlaying=false 只预载不播
+     * （home_page.dart 安全确认取消/未确认时队列已装载、等用户显式播放）。
+     */
+    fun loadQueue(
+        songs: List<SongInfo>,
+        startIndex: Int,
+        positionMs: Long,
+        startPlaying: Boolean,
+    ) {
         if (songs.isEmpty()) return
         songs.forEach { registry[it.hash] = it }
         val items = songs.map { mediaItemOf(it) }
         consecutiveErrors = 0
         lastMetadataKey = null
-        player.setMediaItems(items, startIndex.coerceIn(0, songs.lastIndex), 0L)
+        val index = startIndex.coerceIn(0, songs.lastIndex)
+        player.setMediaItems(items, index, positionMs.coerceAtLeast(0L))
         player.prepare()
-        player.play()
-        ensureServiceStarted()
-        _state.update {
-            it.copy(queue = songs, currentIndex = startIndex, error = null, lyricLines = emptyList())
+        if (startPlaying) {
+            player.play()
+            ensureServiceStarted()
         }
+        _state.update {
+            it.copy(queue = songs, currentIndex = index, error = null, lyricLines = emptyList())
+        }
+        saveQueueSnapshot(positionMs)
         onTrackChanged()
+    }
+
+    private fun saveQueueSnapshot(positionMs: Long = player.currentPosition) {
+        val state = _state.value
+        if (state.queue.isNotEmpty()) {
+            libraryStore.saveQueue(state.queue, state.currentIndex, positionMs)
+        }
     }
 
     /**
@@ -238,6 +271,60 @@ class PlayerEngine(
             queue.addAll(at, playable)
             state.copy(queue = queue)
         }
+        saveQueueSnapshot()
+    }
+
+    /**
+     * 队列多选批量「下一首」：所选（当前曲不可选）整体移到当前曲之后，
+     * 保持所选相对顺序（car_song_list_actions.dart 队列语义 replaceQueue）。
+     */
+    fun moveQueueToNext(indices: Set<Int>) {
+        val state = _state.value
+        val current = state.currentIndex
+        val selected = indices.filter { it in state.queue.indices && it != current }
+            .sorted()
+        if (selected.isEmpty() || current !in state.queue.indices) return
+        val order = state.queue.indices.toMutableList()
+        val moved = selected.map { order[it] }
+        order.removeAll(moved.toSet())
+        val insertAt = order.indexOf(current) + 1
+        order.addAll(insertAt, moved)
+        // 用 moveMediaItem 变换 ExoPlayer 队列，不打断当前播放
+        val working = state.queue.indices.toMutableList()
+        for (pos in order.indices) {
+            if (working[pos] != order[pos]) {
+                val from = working.indexOf(order[pos])
+                player.moveMediaItem(from, pos)
+                working.removeAt(from)
+                working.add(pos, order[pos])
+            }
+        }
+        _state.update {
+            it.copy(
+                queue = order.map { idx -> state.queue[idx] },
+                currentIndex = order.indexOf(current),
+            )
+        }
+        saveQueueSnapshot()
+    }
+
+    /** 队列多选批量「移除」：当前曲不可移除（引擎侧再守卫一次）。 */
+    fun removeQueueIndices(indices: Set<Int>): Int {
+        val state = _state.value
+        val removable = indices.filter {
+            it in state.queue.indices && it != state.currentIndex
+        }.sortedDescending()
+        if (removable.isEmpty()) return 0
+        removable.forEach { player.removeMediaItem(it) }
+        val removedBeforeCurrent = removable.count { it < state.currentIndex }
+        _state.update {
+            it.copy(
+                queue = it.queue.filterIndexed { index, _ -> index !in indices },
+                currentIndex = it.currentIndex - removedBeforeCurrent,
+            )
+        }
+        saveQueueSnapshot()
+        return removable.size
     }
 
     fun togglePlay() {
@@ -351,6 +438,54 @@ class PlayerEngine(
         if (enabled) pushEasState()
     }
 
+    fun setHudLyrics(enabled: Boolean) {
+        prefs.hudLyrics = enabled
+        _state.update { it.copy(hudLyrics = enabled) }
+        pushEasState()
+    }
+
+    fun setLyricOffsetMs(offsetMs: Long) {
+        prefs.lyricOffsetMs = offsetMs
+        _state.update { it.copy(lyricOffsetMs = prefs.lyricOffsetMs) }
+        syncMetadata(force = true)
+        pushEasState()
+    }
+
+    /** 均衡器开关/曲线（设置页竖滑杆与预设共用，持久化 + 立即应用）。 */
+    fun setEqualizer(enabled: Boolean, presetName: String, levels10: List<Int>) {
+        prefs.eqEnabled = enabled
+        prefs.eqPresetName = presetName
+        prefs.eqLevels = levels10
+        applyEqualizer()
+    }
+
+    /**
+     * Android Equalizer 挂 ExoPlayer audioSession：10 段曲线按设备段中心
+     * 频率对数插值重采样（PlayerEqualizerLogic 口径），±1200 毫贝尔钳制
+     * 且不超设备 bandLevelRange。设备不支持时静默（设置仍持久化）。
+     */
+    private fun applyEqualizer() {
+        runCatching {
+            val sessionId = player.audioSessionId
+            if (sessionId == 0) return
+            val eq = equalizer ?: android.media.audiofx.Equalizer(0, sessionId)
+                .also { equalizer = it }
+            eq.enabled = prefs.eqEnabled
+            if (!prefs.eqEnabled) return
+            val range = eq.bandLevelRange
+            val centersHz = (0 until eq.numberOfBands.toInt()).map {
+                eq.getCenterFreq(it.toShort()) / 1000
+            }
+            val levels = EqPresets.resample(prefs.eqLevels, centersHz)
+            levels.forEachIndexed { band, level ->
+                eq.setBandLevel(
+                    band.toShort(),
+                    level.coerceIn(range[0].toInt(), range[1].toInt()).toShort(),
+                )
+            }
+        }
+    }
+
     fun clearError() = _state.update { it.copy(error = null) }
 
     // ---------------------------------------------------------------- 取流
@@ -361,6 +496,25 @@ class PlayerEngine(
         if (uri.scheme != "suiting") return dataSpec
         val hash = uri.lastPathSegment ?: throw IOException("无效曲目地址")
         val song = registry[hash] ?: throw IOException("曲目信息缺失")
+        // 云盘曲目走专属取流（player_controller.playback.dart isCloudDrive 分支）
+        if (song.isCloudDrive) {
+            val cacheKey = "$hash|cloud"
+            val cached = urlCache[cacheKey]
+            if (cached != null && System.currentTimeMillis() - cached.second < 5 * 60_000L) {
+                return dataSpec.buildUpon().setUri(Uri.parse(cached.first)).setKey(null).build()
+            }
+            val result = runBlocking {
+                runCatching { LibraryApi.cloudSongUrl(kgClientRef, song) }
+            }
+            val playUrl = (result.getOrNull() as? KgApiResult.Success)?.value
+            if (playUrl != null && playUrl.urls.isNotEmpty()) {
+                val url = playUrl.urls.first()
+                urlCache[cacheKey] = url to System.currentTimeMillis()
+                return dataSpec.buildUpon().setUri(Uri.parse(url)).setKey(null).build()
+            }
+            lastResolveError = describeResolveFailure(result.getOrNull(), playUrl)
+            throw IOException(lastResolveError)
+        }
         var quality: AudioQuality? = _state.value.quality
         var lastFailure: String? = null
         while (quality != null) {
@@ -428,6 +582,9 @@ class PlayerEngine(
             _state.value.current
         } ?: return
         _state.update { it.copy(lyricLines = emptyList(), actualQuality = null) }
+        libraryStore.recordPlayed(song)
+        saveQueueSnapshot()
+        applyEqualizer()
         lastMetadataKey = null
         syncMetadata(force = true)
         pushEasState()
@@ -458,7 +615,7 @@ class PlayerEngine(
             songTitle = song.name,
             singer = song.singer,
             lines = _state.value.lyricLines,
-            positionMs = player.currentPosition,
+            positionMs = player.currentPosition + _state.value.lyricOffsetMs,
             playing = player.isPlaying,
             bluetoothEnabled = _state.value.bluetoothLyrics,
             notificationEnabled = _state.value.notificationLyrics,
@@ -490,8 +647,14 @@ class PlayerEngine(
             positionMs = player.currentPosition,
             playing = player.isPlaying,
             lyric = lines.takeIf { it.isNotEmpty() }?.let { LyricParser.toLrc(it) },
-            lyricLine = LyricParser.lineAt(lines, player.currentPosition)
-                ?.takeIf { it.isNotEmpty() },
+            lyricLine = if (_state.value.hudLyrics) {
+                LyricParser.lineAt(
+                    lines,
+                    player.currentPosition + _state.value.lyricOffsetMs,
+                )?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            },
         )
     }
 
@@ -514,6 +677,7 @@ class PlayerEngine(
                 if (player.isPlaying) {
                     syncMetadata()
                     if (++easTick % 4 == 0) pushEasState()
+                    if (++snapshotTick % 20 == 0) saveQueueSnapshot()
                 }
             }
         }

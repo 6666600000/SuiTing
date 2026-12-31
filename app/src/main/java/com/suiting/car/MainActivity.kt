@@ -85,6 +85,22 @@ private class KugouQrGateway(
             )
         }
 
+    override suspend fun sendSmsCode(mobile: String) {
+        when (val r = AuthApi.sendSmsCode(client, session, mobile)) {
+            is KgApiResult.Success -> Unit
+            is KgApiResult.Failure -> throw IllegalStateException(
+                "发送验证码失败 error_code=${r.errorCode} status=${r.status}",
+            )
+        }
+    }
+
+    override suspend fun loginByMobile(
+        mobile: String,
+        code: String,
+        userid: String?,
+    ): AuthApi.MobileLoginResult =
+        AuthApi.loginByMobile(client, session, mobile, code, userid)
+
     override suspend fun pollQr(key: String): QrPoll {
         val r = AuthApi.checkQrStatus(client, session, key)
         return QrPoll(

@@ -25,6 +25,20 @@ data class QrPoll(
 interface QrAuthGateway {
     suspend fun fetchQrKey(): QrKey
     suspend fun pollQr(key: String): QrPoll
+
+    /** 短信登录（批4）：发送验证码，失败抛异常带错误码。 */
+    suspend fun sendSmsCode(mobile: String) {
+        throw IllegalStateException("短信登录未接入")
+    }
+
+    /** 短信登录（批4）：验证码登录，多账号时返回候选待选。 */
+    suspend fun loginByMobile(
+        mobile: String,
+        code: String,
+        userid: String? = null,
+    ): com.suiting.car.kugou.api.AuthApi.MobileLoginResult {
+        throw IllegalStateException("短信登录未接入")
+    }
 }
 
 sealed interface LoginState {

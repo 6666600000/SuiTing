@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,12 +64,15 @@ import androidx.compose.ui.unit.dp
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.SongInfo
 import kotlin.math.min
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** 内容窗格内二级路由（只占内容窗格，左播放器与导航不动，v14 落地映射）。 */
 enum class RouteKind {
     Playlist, Daily, NewSongs, Card, RankList, Rank, Radio, FmStation,
     PersonalFm, Artist, Album,
+    // 批4 资料库二级页
+    CollectedPlaylists, CollectedAlbums, Cloud, Recent, Follows, Account,
 }
 
 data class ContentRoute(
@@ -413,6 +417,10 @@ fun SongRow(
     onOpenAlbum: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var addToPlaylistOpen by remember { mutableStateOf(false) }
+    val account = LocalAccount.current
+    val onNotice = LocalNotice.current
+    val scope = rememberCoroutineScope()
     val unavailable = song.hash.isEmpty()
     Surface(
         modifier = modifier
@@ -514,6 +522,25 @@ fun SongRow(
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text("加入歌单") },
+                            onClick = {
+                                menuOpen = false
+                                addToPlaylistOpen = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("收藏到我喜欢") },
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    onNotice(
+                                        account?.toggleFavorite(song)
+                                            ?: "登录后才能收藏，点右上账号扫码登录",
+                                    )
+                                }
+                            },
+                        )
                         if (onOpenArtist != null) {
                             DropdownMenuItem(
                                 text = { Text("查看艺人") },
@@ -536,6 +563,12 @@ fun SongRow(
                 }
             }
         }
+    }
+    if (addToPlaylistOpen) {
+        AddToPlaylistSheet(
+            songs = listOf(song),
+            onDismiss = { addToPlaylistOpen = false },
+        )
     }
 }
 
