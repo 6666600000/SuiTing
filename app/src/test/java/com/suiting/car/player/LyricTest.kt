@@ -126,6 +126,19 @@ class LyricTest {
     }
 
     @Test
+    fun sungCharCountWordByWord() {
+        val krc = LyricParser.parse("[1000,2000]<0,1000,0>你<1000,1000,0>好")
+        val line = krc[0]
+        assertEquals(0, LyricParser.sungCharCount(line, 1000))
+        assertEquals(0, LyricParser.sungCharCount(line, 1500))
+        assertEquals(1, LyricParser.sungCharCount(line, 2000))
+        assertEquals(2, LyricParser.sungCharCount(line, 3000))
+        // LRC 无逐字线性折算
+        val lrc = LyricParser.parse("[00:01.00]第一行歌词\n[00:03.00]第二行")
+        assertEquals(2, LyricParser.sungCharCount(lrc[0], 2000, lrc[1].timeMs))
+    }
+
+    @Test
     fun bluetoothLeadAndMatrix() {
         assertEquals(400L, LyricMetadataMatrix.BLUETOOTH_LEAD_MS)
         // 位置 5200：准时行=第一行，蓝牙提前400 -> 5600 第二行

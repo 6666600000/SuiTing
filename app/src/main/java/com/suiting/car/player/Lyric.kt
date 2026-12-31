@@ -565,6 +565,29 @@ object LyricParser {
             .coerceIn(0f, 1f)
     }
 
+    /**
+     * 当前行已唱字符数（逐字高亮落点）：有逐字时间按字逐个推进
+     * （字内按时长比例折算字符），无逐字按 sungFraction 线性折算。
+     */
+    fun sungCharCount(line: LyricLine, positionMs: Long, nextTimeMs: Long? = null): Int {
+        if (positionMs <= line.timeMs) return 0
+        if (line.words.isEmpty()) {
+            return (line.text.length * sungFraction(line, positionMs, nextTimeMs))
+                .toInt().coerceIn(0, line.text.length)
+        }
+        var sung = 0f
+        for (word in line.words) {
+            val wordFraction = when {
+                positionMs <= word.timeMs -> 0f
+                word.durationMs <= 0 -> 1f
+                else -> ((positionMs - word.timeMs).toFloat() / word.durationMs)
+                    .coerceIn(0f, 1f)
+            }
+            sung += wordFraction * word.text.length
+        }
+        return sung.toInt().coerceIn(0, line.text.length)
+    }
+
     /** 整篇 LRC 重组（EAS HUD 上行）：[mm:ss.xx]text。 */
     fun toLrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
         val totalSec = line.timeMs / 1000

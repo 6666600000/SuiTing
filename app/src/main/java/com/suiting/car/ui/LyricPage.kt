@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -67,6 +70,7 @@ import com.suiting.car.player.LyricLine
 import com.suiting.car.player.LyricParser
 import com.suiting.car.player.LyricStatus
 import com.suiting.car.player.PlayerEngine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -83,29 +87,48 @@ fun LyricPage(
     var tuneMenu by remember { mutableStateOf(false) }
     val song = state.current
     val lines = state.lyricLines
-    val adjustedPosition = state.positionMs + state.lyricOffsetMs
+    // 逐字高亮位置插值：引擎 ticker 250ms 一跳，歌词页本地 50ms
+    // 插值推进（播放中按墙钟补齐，暂停/跳转以引擎位置为准）。
+    var interpolatedMs by remember(song?.hash) { mutableLongStateOf(state.positionMs) }
+    LaunchedEffect(state.positionMs, state.isPlaying, song?.hash) {
+        interpolatedMs = state.positionMs
+        if (state.isPlaying) {
+            val basePosition = state.positionMs
+            val baseTime = System.currentTimeMillis()
+            while (true) {
+                delay(50)
+                interpolatedMs = basePosition +
+                    (System.currentTimeMillis() - baseTime)
+            }
+        }
+    }
+    val adjustedPosition = interpolatedMs + state.lyricOffsetMs
     val currentIndex = LyricParser.indexAt(lines, adjustedPosition)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var followCurrent by remember(song?.hash) { mutableStateOf(true) }
+    var programmaticScroll by remember { mutableStateOf(false) }
 
-    // 行推进：当前行保持在窗格中部（spatial slow 弹簧，v14 动效节）
+    // 行推进：当前行保持在窗格中部。根因修复：旧实现用
+    // isScrollInProgress+当前行不在可视区判定手动滚动，中途打开歌词页
+    // 程序动画途中当前行必然不在可视区，跟随被误关且动画随之取消，
+    // 歌词停在顶部不再滚动。现程序滚动打标记，手动拖动靠指针观察。
     LaunchedEffect(currentIndex, followCurrent, lines.size) {
         if (followCurrent && currentIndex >= 0 && lines.isNotEmpty()) {
-            listState.animateScrollToItem(
-                index = (currentIndex - 2).coerceAtLeast(0),
-                scrollOffset = 0,
-            )
+            programmaticScroll = true
+            try {
+                listState.animateScrollToItem(
+                    index = (currentIndex - 2).coerceAtLeast(0),
+                    scrollOffset = 0,
+                )
+            } finally {
+                programmaticScroll = false
+            }
         }
     }
-    // 用户拖动列表即暂停跟随（isScrollInProgress 且非程序滚动时近似判定：
-    // 手动滚动后当前行离开可视区才停，避免程序动画误触发）
     LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress && currentIndex >= 0) {
-            val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
-            if (visible.isNotEmpty() && currentIndex !in visible) {
-                followCurrent = false
-            }
+        if (listState.isScrollInProgress && !programmaticScroll) {
+            followCurrent = false
         }
     }
 
@@ -216,7 +239,38 @@ fun LyricPage(
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize()
-                        .padding(horizontal = Contract.LYRIC_PANE_PADDING_DP.dp),
+                        .padding(horizontal = Contract.LYRIC_PANE_PADDING_DP.dp)
+                        .pointerInput(song?.hash) {
+                            // 观察用户纵向拖动（Initial pass 不消费，
+                            // 列表滚动不受影响）：拖过触摸阈值即暂停跟随。
+                            awaitPointerEventScope {
+                                var downY = 0f
+                                var tracking = false
+                                while (true) {
+                                    val event = awaitPointerEvent(
+                                        PointerEventPass.Initial,
+                                    )
+                                    val change = event.changes.firstOrNull()
+                                        ?: continue
+                                    when {
+                                        change.pressed && !change.previousPressed -> {
+                                            downY = change.position.y
+                                            tracking = true
+                                        }
+                                        change.pressed && tracking -> {
+                                            if (kotlin.math.abs(
+                                                    change.position.y - downY,
+                                                ) > viewConfiguration.touchSlop
+                                            ) {
+                                                followCurrent = false
+                                                tracking = false
+                                            }
+                                        }
+                                        else -> tracking = false
+                                    }
+                                }
+                            }
+                        },
                     contentPadding = PaddingValues(vertical = 160.dp),
                     verticalArrangement = Arrangement.spacedBy(
                         Contract.LYRIC_LINE_GAP_DP.dp,
@@ -386,9 +440,9 @@ private fun LyricRow(
         if (!isCurrent) {
             buildAnnotatedString { append(line.text) }
         } else {
-            val fraction = LyricParser.sungFraction(line, adjustedPosition, nextTimeMs)
-            val sungChars = (line.text.length * fraction).toInt()
-                .coerceIn(0, line.text.length)
+            val sungChars = LyricParser.sungCharCount(
+                line, adjustedPosition, nextTimeMs,
+            )
             buildAnnotatedString {
                 withStyle(SpanStyle(color = sungColor)) {
                     append(line.text.substring(0, sungChars))

@@ -51,3 +51,20 @@
 - check_contract.py 新增断言：官方 PullToRefreshBox 必用、自研
   NestedScrollConnection 禁用、轮播横滑必在、EQ 抽屉紧凑轨高必用。
 - CarouselSwipeTest 单测 5 例（左/右/循环/阈值/单张）。
+
+## 5. 半屏经典歌词滚动/逐字
+- 合同 v14 经典歌词屏：逐行滚动跟随（当前行 30/800、近行 .75、
+  远行 .5）、逐字高亮（已唱 primary）、翻译副行 15、点行跳转、
+  偏移工具栏。
+- 根因（代码实查）：LyricPage 旧跟随判定用 isScrollInProgress 且
+  当前行不在可视区 => 暂停跟随。中途打开歌词页时程序
+  animateScrollToItem 途中当前行必然不在可视区，跟随被误关，
+  且 followCurrent 变化使跟随 effect 重启、动画被取消，歌词停在
+  顶部不再滚动。逐字方面解析（KRC words）与 sungFraction 本身
+  正常，但位置 ticker 250ms 一跳，高亮跳格不顺。
+- 修复：程序滚动打标记不误判；手动拖动靠 Initial pass 指针观察
+  （不消费）暂停跟随，「回到当前行」恢复；歌词页本地 50ms 位置
+  插值；已唱字符数按逐字时间逐字推进（sungCharCount 单测）。
+- 同类：蓝牙/通知歌词走引擎 ticker syncMetadata（行变化才
+  replace，蓝牙提前 400ms），与歌词页跟随判定无关，未受影响；
+  EAS HUD 行同理。
