@@ -57,10 +57,19 @@ fun SuiTingTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val style = PaletteStyle.entries.firstOrNull { it.name == paletteStyleName }
-        ?: PaletteStyle.Fidelity
+    val style = when (paletteStyleName) {
+        "Content" -> PaletteStyle.Content
+        "TonalSpot" -> PaletteStyle.TonalSpot
+        "Neutral" -> PaletteStyle.Neutral
+        "Vibrant" -> PaletteStyle.Vibrant
+        "Expressive" -> PaletteStyle.Expressive
+        "Rainbow" -> PaletteStyle.Rainbow
+        "FruitSalad" -> PaletteStyle.FruitSalad
+        "Monochrome" -> PaletteStyle.Monochrome
+        else -> PaletteStyle.Fidelity
+    }
     val spec = if (
-        colorSpecName == "SPEC_2025" && styleSupportsSpec2025(style.name)
+        colorSpecName == "SPEC_2025" && styleSupportsSpec2025(paletteStyleName)
     ) {
         ColorSpec.SpecVersion.SPEC_2025
     } else {
