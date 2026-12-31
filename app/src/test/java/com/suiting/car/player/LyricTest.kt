@@ -38,11 +38,11 @@ class LyricTest {
     @Test
     fun krcParseKeepsWordTimings() {
         val krc = LyricParser.parse(
-            "[1000,2000]<0,500,0>你<500,500,0>好\n[3000,1000]<0,1000,0>世界",
+            "[1000,1200]<0,500,0>你<500,500,0>好\n[3000,1000]<0,1000,0>世界",
         )
         assertEquals(2, krc.size)
         assertEquals("你好", krc[0].text)
-        assertEquals(2000L, krc[0].durationMs)
+        assertEquals(1200L, krc[0].durationMs)
         assertEquals(2, krc[0].words.size)
         assertEquals(1000L, krc[0].words[0].timeMs)
         assertEquals(500L, krc[0].words[0].durationMs)
