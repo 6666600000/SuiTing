@@ -6,8 +6,8 @@ package com.suiting.car.ui
  * 常量名与 contract.json constants 完全一致，scripts/check_contract.py 机器校验，
  * 改数值必须先改合同再改这里，否则 CI 红。
  *
- * 画布：1280×720 固定逻辑画布等比缩放 letterbox，手机与车机同画面，
- * 不做 WindowSizeClass 重排、无底栏、无迷你条，Manifest 不锁方向。
+ * 画布：车机设计区 2560×1440 = 1280×720 逻辑 dp 直铺（用户 2026-12-31
+ * 改口径），无等比缩放 letterbox，手机不再保证同画面；inset 避让保留。
  *
  * 已登记偏差（用户 2026-12-30 保留，见 contract.json deviations）：
  * 1. 三柱均衡器动画（eq-bar now-playing animation）；

@@ -30,7 +30,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,13 +83,12 @@ import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.theme.SuiTingTheme
-import kotlin.math.min
 import kotlinx.coroutines.launch
 
 /**
  * 随听外壳。规格：music-md3ex-car-design-v14.html 规格节 + docs/contract.json。
- * 1280×720 固定画布等比缩放 letterbox（手机=车机同画面，无 WindowSizeClass
- * 重排/底栏/迷你条，Manifest 不锁方向）；三窗格：导航轨 80（指示器官方 56×32）+
+ * 车机尺寸直铺：设计区 2560×1440 = 1280×720 逻辑 dp，合同 dp 数值直接
+ * 布局铺满（无等比缩放 letterbox，手机不再保证同画面）；三窗格：导航轨 80（指示器官方 56×32）+
  * 固定播放器 384 + 内容窗格；五目的地首页/发现/搜索/资料库/设置，
  * 二级页只在内容窗格导航栈内（左播放器与导航不动）。
  * S-16 状态保持：目的地/路由栈/登录态/深色选择 rememberSaveable，
@@ -146,7 +144,7 @@ fun SuiTingShell(
         colorSpecName = theme.colorSpec,
         dynamicColor = theme.dynamicColor,
     ) {
-        ScaledCanvas {
+        CarCanvas {
             ShellContent(
                 gateway = gateway,
                 engine = engine,
@@ -168,16 +166,16 @@ fun SuiTingShell(
 }
 
 /**
- * 固定画布缩放：先扣除 WindowInsets.safeDrawing（状态栏/导航栏，以及
- * Flyme dock 若以 inset 上报的占用，合同 v14「叠加 dock/状态栏 inset」），
- * 再在剩余安全区内 scale=min(w/1280,h/720)，letterbox 居中。
- * 画布恒 1280×720，手机与车机同画面不变，只是可用区变小、scale 相应变小；
- * letterbox 背景仍铺满物理屏。MainActivity enableEdgeToEdge 后 inset
- * 才真实上报；dock 是否以 inset 上报待车机实测（docs/contract.json insets）。
- * 通过放大 LocalDensity 实现等比缩放，触控坐标与字号随画布一致放大，不重排。
+ * 车机直铺画布（用户 2026-12-31 改口径「按照车机的尺寸做」）：
+ * 设计区 2560×1440 物理像素 = 1280×720 逻辑 dp，布局按合同 dp 数值
+ * 直接铺满可用区，不再等比缩放 letterbox、不再保证手机同画面。
+ * WindowInsets.safeDrawing 避让保留（状态栏/导航栏/Flyme dock 若以
+ * inset 上报），MainActivity enableEdgeToEdge 后 inset 才真实上报；
+ * dock 是否以 inset 上报待车机实测（docs/contract.json insets）。
+ * fontScale 锁定 1f 保留：车机字阶按合同，不随系统字体缩放漂移。
  */
 @Composable
-fun ScaledCanvas(content: @Composable () -> Unit) {
+fun CarCanvas(content: @Composable () -> Unit) {
     val baseDensity = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val insets = WindowInsets.safeDrawing
@@ -185,34 +183,21 @@ fun ScaledCanvas(content: @Composable () -> Unit) {
     val insetTop = with(baseDensity) { insets.getTop(baseDensity).toDp() }
     val insetEnd = with(baseDensity) { insets.getRight(baseDensity, layoutDirection).toDp() }
     val insetBottom = with(baseDensity) { insets.getBottom(baseDensity).toDp() }
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(
-                start = insetStart,
-                top = insetTop,
-                end = insetEnd,
-                bottom = insetBottom,
-            ),
-        contentAlignment = Alignment.Center,
+    CompositionLocalProvider(
+        LocalDensity provides Density(baseDensity.density, 1f),
     ) {
-        // maxWidth/maxHeight 已是扣除 safeDrawing 后的安全区尺寸
-        val scale = min(
-            maxWidth.value / Contract.CANVAS_WIDTH_DP,
-            maxHeight.value / Contract.CANVAS_HEIGHT_DP,
-        ).coerceAtLeast(0.01f)
-        CompositionLocalProvider(
-            // fontScale 锁定 1f（自查 C 段）：同画面优先，系统字体缩放
-            // 不再改变画布内字阶（取舍登记 contract.json registeredGaps）。
-            LocalDensity provides Density(baseDensity.density * scale, 1f),
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = insetStart,
+                    top = insetTop,
+                    end = insetEnd,
+                    bottom = insetBottom,
+                ),
+            color = MaterialTheme.colorScheme.surface,
         ) {
-            Surface(
-                modifier = Modifier.size(Contract.CANVAS_WIDTH_DP.dp, Contract.CANVAS_HEIGHT_DP.dp),
-                color = MaterialTheme.colorScheme.surface,
-            ) {
-                content()
-            }
+            content()
         }
     }
 }

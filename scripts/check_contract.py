@@ -255,7 +255,7 @@ else:
             fail.append(f"deviation '{d}' disagrees with PLAY_BUTTON_DP")
 scaling = contract.get("scaling", "")
 canvas = f"{contract['constants']['CANVAS_WIDTH_DP']}x{contract['constants']['CANVAS_HEIGHT_DP']}"
-for token in (canvas, "letterbox", "safeDrawing"):
+for token in (canvas, "car direct", "safeDrawing"):
     if token not in scaling:
         fail.append(f"scaling field missing '{token}': {scaling!r}")
 insets_field = contract.get("insets", "")
@@ -265,6 +265,15 @@ for token in ("WindowInsets.safeDrawing", "enableEdgeToEdge", canvas):
 shell_kt = root / "app/src/main/java/com/suiting/car/ui/Shell.kt"
 if "WindowInsets.safeDrawing" not in code[shell_kt]:
     fail.append("Shell.kt does not use WindowInsets.safeDrawing (inset/dock避让未落地)")
+# cleartext 回归门禁（0.7.4 不能播放根因）：原版全局明文，取流/封面 http CDN
+# 域名不在白名单内，收窄即断播放。Manifest 必须 usesCleartextTraffic=true，
+# 且不得存在 base-config cleartextTrafficPermitted=false 的 network config。
+manifest = (root / "app/src/main/AndroidManifest.xml").read_text()
+if 'android:usesCleartextTraffic="true"' not in manifest:
+    fail.append("AndroidManifest must keep usesCleartextTraffic=true (original parity; narrowing broke playback in 0.7.4)")
+for xml in (root / "app/src/main/res").rglob("*.xml"):
+    if 'cleartextTrafficPermitted="false"' in xml.read_text():
+        fail.append(f"{xml.relative_to(root)} forbids cleartext (breaks http play/cover CDN URLs)")
 main_kt = root / "app/src/main/java/com/suiting/car/MainActivity.kt"
 if not re.search(r"\benableEdgeToEdge\s*\(\s*\)", code[main_kt]):
     fail.append("MainActivity does not call enableEdgeToEdge() (inset 不会上报)")
