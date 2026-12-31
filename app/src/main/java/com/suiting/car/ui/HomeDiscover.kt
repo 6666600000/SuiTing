@@ -17,12 +17,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.AccountCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import io.github.hlcaptain.symbols.material.rounded.vectors.Star
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -59,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -581,14 +578,15 @@ internal fun carouselSwipeTarget(
 }
 
 /**
- * 轮播切换方向（纯函数，单测覆盖）：沿循环前进（下一张/点右侧
- * small 卡）为 true，新卡从右滑入；后退为 false，从左滑入。
- * 自动轮换恒前进。size<=1 或未变化按前进处理（无动画发生）。
+ * 轮播卡片目标权重（纯函数，单测覆盖）：相对主卡偏移 0 为主卡
+ * flex1.9，偏移 1/2 为 small flex.62，其余隐藏权重 0。切换时
+ * 每卡权重以 expressive spatial 弹簧连续形变——旧主卡缩出、
+ * small 涨成主卡、新卡从边缘涨入，不硬跳。
  */
-internal fun carouselForward(initial: Int, target: Int, size: Int): Boolean {
-    if (size <= 1 || initial == target) return true
-    val forwardSteps = (target - initial + size) % size
-    return forwardSteps * 2 <= size
+internal fun carouselTargetWeight(offset: Int): Float = when (offset) {
+    0 -> 1.9f
+    1, 2 -> 0.62f
+    else -> 0f
 }
 
 /**
@@ -646,48 +644,35 @@ private fun HomeCarousel(
         }
     }
     var dragXPx by remember { mutableFloatStateOf(0f) }
-    // 切换动画（0.7.11，用户反馈硬切）：自动轮换/横滑/点 small 卡
-    // 统一 AnimatedContent，位移走 expressive spatial default 轨、
-    // 淡入淡出走 effects 轨，方向随切换方向（前进新卡右滑入、
-    // 后退左滑入），与换页同口径不硬切。
     val motion = MaterialTheme.motionScheme
-    AnimatedContent(
-        targetState = mainIndex,
-        transitionSpec = {
-            val forward = carouselForward(
-                initialState, targetState, items.size,
-            )
-            val enter = slideInHorizontally(
-                animationSpec = motion.defaultSpatialSpec(),
-            ) { full -> if (forward) full / 6 else -full / 6 } +
-                fadeIn(animationSpec = motion.defaultEffectsSpec())
-            val exit = slideOutHorizontally(
-                animationSpec = motion.defaultSpatialSpec(),
-            ) { full -> if (forward) -full / 6 else full / 6 } +
-                fadeOut(animationSpec = motion.fastEffectsSpec())
-            enter togetherWith exit
-        },
-        modifier = Modifier.fillMaxWidth().clipToBounds(),
-        label = "homeCarousel",
-    ) { index ->
-        val ordered = items.indices.map {
-            items[(index + it) % items.size]
-        }
-        Row(
+    // 大小卡形变动画（0.7.12，用户反馈只有整行滑动、大小卡硬跳）：
+    // 卡片按身份 keyed 固定在循环序中，每卡权重走 expressive
+    // spatial default 弹簧连续形变——旧主卡缩成 0 退出、small
+    // 涨成主卡、新 small 从右边缘涨入；后退时上一张从左边缘
+    // 涨成主卡、旧主卡缩成 small。自动轮换/横滑/点小卡三路径
+    // 只改 mainIndex，形变统一。标签/副题/播放钮随形变进度
+    // 淡入淡出，标题字号随进度插值。
+    // 循环序从主卡前一张起排，退出/进入卡都在正确边缘，
+    // 非零卡相对顺序不变，位置连续不跳。
+    val size = items.size
+    val orderedIndices = items.indices.map {
+        (mainIndex - 1 + it + size) % size
+    }
+    Row(
         Modifier
             .fillMaxWidth()
             .height(Contract.CAROUSEL_HEIGHT_DP.dp)
-            // 推荐歌单横滑：左滑下一张、右滑上一张。旧实现轮播无横滑
-            // 手势，右滑落到外层纵向列表被下拉刷新抢走。横向拖拽在此
+            .clipToBounds()
+            // 推荐歌单横滑：左滑下一张、右滑上一张。横向拖拽在此
             // 消费，纵向下拉仍归官方 PullToRefreshBox，互不抢。
-            .pointerInput(items.size) {
-                if (items.size <= 1) return@pointerInput
+            .pointerInput(size) {
+                if (size <= 1) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { dragXPx = 0f },
                     onDragEnd = {
                         carouselSwipeTarget(
-                            mainIndex = index,
-                            size = items.size,
+                            mainIndex = mainIndex,
+                            size = size,
                             dragPx = dragXPx,
                             thresholdPx = Contract.TOUCH_TARGET_MIN_DP.dp.toPx(),
                         )?.let { target ->
@@ -702,113 +687,153 @@ private fun HomeCarousel(
                     dragXPx += dragAmount
                 }
             },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ordered.take(3).forEachIndexed { position, item ->
-            val isMain = position == 0
-            Box(
-                Modifier
-                    .weight(if (isMain) 1.9f else 0.62f)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp))
-                    .clickable {
-                        if (isMain) {
-                            if (item.playlist == null) {
-                                onOpenDaily()
-                            } else {
-                                onOpenPlaylist(item.playlist)
-                            }
-                        } else {
-                            mainIndex = items.indexOf(item)
-                            autoRotateKey++
-                        }
-                    },
-            ) {
-                CoverBackdrop(url = item.coverUrl)
-                HeroScrim()
-                if (isMain) {
-                    Text(
-                        item.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = Contract.CAROUSEL_LABEL_FONT_SP.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.14.em,
-                        ),
-                        color = coverTextColor(),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 24.dp, top = 18.dp),
-                    )
-                }
-                Column(
+        orderedIndices.forEach { itemIndex ->
+            key(itemIndex) {
+                val item = items[itemIndex]
+                val offset = (itemIndex - mainIndex + size) % size
+                val isMain = offset == 0
+                val weight by animateFloatAsState(
+                    targetValue = carouselTargetWeight(offset),
+                    animationSpec = motion.defaultSpatialSpec(),
+                    label = "carouselCardWeight",
+                )
+                // 卡间距随形变：可见卡右侧 12dp，退出/末卡收 0，
+                // 总宽恒定不挤压。
+                val gap by animateFloatAsState(
+                    targetValue = if (offset in 0..1) 12f else 0f,
+                    animationSpec = motion.defaultSpatialSpec(),
+                    label = "carouselCardGap",
+                )
+                // 主卡进度 0=small 1=主卡，随权重连续变化。
+                val mainProgress = ((weight - 0.62f) / (1.9f - 0.62f))
+                    .coerceIn(0f, 1f)
+                Box(
                     Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(
-                            start = 24.dp,
-                            end = if (isMain) {
-                                Contract.PLAY_BUTTON_DP.dp
-                            } else {
-                                16.dp
-                            },
-                            bottom = 20.dp,
-                        ),
+                        .weight(weight.coerceAtLeast(0.0001f))
+                        .fillMaxSize()
+                        .padding(end = gap.dp),
                 ) {
-                    Text(
-                        item.title,
-                        style = MaterialTheme.typography.headlineSmallEmphasized
-                            .copy(
-                                fontSize = if (isMain) {
-                                    Contract.CAROUSEL_TITLE_FONT_SP.sp
-                                } else {
-                                    Contract.CAROUSEL_SMALL_TITLE_FONT_SP.sp
-                                },
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                        color = coverTextColor(),
-                        maxLines = if (isMain) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (isMain) {
-                        Text(
-                            item.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = coverTextColor(0.92f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (isMain) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 16.dp)
-                            .size(Contract.SIDE_BUTTON_DP.dp)
-                            .clickable {
-                                if (item.playlist == null) {
-                                    onPlayDaily()
-                                } else {
-                                    onDirectPlay(item.playlist)
-                                }
-                            },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.PlayArrow,
-                                contentDescription = "播放${item.title}",
-                                tint = MaterialTheme.colorScheme
-                                    .onPrimaryContainer,
-                                modifier = Modifier.size(
-                                    Contract.ICON_SIZE_LARGE_DP.dp,
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(
+                                RoundedCornerShape(
+                                    Contract.SHAPE_EXTRA_LARGE_DP.dp,
                                 ),
                             )
+                            .clickable(enabled = offset in 0..2) {
+                                if (isMain) {
+                                    if (item.playlist == null) {
+                                        onOpenDaily()
+                                    } else {
+                                        onOpenPlaylist(item.playlist)
+                                    }
+                                } else {
+                                    mainIndex = itemIndex
+                                    autoRotateKey++
+                                }
+                            },
+                    ) {
+                        CoverBackdrop(url = item.coverUrl)
+                        HeroScrim()
+                        if (mainProgress > 0.01f) {
+                            Text(
+                                item.label,
+                                style = MaterialTheme.typography.labelMedium
+                                    .copy(
+                                        fontSize = Contract
+                                            .CAROUSEL_LABEL_FONT_SP.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.14.em,
+                                    ),
+                                color = coverTextColor(),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 24.dp, top = 18.dp)
+                                    .graphicsLayer { alpha = mainProgress },
+                            )
+                        }
+                        Column(
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(
+                                    start = 24.dp,
+                                    end = if (isMain) {
+                                        Contract.PLAY_BUTTON_DP.dp
+                                    } else {
+                                        16.dp
+                                    },
+                                    bottom = 20.dp,
+                                ),
+                        ) {
+                            Text(
+                                item.title,
+                                style = MaterialTheme.typography
+                                    .headlineSmallEmphasized.copy(
+                                        fontSize = (
+                                            Contract
+                                                .CAROUSEL_SMALL_TITLE_FONT_SP +
+                                                (Contract
+                                                    .CAROUSEL_TITLE_FONT_SP -
+                                                    Contract
+                                                        .CAROUSEL_SMALL_TITLE_FONT_SP) *
+                                                mainProgress
+                                            ).sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    ),
+                                color = coverTextColor(),
+                                maxLines = if (isMain) 1 else 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (mainProgress > 0.01f) {
+                                Text(
+                                    item.subtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = coverTextColor(0.92f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = mainProgress
+                                    },
+                                )
+                            }
+                        }
+                        if (mainProgress > 0.01f) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 16.dp, bottom = 16.dp)
+                                    .size(Contract.SIDE_BUTTON_DP.dp)
+                                    .graphicsLayer { alpha = mainProgress }
+                                    .clickable(enabled = isMain) {
+                                        if (item.playlist == null) {
+                                            onPlayDaily()
+                                        } else {
+                                            onDirectPlay(item.playlist)
+                                        }
+                                    },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme
+                                    .primaryContainer,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Symbols.Material.Rounded.Filled
+                                            .PlayArrow,
+                                        contentDescription = "播放${item.title}",
+                                        tint = MaterialTheme.colorScheme
+                                            .onPrimaryContainer,
+                                        modifier = Modifier.size(
+                                            Contract.ICON_SIZE_LARGE_DP.dp,
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
         }
     }
 }

@@ -431,11 +431,13 @@ if "NestedScrollConnection" in content_common:
 home_discover = (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt").read_text()
 if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" not in home_discover:
     fail.append("home carousel must keep horizontal swipe (carouselSwipeTarget)")
-# 轮播切换动画门禁（0.7.11）：主卡切换须 AnimatedContent + spatial
-# 滑动 + 方向判定，禁硬切回退；封面切歌须 Crossfade。
-if "\"homeCarousel\"" not in home_discover or "slideInHorizontally" not in home_discover \
-        or "carouselForward" not in home_discover:
-    fail.append("home carousel switch must animate (AnimatedContent homeCarousel + slide + carouselForward)")
+# 轮播大小卡形变门禁（0.7.12）：每卡权重须 animateFloatAsState
+# + expressive spatial 弹簧连续形变（carouselCardWeight +
+# carouselTargetWeight），禁整行滑动/硬跳回退；封面切歌须 Crossfade。
+if "\"carouselCardWeight\"" not in home_discover \
+        or "carouselTargetWeight" not in home_discover \
+        or "defaultSpatialSpec" not in home_discover:
+    fail.append("home carousel must morph card weights (carouselCardWeight + carouselTargetWeight + spatial spring)")
 player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
 if "\"coverCrossfade\"" not in player_pane:
     fail.append("cover switch must crossfade (coverCrossfade), no hard swap")

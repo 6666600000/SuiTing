@@ -3,7 +3,6 @@
 package com.suiting.car.ui
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,16 +37,14 @@ class CarouselSwipeTest {
     }
 
     @Test
-    fun forwardDirectionForNextAndWrap() {
-        assertTrue(carouselForward(0, 1, 5))
-        assertTrue(carouselForward(4, 0, 5))
-        assertTrue(carouselForward(0, 2, 5))
-    }
-
-    @Test
-    fun backwardDirectionForPreviousAndWrap() {
-        assertFalse(carouselForward(2, 1, 5))
-        assertFalse(carouselForward(0, 4, 5))
+    fun targetWeightMorphsMainSmallHidden() {
+        // 大小卡形变：偏移0主卡1.9、偏移1/2 small .62、其余隐藏0，
+        // 权重弹簧连续形变不硬跳（0.7.12）。
+        assertEquals(1.9f, carouselTargetWeight(0), 0.0001f)
+        assertEquals(0.62f, carouselTargetWeight(1), 0.0001f)
+        assertEquals(0.62f, carouselTargetWeight(2), 0.0001f)
+        assertEquals(0f, carouselTargetWeight(3), 0.0001f)
+        assertEquals(0f, carouselTargetWeight(4), 0.0001f)
     }
 
     @Test
