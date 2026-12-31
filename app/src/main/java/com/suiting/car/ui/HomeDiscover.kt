@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -143,8 +146,14 @@ fun HomePage(
     val listState = rememberLazyListState()
     val playerState by engine.state.collectAsState()
 
+    // 刷新入口统一守卫：加载/刷新中重复触发（下拉+换一批连点）直接忽略，
+    // 不再取消在途请求重发导致指示器闪烁与数据反复清空。
+    val requestRefresh: () -> Unit = {
+        if (!loading && !refreshing) refreshKey++
+    }
     LaunchedEffect(refreshKey) {
-        if (refreshKey == 0) loading = true else refreshing = true
+        val key = refreshKey
+        if (key == 0) loading = true else refreshing = true
         val client = engine.kgClientRef
         val loaded = coroutineScope {
             val dailyDeferred = async {
@@ -176,16 +185,26 @@ fun HomePage(
                 error = if (allEmpty) "首页加载失败，检查网络后重试" else null,
             )
         }
-        data = loaded
-        loading = false
-        refreshing = false
+        // 刷新失败保留旧数据：全空结果不覆盖已有内容（旧实现整表替换，
+        // 一次网络抖动首页就被刷没）；首屏无数据时才进错误态。
+        val hasContent = data.daily != null || data.playlists.isNotEmpty() ||
+            data.topSongs.isNotEmpty() || data.cards.isNotEmpty()
+        if (loaded.error != null && hasContent) {
+            onNotice("刷新失败，已保留当前内容")
+        } else {
+            data = loaded
+        }
+        if (refreshKey == key) {
+            loading = false
+            refreshing = false
+        }
     }
 
     PullRefreshBox(
-        listState = listState,
         refreshing = refreshing,
-        onRefresh = { refreshKey++ },
+        onRefresh = requestRefresh,
         modifier = Modifier.fillMaxSize(),
+        enabled = !loading,
     ) {
         LazyColumn(
             state = listState,
@@ -255,7 +274,7 @@ fun HomePage(
             when {
                 loading -> item { LoadingState("正在为你准备歌单…") }
                 data.error != null -> item {
-                    ErrorState(data.error!!) { refreshKey++ }
+                    ErrorState(data.error!!) { requestRefresh() }
                 }
                 else -> {
                     item {
@@ -309,7 +328,7 @@ fun HomePage(
                             SectionTitle(
                                 "推荐歌曲",
                                 actionLabel = "换一批",
-                                onAction = { refreshKey++ },
+                                onAction = { requestRefresh() },
                             )
                         }
                         item {
@@ -505,6 +524,24 @@ private data class CarouselItem(
 )
 
 /**
+ * 轮播横滑判定（纯函数，单测覆盖）：左滑（dragPx 为负）下一张、
+ * 右滑上一张，循环；未过阈值或只有一张返回 null 不切换。
+ */
+internal fun carouselSwipeTarget(
+    mainIndex: Int,
+    size: Int,
+    dragPx: Float,
+    thresholdPx: Float,
+): Int? {
+    if (size <= 1) return null
+    return when {
+        dragPx <= -thresholdPx -> (mainIndex + 1) % size
+        dragPx >= thresholdPx -> (mainIndex - 1 + size) % size
+        else -> null
+    }
+}
+
+/**
  * 首页轮播（v14 .carousel 高216 gap12）：主卡 flex1.9 + 两张
  * small flex.62 露出，圆角28；主卡左上 12sp letter-spacing 标签、
  * 标题26/800 left24 bottom20、副14、播放钮56 right16 bottom16；
@@ -548,7 +585,9 @@ private fun HomeCarousel(
     }
     if (items.isEmpty()) return
     var mainIndex by remember(items.size) { mutableIntStateOf(0) }
-    LaunchedEffect(items.size) {
+    // 手动切换（横滑/点小卡）后重置自动轮换计时，不刚滑完就被轮走。
+    var autoRotateKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(items.size, autoRotateKey) {
         while (true) {
             delay(5000)
             if (items.size > 1) {
@@ -557,10 +596,36 @@ private fun HomeCarousel(
         }
     }
     val ordered = items.indices.map { items[(mainIndex + it) % items.size] }
+    var dragXPx by remember { mutableFloatStateOf(0f) }
     Row(
         Modifier
             .fillMaxWidth()
-            .height(Contract.CAROUSEL_HEIGHT_DP.dp),
+            .height(Contract.CAROUSEL_HEIGHT_DP.dp)
+            // 推荐歌单横滑：左滑下一张、右滑上一张。旧实现轮播无横滑
+            // 手势，右滑落到外层纵向列表被下拉刷新抢走。横向拖拽在此
+            // 消费，纵向下拉仍归官方 PullToRefreshBox，互不抢。
+            .pointerInput(items.size) {
+                if (items.size <= 1) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { dragXPx = 0f },
+                    onDragEnd = {
+                        carouselSwipeTarget(
+                            mainIndex = mainIndex,
+                            size = items.size,
+                            dragPx = dragXPx,
+                            thresholdPx = Contract.TOUCH_TARGET_MIN_DP.dp.toPx(),
+                        )?.let { target ->
+                            mainIndex = target
+                            autoRotateKey++
+                        }
+                        dragXPx = 0f
+                    },
+                    onDragCancel = { dragXPx = 0f },
+                ) { change, dragAmount ->
+                    change.consume()
+                    dragXPx += dragAmount
+                }
+            },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ordered.take(3).forEachIndexed { position, item ->
@@ -579,6 +644,7 @@ private fun HomeCarousel(
                             }
                         } else {
                             mainIndex = items.indexOf(item)
+                            autoRotateKey++
                         }
                     },
             ) {

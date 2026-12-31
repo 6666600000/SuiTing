@@ -25,11 +25,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroup
@@ -49,37 +47,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.SongInfo
-import kotlin.math.min
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** 内容窗格内二级路由（只占内容窗格，左播放器与导航不动，v14 落地映射）。 */
 enum class RouteKind {
@@ -311,95 +299,32 @@ fun EmptyState(text: String, subtitle: String? = null) {
 }
 
 /**
- * 下拉刷新（首页）：列表顶部下拉超过阈值触发，指示器随拉动距离出现。
- * 官方 PullToRefreshBox 在锁定 material3 版本的签名未经本地编译验证，
- * 这里用 foundation nestedScroll 实现同一交互，不猜 API。
+ * 下拉刷新（首页）：官方 material3 PullToRefreshBox（签名经官方 API
+ * 参考核实：isRefreshing/onRefresh/modifier/state/contentAlignment/
+ * indicator/enabled/threshold/content，androidx.compose.material3.
+ * pulltorefresh 包）。旧自研 nestedScroll 实现的问题：轮播等非滚动区
+ * 横滑的纵向分量被 onPreScroll 抢走触发刷新、松手触发只挂
+ * onPreFling、0.5 阻尼使实际触发距离翻倍、指示器无回弹动画。
+ * 官方实现只响应纵向下拉、松手判定与指示器动画齐全；横滑区
+ * （轮播 detectHorizontalDragGestures / LazyRow）各自消费横向手势，
+ * 不再被刷新抢走。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PullRefreshBox(
-    listState: LazyListState,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    var pullPx by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-    val thresholdPx = with(density) { 72.dp.toPx() }
-    val currentRefreshing by rememberUpdatedState(refreshing)
-    val currentOnRefresh by rememberUpdatedState(onRefresh)
-    val connection = remember(listState) {
-        object : NestedScrollConnection {
-            private fun atTop(): Boolean =
-                listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0
-
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (currentRefreshing) return Offset.Zero
-                if (available.y > 0 && atTop()) {
-                    pullPx += available.y * 0.5f
-                    return Offset(0f, available.y)
-                }
-                if (available.y < 0 && pullPx > 0f) {
-                    val consumed = min(pullPx, -available.y)
-                    pullPx -= consumed
-                    return Offset(0f, -consumed)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (currentRefreshing) return Offset.Zero
-                if (available.y > 0 && atTop()) {
-                    pullPx += available.y * 0.5f
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullPx > thresholdPx && !currentRefreshing) {
-                    currentOnRefresh()
-                }
-                pullPx = 0f
-                return Velocity.Zero
-            }
-        }
-    }
-    Box(modifier.nestedScroll(connection)) {
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        enabled = enabled,
+    ) {
         content()
-        if (pullPx > 0f || refreshing) {
-            val progress = (pullPx / thresholdPx).coerceIn(0f, 1f)
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset {
-                        IntOffset(
-                            0,
-                            (min(pullPx, thresholdPx) * 0.6f).roundToInt(),
-                        )
-                    }
-                    .size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 3.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    // 加载单实现：官方 LoadingIndicator（下拉进度以出现/缩放表达）
-                    Box(
-                        Modifier.size(
-                            if (refreshing) 24.dp else (12 + 12 * progress).dp,
-                        ),
-                    ) {
-                        CanvasLoadingIndicator(Modifier.fillMaxSize())
-                    }
-                }
-            }
-        }
     }
 }
 

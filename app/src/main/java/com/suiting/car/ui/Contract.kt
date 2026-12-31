@@ -146,8 +146,8 @@ object Contract {
     /** 弹窗宽 440（v14 .dialog width:440，画布内居中）。 */
     const val DIALOG_WIDTH_DP = 440
 
-    /** EQ 抽屉高 640（画布内 overlay，入合同不再硬编码）。 */
-    const val EQ_SHEET_HEIGHT_DP = 640
+    /** EQ 抽屉轨高 240（整页轨 300 的抽屉压缩档，整抽屉一屏可见不滚动）。 */
+    const val EQ_SHEET_TRACK_HEIGHT_DP = 240
 
     /** 启动页 blob 120 / 图标 64（v14 启动页屏）。 */
     const val SPLASH_BLOB_DP = 120

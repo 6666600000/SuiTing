@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -651,6 +654,7 @@ internal fun EqualizerPage(
     prefs: PlayerPrefs,
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
+    compact: Boolean = false,
 ) {
     var enabled by remember { mutableStateOf(prefs.eqEnabled) }
     var presetName by remember { mutableStateOf(prefs.eqPresetName) }
@@ -663,21 +667,85 @@ internal fun EqualizerPage(
         engine.setEqualizer(enabled, name, levels)
     }
 
-    SettingsScaffold("均衡器", onBack) {
-        SettingsCard {
-            SettingsSwitchRow(
-                title = "均衡器",
-                subtitle = "关闭时平直输出，曲线保留",
-                checked = enabled,
-                onCheckedChange = {
-                    enabled = it
-                    engine.setEqualizer(it, presetName, levels10)
-                    onNotice("均衡器${if (it) "已开" else "已关"}")
-                },
-            )
+    // 合同 v14 均衡器屏：页头（返回+标题+右侧 Switch）+ 单行预设 Chip +
+    // 五段竖滑杆（轨 300、频段标签在轨下）+ 重置/保存工具栏，整页占
+    // 内容窗格。抽屉形态（compact）同构压缩：标题+Switch 同行、预设
+    // 单行横滑、轨高 EQ_SHEET_TRACK_HEIGHT_DP，整抽屉不滚动一屏可见
+    // （旧实现把整页塞进 640 高抽屉，频段标签被截在折叠线下）。
+    val content: @Composable () -> Unit = {
+        if (compact) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "均衡器",
+                    style = paneTitleStyle(),
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        engine.setEqualizer(it, presetName, levels10)
+                        onNotice("均衡器${if (it) "已开" else "已关"}")
+                    },
+                )
+            }
+        } else {
+            SettingsCard {
+                SettingsSwitchRow(
+                    title = "均衡器",
+                    subtitle = "关闭时平直输出，曲线保留",
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        engine.setEqualizer(it, presetName, levels10)
+                        onNotice("均衡器${if (it) "已开" else "已关"}")
+                    },
+                )
+            }
         }
-        // 预设 Chip（16 条 + 自定义态）
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 预设 Chip（16 条 + 自定义态）：抽屉单行横滑，整页三行平铺
+        if (compact) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(EqPresets.PRESETS, key = { it.name }) { preset ->
+                    FilterChip(
+                        selected = presetName == preset.name,
+                        onClick = {
+                            apply(preset.name, preset.levels)
+                            onNotice("均衡器预设：${preset.name}")
+                        },
+                        label = {
+                            Text(
+                                preset.name,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        },
+                        leadingIcon = if (presetName == preset.name) {
+                            { ChipCheckIcon() }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                if (presetName == "自定义") {
+                    item {
+                        FilterChip(
+                            selected = true,
+                            onClick = { onNotice("当前为自定义曲线") },
+                            label = {
+                                Text(
+                                    "自定义",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            leadingIcon = { ChipCheckIcon() },
+                        )
+                    }
+                }
+            }
+        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EqPresets.PRESETS.chunked(6).forEach { rowPresets ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowPresets.forEach { preset ->
@@ -721,6 +789,11 @@ internal fun EqualizerPage(
                         label = EqPresets.UI_BAND_LABELS[index],
                         levelMillibel = level,
                         enabled = enabled,
+                        trackHeightDp = if (compact) {
+                            Contract.EQ_SHEET_TRACK_HEIGHT_DP
+                        } else {
+                            Contract.EQ_TRACK_HEIGHT_DP
+                        },
                         onLevelChange = { newLevel ->
                             val nextUi = uiLevels.toMutableList()
                                 .also { it[index] = newLevel }
@@ -751,6 +824,21 @@ internal fun EqualizerPage(
             }
         }
     }
+    if (compact) {
+        Column(
+            Modifier.padding(
+                start = Contract.PANE_PADDING_START_DP.dp,
+                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                top = 8.dp,
+                bottom = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            content()
+        }
+    } else {
+        SettingsScaffold("均衡器", onBack) { content() }
+    }
 }
 
 @Composable
@@ -759,6 +847,7 @@ private fun EqVerticalSlider(
     levelMillibel: Int,
     enabled: Boolean,
     onLevelChange: (Int) -> Unit,
+    trackHeightDp: Int = Contract.EQ_TRACK_HEIGHT_DP,
 ) {
     val fraction = (levelMillibel + 1200) / 2400f
     var heightPx by remember { mutableFloatStateOf(1f) }
@@ -772,7 +861,7 @@ private fun EqVerticalSlider(
         Box(
             modifier = Modifier
                 .width(Contract.TOUCH_TARGET_MIN_DP.dp)
-                .height(Contract.EQ_TRACK_HEIGHT_DP.dp)
+                .height(trackHeightDp.dp)
                 .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
@@ -794,14 +883,14 @@ private fun EqVerticalSlider(
             Box(
                 Modifier
                     .width(Contract.SLIDER_TRACK_HEIGHT_DP.dp)
-                    .height(Contract.EQ_TRACK_HEIGHT_DP.dp)
+                    .height(trackHeightDp.dp)
                     .clip(RoundedCornerShape(percent = 50))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
             )
             Box(
                 Modifier
                     .width(Contract.SLIDER_TRACK_HEIGHT_DP.dp)
-                    .height((Contract.EQ_TRACK_HEIGHT_DP * fraction).dp)
+                    .height((trackHeightDp * fraction).dp)
                     .clip(RoundedCornerShape(percent = 50))
                     .background(
                         if (enabled) {
@@ -817,7 +906,7 @@ private fun EqVerticalSlider(
                     .offset {
                         IntOffset(
                             0,
-                            (-(Contract.EQ_TRACK_HEIGHT_DP * fraction) + 5).roundToInt(),
+                            (-(trackHeightDp * fraction) + 5).roundToInt(),
                         )
                     }
                     .width(44.dp)
@@ -1385,17 +1474,12 @@ internal fun EqualizerSheet(
     onDismiss: () -> Unit,
 ) {
     CanvasBottomSheet(onDismiss = onDismiss) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(Contract.EQ_SHEET_HEIGHT_DP.dp),
-        ) {
-            EqualizerPage(
-                engine = engine,
-                prefs = prefs,
-                onNotice = onNotice,
-                onBack = onDismiss,
-            )
-        }
+        EqualizerPage(
+            engine = engine,
+            prefs = prefs,
+            onNotice = onNotice,
+            onBack = onDismiss,
+            compact = true,
+        )
     }
 }

@@ -620,20 +620,31 @@ private fun CoverWithSwipe(
                     }
                 }
                 // .p-cover .cs：NOW PLAYING 左上 left20 top16，
-                // 11/700 letter-spacing .14em（封面压字 inverseOnSurface，
-                // 登记例外同 Hero）。封面裁切不动（白边为原图自带）。
-                Text(
-                    "NOW PLAYING",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = Contract.COVER_LABEL_FONT_SP.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.14.em,
-                    ),
-                    color = coverTextColor(0.9f),
+                // 11/700 letter-spacing .14em。位置对合同不变；裸白字压
+                // 浅色封面与封面自带字重叠不可读，改合同 .p-cover .hint
+                // 药丸底（scrim 50% + padding 4/12 + full 圆角）承载。
+                // 封面裁切不动（白边为原图自带）。
+                Surface(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(start = 20.dp, top = 16.dp),
-                )
+                    shape = RoundedCornerShape(percent = 50),
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
+                ) {
+                    Text(
+                        "NOW PLAYING",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = Contract.COVER_LABEL_FONT_SP.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.14.em,
+                        ),
+                        color = coverTextColor(0.95f),
+                        modifier = Modifier.padding(
+                            horizontal = 12.dp,
+                            vertical = 4.dp,
+                        ),
+                    )
+                }
             }
         }
     }

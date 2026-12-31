@@ -56,7 +56,7 @@
     "ICON_SIZE_LARGE_DP": 28,
     "MENU_CORNER_DP": 12,
     "DIALOG_WIDTH_DP": 440,
-    "EQ_SHEET_HEIGHT_DP": 640,
+    "EQ_SHEET_TRACK_HEIGHT_DP": 240,
     "SPLASH_BLOB_DP": 120,
     "SPLASH_ICON_DP": 64,
     "PLAYER_PADDING_TOP_DP": 28,
@@ -201,12 +201,6 @@
       "value": 48,
       "count": 1,
       "reason": "empty/error state vertical padding"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
-      "value": 72,
-      "count": 1,
-      "reason": "pull-to-refresh trigger threshold"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",

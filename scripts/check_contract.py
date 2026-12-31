@@ -420,6 +420,22 @@ toml = (root / "gradle/libs.versions.toml").read_text()
 if 'composeBom = "2026.11.01"' not in toml:
     fail.append("libs.versions.toml composeBom != contract 2026.11.01")
 
+
+# 手势/刷新回归门禁（0.7.8）：下拉刷新须官方 PullToRefreshBox，
+# 禁自研 nestedScroll 抢横滑；轮播须横滑手势；EQ 抽屉须紧凑轨高。
+content_common = (root / "app/src/main/java/com/suiting/car/ui/ContentCommon.kt").read_text()
+if "androidx.compose.material3.pulltorefresh.PullToRefreshBox" not in content_common:
+    fail.append("pull refresh must use official material3 PullToRefreshBox")
+if "NestedScrollConnection" in content_common:
+    fail.append("custom NestedScrollConnection pull-refresh is banned (steals horizontal swipe)")
+home_discover = (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt").read_text()
+if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" not in home_discover:
+    fail.append("home carousel must keep horizontal swipe (carouselSwipeTarget)")
+settings_page = (root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt").read_text()
+if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
+    fail.append("equalizer sheet must use compact layout with EQ_SHEET_TRACK_HEIGHT_DP")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
