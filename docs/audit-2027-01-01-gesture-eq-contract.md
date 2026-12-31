@@ -79,3 +79,10 @@
   rememberSaveableStateHolder 按目的地保 rememberSaveable 状态
   （滚动位置/选中页签）。搜索历史走 prefs、资料库走账号状态、
   设置走 prefs，本就不重载。
+
+## 7. 状态栏黑条
+- 根因：CarCanvas Surface 先 padding(insets) 后上色，状态栏/dock
+  inset 区未涂色露出窗口默认黑底；enableEdgeToEdge 默认图标明暗
+  按系统夜模式，与 App 内主题选择不一致。
+- 修复：外层先铺 surface 背景再扣 inset；系统栏透明、图标明暗
+  随 App isDark。inset/dock 避让口径不变。

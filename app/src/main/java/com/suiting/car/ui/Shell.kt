@@ -139,6 +139,25 @@ fun SuiTingShell(
             window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+    // 系统栏融入背景：状态栏/导航栏透明，图标明暗随 App 主题
+    // （enableEdgeToEdge 默认按系统夜模式，与 App 内主题选择不一致时
+    // 浅色界面顶着黑条白图标，多张截图实证）。
+    DisposableEffect(view, isDark) {
+        val window = (view.context as? android.app.Activity)?.window
+        if (window != null) {
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            val lightBars = if (isDark) 0 else
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val mask = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                (window.decorView.systemUiVisibility and mask.inv()) or lightBars
+        }
+        onDispose { }
+    }
     SuiTingTheme(
         isDark = isDark,
         seedColorArgb = theme.seedColorArgb,
@@ -185,6 +204,13 @@ fun CarCanvas(content: @Composable () -> Unit) {
     val insetTop = with(baseDensity) { insets.getTop(baseDensity).toDp() }
     val insetEnd = with(baseDensity) { insets.getRight(baseDensity, layoutDirection).toDp() }
     val insetBottom = with(baseDensity) { insets.getBottom(baseDensity).toDp() }
+    // 外层先铺 surface 背景再扣 inset：旧实现 Surface 先 padding
+    // 后上色，状态栏/dock inset 区未涂色露出窗口黑底成黑条。
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
     Surface(
         modifier = Modifier
             .fillMaxSize()
@@ -217,6 +243,7 @@ fun CarCanvas(content: @Composable () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
