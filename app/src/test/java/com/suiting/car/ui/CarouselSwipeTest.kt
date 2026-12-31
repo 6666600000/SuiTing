@@ -3,7 +3,9 @@
 package com.suiting.car.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarouselSwipeTest {
@@ -33,6 +35,19 @@ class CarouselSwipeTest {
         assertNull(carouselSwipeTarget(2, 5, -47f, threshold))
         assertNull(carouselSwipeTarget(2, 5, 47f, threshold))
         assertNull(carouselSwipeTarget(2, 5, 0f, threshold))
+    }
+
+    @Test
+    fun forwardDirectionForNextAndWrap() {
+        assertTrue(carouselForward(0, 1, 5))
+        assertTrue(carouselForward(4, 0, 5))
+        assertTrue(carouselForward(0, 2, 5))
+    }
+
+    @Test
+    fun backwardDirectionForPreviousAndWrap() {
+        assertFalse(carouselForward(2, 1, 5))
+        assertFalse(carouselForward(0, 4, 5))
     }
 
     @Test

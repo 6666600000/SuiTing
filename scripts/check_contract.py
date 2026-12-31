@@ -431,6 +431,14 @@ if "NestedScrollConnection" in content_common:
 home_discover = (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt").read_text()
 if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" not in home_discover:
     fail.append("home carousel must keep horizontal swipe (carouselSwipeTarget)")
+# 轮播切换动画门禁（0.7.11）：主卡切换须 AnimatedContent + spatial
+# 滑动 + 方向判定，禁硬切回退；封面切歌须 Crossfade。
+if "\"homeCarousel\"" not in home_discover or "slideInHorizontally" not in home_discover \
+        or "carouselForward" not in home_discover:
+    fail.append("home carousel switch must animate (AnimatedContent homeCarousel + slide + carouselForward)")
+player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
+if "\"coverCrossfade\"" not in player_pane:
+    fail.append("cover switch must crossfade (coverCrossfade), no hard swap")
 settings_page = (root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt").read_text()
 if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
     fail.append("equalizer sheet must use compact layout with EQ_SHEET_TRACK_HEIGHT_DP")

@@ -20,6 +20,8 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -578,6 +581,17 @@ internal fun carouselSwipeTarget(
 }
 
 /**
+ * 轮播切换方向（纯函数，单测覆盖）：沿循环前进（下一张/点右侧
+ * small 卡）为 true，新卡从右滑入；后退为 false，从左滑入。
+ * 自动轮换恒前进。size<=1 或未变化按前进处理（无动画发生）。
+ */
+internal fun carouselForward(initial: Int, target: Int, size: Int): Boolean {
+    if (size <= 1 || initial == target) return true
+    val forwardSteps = (target - initial + size) % size
+    return forwardSteps * 2 <= size
+}
+
+/**
  * 首页轮播（v14 .carousel 高216 gap12）：主卡 flex1.9 + 两张
  * small flex.62 露出，圆角28；主卡左上 12sp letter-spacing 标签、
  * 标题26/800 left24 bottom20、副14、播放钮56 right16 bottom16；
@@ -631,9 +645,35 @@ private fun HomeCarousel(
             }
         }
     }
-    val ordered = items.indices.map { items[(mainIndex + it) % items.size] }
     var dragXPx by remember { mutableFloatStateOf(0f) }
-    Row(
+    // 切换动画（0.7.11，用户反馈硬切）：自动轮换/横滑/点 small 卡
+    // 统一 AnimatedContent，位移走 expressive spatial default 轨、
+    // 淡入淡出走 effects 轨，方向随切换方向（前进新卡右滑入、
+    // 后退左滑入），与换页同口径不硬切。
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = mainIndex,
+        transitionSpec = {
+            val forward = carouselForward(
+                initialState, targetState, items.size,
+            )
+            val enter = slideInHorizontally(
+                animationSpec = motion.defaultSpatialSpec(),
+            ) { full -> if (forward) full / 6 else -full / 6 } +
+                fadeIn(animationSpec = motion.defaultEffectsSpec())
+            val exit = slideOutHorizontally(
+                animationSpec = motion.defaultSpatialSpec(),
+            ) { full -> if (forward) -full / 6 else full / 6 } +
+                fadeOut(animationSpec = motion.fastEffectsSpec())
+            enter togetherWith exit
+        },
+        modifier = Modifier.fillMaxWidth().clipToBounds(),
+        label = "homeCarousel",
+    ) { index ->
+        val ordered = items.indices.map {
+            items[(index + it) % items.size]
+        }
+        Row(
         Modifier
             .fillMaxWidth()
             .height(Contract.CAROUSEL_HEIGHT_DP.dp)
@@ -646,7 +686,7 @@ private fun HomeCarousel(
                     onDragStart = { dragXPx = 0f },
                     onDragEnd = {
                         carouselSwipeTarget(
-                            mainIndex = mainIndex,
+                            mainIndex = index,
                             size = items.size,
                             dragPx = dragXPx,
                             thresholdPx = Contract.TOUCH_TARGET_MIN_DP.dp.toPx(),
@@ -768,6 +808,7 @@ private fun HomeCarousel(
                     }
                 }
             }
+        }
         }
     }
 }

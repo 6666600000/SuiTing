@@ -20,6 +20,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.DragHandle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Check
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import android.graphics.BitmapFactory
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -587,9 +588,18 @@ private fun CoverWithSwipe(
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Box(Modifier.fillMaxSize()) {
-                if (bitmap != null) {
+                // 切歌封面交叉淡入（effects 轨），不硬换图；横滑跟手
+                // 位移仍走 spatial default 弹簧。
+                Crossfade(
+                    targetState = bitmap,
+                    animationSpec = MaterialTheme.motionScheme
+                        .defaultEffectsSpec(),
+                    label = "coverCrossfade",
+                    modifier = Modifier.fillMaxSize(),
+                ) { coverBitmap ->
+                if (coverBitmap != null) {
                     Image(
-                        bitmap = bitmap,
+                        bitmap = coverBitmap,
                         contentDescription = "专辑封面",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -618,6 +628,7 @@ private fun CoverWithSwipe(
                             EqBars(isPlaying = isPlaying)
                         }
                     }
+                }
                 }
                 // .p-cover .cs：NOW PLAYING 左上 left20 top16，
                 // 11/700 letter-spacing .14em。位置对合同不变；裸白字压
