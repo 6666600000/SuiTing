@@ -839,8 +839,6 @@ private fun QueueSheet(
                                             enabled = !current,
                                         )
                                     }
-                                } else {
-                                    null
                                 },
                                 trailingContent = {
                                     if (current) {

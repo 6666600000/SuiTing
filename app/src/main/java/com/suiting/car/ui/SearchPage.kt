@@ -10,6 +10,7 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Clear
 import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
 import io.github.hlcaptain.symbols.material.rounded.vectors.NorthWest
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person

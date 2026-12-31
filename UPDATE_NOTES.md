@@ -1,6 +1,6 @@
-## 本版 0.7.2
+## 本版 0.7.3
 
-随听自查全修收尾（A+B+C 段合版）：对照自查中/低严重度全项落地，动效表述更正。0.7.2 为 CI 编译修复版（Text 参数顺序全仓统一），功能同 0.7.0 目标版。
+随听自查全修收尾（A+B+C 段合版）：对照自查中/低严重度全项落地，动效表述更正。0.7.3 为 CI 编译修复版（Text 参数顺序/队列拖拽柄结构/Clear 图标导入），功能同 0.7.0 目标版。
 
 - 动效：Material Expressive 原生六档（MaterialExpressiveTheme + MotionScheme.expressive()，spatial/effects 双轨），删自研动效令牌；换页 AnimatedContent、歌词 alpha 走 effects 轨、同步开关真停、发现四页签（歌单/专辑/歌手/电台）、艺人关注状态读真数据（写接口/粉丝/相似原版无接口，登记缺口不做假按钮）。
 - 搜索与列表：官方 SearchBar（搜索页/详情内搜/设置搜索）、FilterChip 官方 32+48 占位、历史删除触控 ≥48、联想类型图标+副标题+north_west 填词、歌曲行官方 SegmentedListItem 分段圆角组外 16 内 12 行间 2。
