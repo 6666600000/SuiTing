@@ -349,17 +349,19 @@ private fun ShellContent(
                                     openRoute = { openRoute(it) },
                                 )
                                 Destination.Library -> LibraryPage(
-                                    accountLabel = account.displayName,
-                                    onOpenLogin = { showLogin = true },
+                                    engine = engine,
                                     onNotice = { notice = it },
+                                    onOpenLogin = { showLogin = true },
+                                    openRoute = { openRoute(it) },
                                 )
                                 Destination.Settings -> SettingsPage(
                                     engine = engine,
-                                    accountLabel = account.displayName,
-                                    isDark = isDark,
-                                    onDarkChange = onDarkChange,
-                                    onOpenLogin = { showLogin = true },
+                                    prefs = prefs,
+                                    theme = theme,
+                                    onThemeChange = onThemeChange,
                                     onNotice = { notice = it },
+                                    onOpenLogin = { showLogin = true },
+                                    openRoute = { openRoute(it) },
                                 )
                             }
                         }
