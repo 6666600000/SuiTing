@@ -27,7 +27,7 @@ import com.suiting.car.ui.Contract
  * SPEC_2021（官方过滤，选这两风格时规范强制 2021）；动态取色开启走
  * dynamicDark/LightColorScheme（规格09 落地映射，Android 12+，
  * 低版本回退种子生成），角色映射不变。
- * 形状阶梯只用官方值 4/8/12/16/20/28（contract.json shapeLadderDp）。
+ * 形状阶梯只用官方值 4/8/12/16/20/28/32/48 + full（contract.json shapeLadderDp，自查 C 段补 32/48）。
  * 字阶用官方 Typography 默认档位（headlineLarge 32/40、headlineSmall 24/32、
  * titleLarge 22/28、titleMedium 16/24、bodyMedium 14/20、labelLarge 14/20、
  * labelMedium 12/16），禁止档位外字号。
@@ -96,6 +96,12 @@ fun SuiTingTheme(
         large = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
         largeIncreased = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         extraLarge = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+        extraLargeIncreased = RoundedCornerShape(
+            Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
+        ),
+        extraExtraLarge = RoundedCornerShape(
+            Contract.SHAPE_EXTRA_EXTRA_LARGE_DP.dp,
+        ),
     )
     // 动效纠轨（自查 B 段）：官方 MaterialExpressiveTheme +
     // MotionScheme.expressive() 六档（spatial 800/0.6、380/0.8、

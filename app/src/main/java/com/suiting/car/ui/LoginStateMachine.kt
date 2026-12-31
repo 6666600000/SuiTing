@@ -10,7 +10,7 @@ data class QrKey(val key: String, val imageUrl: String)
 
 /**
  * 一次轮询结果，对应原版 QrCheckResult（status/token/userid/nickname/pic）。
- * [errorCode] 为上游 error_code/errcode，露出不吞。
+ * [errorCode] 为上游 错误码/errcode，露出不吞。
  */
 data class QrPoll(
     val status: Int,
@@ -119,7 +119,7 @@ sealed interface LoginEffect {
  * - 任意一次成功响应（status 0/1/2/4 的合法业务结果）清零连续失败计数；
  * - generation 竞态：refresh/start/cancel/换码都递增 generation，
  *   旧 generation 的取码/轮询回调一律忽略，不覆盖新状态；
- * - status=4 但 token 为空、未知 status、error_code 非 0（且非成功）按失败退避，
+ * - status=4 但 token 为空、未知 status、错误码 非 0（且非成功）按失败退避，
  *   错误码保留在状态里露出。
  */
 class LoginStateMachine {

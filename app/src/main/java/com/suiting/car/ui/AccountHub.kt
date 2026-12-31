@@ -112,7 +112,7 @@ class AccountController(
             when (val r = playlistsDeferred.await()) {
                 is KgApiResult.Success -> playlists = r.value
                 is KgApiResult.Failure ->
-                    error = "歌单同步失败 error_code=${r.errorCode ?: r.status}"
+                    error = "歌单同步失败 错误码 ${r.errorCode ?: r.status}"
                 null -> error = "歌单同步失败，检查网络后重试"
             }
             (profileDeferred.await() as? KgApiResult.Success)?.let {
@@ -200,7 +200,7 @@ class AccountController(
                     "已取消收藏"
                 }
                 is KgApiResult.Failure ->
-                    "取消收藏失败 error_code=${r.errorCode ?: r.status}"
+                    "取消收藏失败 错误码 ${r.errorCode ?: r.status}"
                 null -> "取消收藏失败，检查网络后重试"
             }
         } else {
@@ -212,7 +212,7 @@ class AccountController(
                     "已收藏到「我喜欢」"
                 }
                 is KgApiResult.Failure ->
-                    "收藏失败 error_code=${r.errorCode ?: r.status}"
+                    "收藏失败 错误码 ${r.errorCode ?: r.status}"
                 null -> "收藏失败，检查网络后重试"
             }
         }
@@ -236,7 +236,7 @@ class AccountController(
                 likedSongs = toAdd + likedSongs
                 "已收藏 ${toAdd.size} 首到「我喜欢」"
             }
-            is KgApiResult.Failure -> "收藏失败 error_code=${r.errorCode ?: r.status}"
+            is KgApiResult.Failure -> "收藏失败 错误码 ${r.errorCode ?: r.status}"
             null -> "收藏失败，检查网络后重试"
         }
     }
@@ -260,7 +260,7 @@ class AccountController(
                 }
                 "已加入「${playlist.title}」${playable.size} 首"
             }
-            is KgApiResult.Failure -> "加入失败 error_code=${r.errorCode ?: r.status}"
+            is KgApiResult.Failure -> "加入失败 错误码 ${r.errorCode ?: r.status}"
             null -> "加入失败，检查网络后重试"
         }
     }
@@ -276,7 +276,7 @@ class AccountController(
                 refreshPlaylists(manual = true)
                 "已新建歌单「$trimmed」"
             }
-            is KgApiResult.Failure -> "新建失败 error_code=${r.errorCode ?: r.status}"
+            is KgApiResult.Failure -> "新建失败 错误码 ${r.errorCode ?: r.status}"
             null -> "新建失败，检查网络后重试"
         }
     }
@@ -291,7 +291,7 @@ class AccountController(
                 refreshPlaylists(manual = true)
                 "已收藏歌单「$name」"
             }
-            is KgApiResult.Failure -> "收藏失败 error_code=${r.errorCode ?: r.status}"
+            is KgApiResult.Failure -> "收藏失败 错误码 ${r.errorCode ?: r.status}"
             null -> "收藏失败，检查网络后重试"
         }
     }
@@ -305,7 +305,7 @@ class AccountController(
                 refreshPlaylists(manual = true)
                 "已收藏专辑「$name」"
             }
-            is KgApiResult.Failure -> "收藏失败 error_code=${r.errorCode ?: r.status}"
+            is KgApiResult.Failure -> "收藏失败 错误码 ${r.errorCode ?: r.status}"
             null -> "收藏失败，检查网络后重试"
         }
     }
@@ -321,7 +321,7 @@ class AccountController(
                 playlists = playlists.filter { it.id != playlist.id }
                 "已删除「${playlist.title}」"
             }
-            is KgApiResult.Failure -> "删除失败 error_code=${r.errorCode ?: r.status}"
+            is KgApiResult.Failure -> "删除失败 错误码 ${r.errorCode ?: r.status}"
             null -> "删除失败，检查网络后重试"
         }
     }

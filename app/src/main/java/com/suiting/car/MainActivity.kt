@@ -84,7 +84,7 @@ private class KugouQrGateway(
         when (val r = AuthApi.getQrKey(client, session)) {
             is KgApiResult.Success -> QrKey(key = r.value.key, imageUrl = r.value.imageUrl)
             is KgApiResult.Failure -> throw IllegalStateException(
-                "获取二维码失败 error_code=${r.errorCode} status=${r.status}",
+                "获取二维码失败 错误码 ${r.errorCode} status=${r.status}",
             )
         }
 
@@ -92,7 +92,7 @@ private class KugouQrGateway(
         when (val r = AuthApi.sendSmsCode(client, session, mobile)) {
             is KgApiResult.Success -> Unit
             is KgApiResult.Failure -> throw IllegalStateException(
-                "发送验证码失败 error_code=${r.errorCode} status=${r.status}",
+                "发送验证码失败 错误码 ${r.errorCode} status=${r.status}",
             )
         }
     }

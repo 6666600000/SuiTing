@@ -11,4 +11,14 @@
 - 同步开关真停：refreshAll/refreshPlaylists 读 shouldSync(prefs.syncPlaylists, manual)，自动入口关掉不发请求，手动入口（同步键/重试/开开关/变更回读）放行；单测 SyncPolicyTest 覆盖两态；check_contract 核接线。
 - 发现四页签：官方 ButtonGroup+ToggleButton 连接组（S40，合同 BUTTON_GROUP_HEIGHT_DP）；专辑接 top_album、歌手接 singer_list（请求逐字对原版 rust，响应防御式解析，实机待验），电台嵌入既有 RadioPage。
 - 艺人页：关注状态读 follow_list 真数据（已关注明示）；关注/取关写接口、粉丝数、相似歌手原版无接口，登记 contract.json registeredGaps，不做假按钮。
-- C 段待改清单（升版时一并）：UPDATE_NOTES 动效「同值落地」表述更正为 expressive 原生六档；docs/audit-2026-12-30-30items.md S-17 行同步更正。本段只登记，不改 UPDATE_NOTES（升版段统一改，防同版说明与未发布内容错位）。
+- C 段待改清单已在 0.7.0 升版时完成：UPDATE_NOTES 动效表述更正为 expressive 原生六档，audit S-17/S-20/S-27 同步更新。
+
+## 自查全修 C 段（2026-12-31，0.7.0）
+
+- 合同覆盖补齐：形状 32/48/full、componentSpecs（ButtonGroup/SplitButton/
+  按钮档/Card 圆角/Slider 轨/图标档/菜单/弹窗/抽屉/缓存档）、typography
+  字阶表、spacing 内边距、material3 1.5.0/BOM 2026.11.01 锁定登记，
+  check_contract 对脚本内官方真值表校验，改合同数值即红。
+- 中/低全项落地见 UPDATE_NOTES 0.7.0；登记保留项（IME/手机触控/
+  fontScale/cleartext 运行时域名/封面压字/二维码白卡/FM thumb_down
+  本地动作/缓存旧档迁移）进 contract.json registeredGaps。

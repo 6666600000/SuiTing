@@ -6,6 +6,14 @@
 // S-16：关键词/结果页签 rememberSaveable。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
+import io.github.hlcaptain.symbols.material.rounded.vectors.NorthWest
+import io.github.hlcaptain.symbols.material.rounded.vectors.Person
+import io.github.hlcaptain.symbols.material.rounded.vectors.Search
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -32,10 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -130,7 +134,7 @@ fun SearchPage(
                             if (songs.isEmpty()) onNotice("没有找到「$keyword」")
                         }
                         is KgApiResult.Failure -> {
-                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            searchError = "搜索失败 错误码 ${r.errorCode ?: r.status}"
                             onNotice(searchError!!)
                         }
                         null -> {
@@ -148,7 +152,7 @@ fun SearchPage(
                             if (playlists.isEmpty()) onNotice("没有找到歌单「$keyword」")
                         }
                         is KgApiResult.Failure -> {
-                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            searchError = "搜索失败 错误码 ${r.errorCode ?: r.status}"
                             onNotice(searchError!!)
                         }
                         null -> {
@@ -166,7 +170,7 @@ fun SearchPage(
                             if (albums.isEmpty()) onNotice("没有找到专辑「$keyword」")
                         }
                         is KgApiResult.Failure -> {
-                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            searchError = "搜索失败 错误码 ${r.errorCode ?: r.status}"
                             onNotice(searchError!!)
                         }
                         null -> {
@@ -184,7 +188,7 @@ fun SearchPage(
                             if (artists.isEmpty()) onNotice("没有找到歌手「$keyword」")
                         }
                         is KgApiResult.Failure -> {
-                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            searchError = "搜索失败 错误码 ${r.errorCode ?: r.status}"
                             onNotice(searchError!!)
                         }
                         null -> {
@@ -240,39 +244,27 @@ fun SearchPage(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(
+                horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                vertical = 24.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             "搜索",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineLargeEmphasized,
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            // 官方 SearchBar（自查 C 段，锁定 material3 1.5.0 状态式签名）
+            CanvasSearchBar(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
-                placeholder = { Text("搜索歌曲、歌单、专辑、歌手") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "清空")
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(percent = 50),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { doSearch(query) }),
+                onSearch = { doSearch(it) },
+                placeholder = "搜索歌曲、歌单、专辑、歌手",
+                modifier = Modifier.weight(1f),
             )
             FilledTonalButton(
                 onClick = {
@@ -292,13 +284,13 @@ fun SearchPage(
                 },
                 modifier = Modifier.height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
             ) {
-                Text("语音")
+                Text("语音", style = MaterialTheme.typography.labelLarge)
             }
             Button(
                 onClick = { doSearch(query) },
                 modifier = Modifier.height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
             ) {
-                Text(if (searching) "搜索中…" else "搜索")
+                Text(if (searching) "搜索中…" else "搜索", style = MaterialTheme.typography.labelLarge)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -311,13 +303,12 @@ fun SearchPage(
                             doSearch(searchedKeyword, entry)
                         }
                     },
-                    label = { Text(entry.label) },
+                    label = { Text(entry.label, style = MaterialTheme.typography.labelLarge) },
                     leadingIcon = if (tab == entry) {
                         { ChipCheckIcon() }
                     } else {
                         null
                     },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 )
             }
         }
@@ -325,36 +316,17 @@ fun SearchPage(
         Box(Modifier.weight(1f)) {
             when {
                 suggestions.isNotEmpty() -> {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(suggestions, key = { it }) { suggestion ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { doSearch(suggestion) },
-                                shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ) {
-                                Row(
-                                    Modifier.padding(
-                                        horizontal = 20.dp,
-                                        vertical = 14.dp,
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        suggestion,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                    // 联想行（v14：类型图标+副标题+右上 north_west 填词）
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        itemsIndexed(suggestions, key = { _, it -> it }) {
+                            index, suggestion ->
+                            SongSuggestionRow(
+                                suggestion = suggestion,
+                                groupIndex = index,
+                                groupCount = suggestions.size,
+                                onSearch = { doSearch(suggestion) },
+                                onFill = { query = suggestion },
+                            )
                         }
                     }
                 }
@@ -372,8 +344,7 @@ fun SearchPage(
                                 ) {
                                     Text(
                                         "搜索历史",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleLargeEmphasized,
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(
@@ -382,11 +353,8 @@ fun SearchPage(
                                             history = emptyList()
                                             onNotice("搜索历史已清空")
                                         },
-                                        modifier = Modifier.height(
-                                            Contract.TOUCH_TARGET_MIN_DP.dp,
-                                        ),
                                     ) {
-                                        Text("清空")
+                                        Text("清空", style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             }
@@ -398,22 +366,33 @@ fun SearchPage(
                                         FilterChip(
                                             selected = false,
                                             onClick = { doSearch(keyword) },
-                                            label = { Text(keyword) },
+                                            label = { Text(keyword, style = MaterialTheme.typography.labelLarge) },
                                             trailingIcon = {
-                                                Icon(
-                                                    Icons.Filled.Clear,
-                                                    contentDescription = "删除$keyword",
-                                                    modifier = Modifier
-                                                        .size(18.dp)
+                                                // 删除触控 ≥48（自查 C 段，原 18dp）
+                                                Box(
+                                                    Modifier
+                                                        .size(
+                                                            Contract
+                                                                .TOUCH_TARGET_MIN_DP.dp,
+                                                        )
                                                         .clickable {
                                                             history =
-                                                                historyStore.remove(keyword)
+                                                                historyStore
+                                                                    .remove(keyword)
                                                         },
-                                                )
+                                                    contentAlignment =
+                                                        Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        Symbols.Material.Rounded
+                                                            .Filled.Clear,
+                                                        contentDescription =
+                                                            "删除$keyword",
+                                                        modifier =
+                                                            Modifier.size(18.dp),
+                                                    )
+                                                }
                                             },
-                                            modifier = Modifier.height(
-                                                Contract.TOUCH_TARGET_MIN_DP.dp,
-                                            ),
                                         )
                                     }
                                 }
@@ -423,8 +402,7 @@ fun SearchPage(
                             item {
                                 Text(
                                     "热门搜索",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleLargeEmphasized,
                                 )
                             }
                             items(hotCategories) { category ->
@@ -432,8 +410,7 @@ fun SearchPage(
                                     if (category.name.isNotEmpty()) {
                                         Text(
                                             category.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleMediumEmphasized,
                                         )
                                     }
                                     LazyRow(
@@ -446,10 +423,7 @@ fun SearchPage(
                                             FilterChip(
                                                 selected = false,
                                                 onClick = { doSearch(hot.keyword) },
-                                                label = { Text(hot.keyword) },
-                                                modifier = Modifier.height(
-                                                    Contract.TOUCH_TARGET_MIN_DP.dp,
-                                                ),
+                                                label = { Text(hot.keyword, style = MaterialTheme.typography.labelLarge) },
                                             )
                                         }
                                     }
@@ -470,7 +444,7 @@ fun SearchPage(
                                 EmptyState("没有找到「$searchedKeyword」")
                             } else {
                                 LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                     contentPadding = PaddingValues(bottom = 16.dp),
                                 ) {
                                     itemsIndexed(
@@ -478,6 +452,8 @@ fun SearchPage(
                                         key = { index, song -> "${song.hash}_$index" },
                                     ) { index, song ->
                                         SongRow(
+                                            groupIndex = index,
+                                            groupCount = songs.size,
                                             song = song,
                                             isCurrent = song.hash.isNotEmpty() &&
                                                 song.hash == playerState.current?.hash,
@@ -624,8 +600,7 @@ fun SearchPage(
                                                     Text(
                                                         album.albumName,
                                                         style = MaterialTheme.typography
-                                                            .titleMedium,
-                                                        fontWeight = FontWeight.SemiBold,
+                                                            .titleMediumEmphasized,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
@@ -717,7 +692,7 @@ fun SearchPage(
                                                         contentAlignment = Alignment.Center,
                                                     ) {
                                                         Icon(
-                                                            Icons.Filled.Person,
+                                                            Symbols.Material.Rounded.Filled.Person,
                                                             contentDescription = null,
                                                             tint = MaterialTheme.colorScheme
                                                                 .primary,
@@ -727,8 +702,7 @@ fun SearchPage(
                                                 Text(
                                                     artist.name,
                                                     style = MaterialTheme.typography
-                                                        .titleMedium,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                        .titleMediumEmphasized,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -742,5 +716,65 @@ fun SearchPage(
                 }
             }
         }
+    }
+}
+
+/**
+ * 联想行（自查 C 段）：类型图标 music_note + 副标题「歌曲」
+ * （联想接口 MusicTipCount=10、Album/MV/Correct=0，类型为歌曲有据，
+ * 不编造歌单/专辑类型）+ 右上 north_west 把词填回搜索框不直接搜；
+ * 点行本身搜索。官方 SegmentedListItem 分段圆角组。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SongSuggestionRow(
+    suggestion: String,
+    groupIndex: Int,
+    groupCount: Int,
+    onSearch: () -> Unit,
+    onFill: () -> Unit,
+) {
+    androidx.compose.material3.SegmentedListItem(
+        onClick = onSearch,
+        shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(
+            index = groupIndex,
+            count = groupCount,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        leadingContent = {
+            Icon(
+                Symbols.Material.Rounded.Filled.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        supportingContent = {
+            Text(
+                "歌曲",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            IconButton(
+                onClick = onFill,
+                modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+            ) {
+                Icon(
+                    Symbols.Material.Rounded.Filled.NorthWest,
+                    contentDescription = "填入搜索框",
+                )
+            }
+        },
+    ) {
+        Text(
+            suggestion,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

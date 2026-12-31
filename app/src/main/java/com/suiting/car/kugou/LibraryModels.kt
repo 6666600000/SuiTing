@@ -187,6 +187,7 @@ data class CloudDriveSongMeta(
                 albumAudioId = json.str("album_audio_id", "audio_id") ?: "",
                 id = json.str("audio_id", "album_audio_id", "hash") ?: "",
                 isCloudDrive = true,
+                addedAtMs = json.lng("add_time")?.let { it * 1000 },
             )
             val addTime = json.lng("add_time")
             return CloudDriveSongMeta(

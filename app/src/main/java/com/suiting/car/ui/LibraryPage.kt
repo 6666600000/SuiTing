@@ -5,6 +5,20 @@
 // 关注歌手；最近播放本机记录（LibraryStore）。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Add
+import io.github.hlcaptain.symbols.material.rounded.vectors.Cloud
+import io.github.hlcaptain.symbols.material.rounded.vectors.Delete
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
+import io.github.hlcaptain.symbols.material.rounded.vectors.History
+import io.github.hlcaptain.symbols.material.rounded.vectors.LibraryMusic
+import io.github.hlcaptain.symbols.material.rounded.vectors.Person
+import io.github.hlcaptain.symbols.material.rounded.vectors.PersonSearch
+import io.github.hlcaptain.symbols.material.rounded.vectors.QueueMusic
+import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,17 +41,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonSearch
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -95,18 +98,40 @@ fun LibraryPage(
     }
 
     fun guestGate(feature: String) {
-        onNotice("${feature}需登录后同步，点扫码登录")
+        // 游客磁贴直达登录（自查 C 段，不只弹提示）
+        onNotice("${feature}需登录后同步")
+        onOpenLogin()
+    }
+    val isGuest = account == null || !account.isLoggedIn
+    var guestPlaylists by remember {
+        mutableStateOf<List<com.suiting.car.kugou.PlaylistSummary>>(emptyList())
+    }
+    var guestLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(isGuest) {
+        if (isGuest && guestPlaylists.isEmpty()) {
+            guestLoading = true
+            val r = runCatching {
+                com.suiting.car.kugou.api.ContentApi
+                    .recommendedPlaylists(engine.kgClientRef)
+            }.getOrNull()
+            if (r is com.suiting.car.kugou.api.KgApiResult.Success) {
+                guestPlaylists = r.value
+            }
+            guestLoading = false
+        }
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
+            horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            vertical = 24.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "资料库",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineLargeEmphasized,
                 modifier = Modifier.weight(1f),
             )
             if (account != null && account.isLoggedIn) {
@@ -120,7 +145,7 @@ fun LibraryPage(
                     },
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "同步")
+                    Icon(Symbols.Material.Rounded.Filled.Refresh, contentDescription = "同步")
                 }
             }
         }
@@ -152,7 +177,7 @@ fun LibraryPage(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Filled.Person,
+                                Symbols.Material.Rounded.Filled.Person,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(32.dp),
@@ -164,8 +189,7 @@ fun LibraryPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             account?.displayName ?: "游客模式",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLargeEmphasized,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -204,14 +228,14 @@ fun LibraryPage(
                         onClick = { openRoute(ContentRoute(RouteKind.Account)) },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text("账号管理")
+                        Text("账号管理", style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
                     Button(
                         onClick = onOpenLogin,
                         modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
-                        Text("扫码登录")
+                        Text("扫码登录", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -228,7 +252,7 @@ fun LibraryPage(
                     liked?.songCount != null -> "${liked.songCount} 首"
                     else -> "收藏的歌曲"
                 },
-                icon = Icons.Filled.Favorite,
+                icon = Symbols.Material.Rounded.Filled.Favorite,
                 previewCovers = listOfNotNull(liked?.coverUrl),
                 previewExtra = liked?.songCount?.let { (it - 1).coerceAtLeast(0) },
                 onClick = {
@@ -254,7 +278,7 @@ fun LibraryPage(
                     account == null || !account.isLoggedIn -> "登录后同步"
                     else -> "${(groups?.created?.size ?: 0) + (groups?.collectedPlaylists?.size ?: 0)} 个"
                 },
-                icon = Icons.Filled.QueueMusic,
+                icon = Symbols.Material.Rounded.Filled.QueueMusic,
                 previewCovers = (groups?.created.orEmpty() +
                     groups?.collectedPlaylists.orEmpty())
                     .mapNotNull { it.coverUrl }.take(3),
@@ -273,7 +297,7 @@ fun LibraryPage(
                     account == null || !account.isLoggedIn -> "登录后同步"
                     else -> "${groups?.collectedAlbums?.size ?: 0} 张"
                 },
-                icon = Icons.Filled.LibraryMusic,
+                icon = Symbols.Material.Rounded.Filled.LibraryMusic,
                 previewCovers = groups?.collectedAlbums.orEmpty()
                     .mapNotNull { it.coverUrl }.take(3),
                 previewExtra = null,
@@ -288,7 +312,7 @@ fun LibraryPage(
             TileSpec(
                 title = "最近播放",
                 subtitle = if (recentCount > 0) "$recentCount 首 · 本机记录" else "本机记录",
-                icon = Icons.Filled.History,
+                icon = Symbols.Material.Rounded.Filled.History,
                 previewCovers = store.recentPlayed(3).map { it.image }
                     .filter { it.isNotEmpty() },
                 previewExtra = null,
@@ -302,7 +326,7 @@ fun LibraryPage(
                         "${account.cloudCount} 首 · ${formatBytes(account.cloudInfo?.usedBytes)}"
                     else -> "云端歌曲"
                 },
-                icon = Icons.Filled.Cloud,
+                icon = Symbols.Material.Rounded.Filled.Cloud,
                 previewCovers = emptyList(),
                 previewExtra = null,
                 onClick = {
@@ -319,7 +343,7 @@ fun LibraryPage(
                     account == null || !account.isLoggedIn -> "登录后同步"
                     else -> "${account.follows.size} 位"
                 },
-                icon = Icons.Filled.PersonSearch,
+                icon = Symbols.Material.Rounded.Filled.PersonSearch,
                 previewCovers = account?.follows.orEmpty()
                     .mapNotNull { it.avatarUrl }.take(3),
                 previewExtra = null,
@@ -338,6 +362,34 @@ fun LibraryPage(
                     LibraryTile(tile, Modifier.weight(1f))
                 }
                 repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        // 游客整屏（v14 游客屏，自查 C 段）：游客也能听推荐歌单真数据
+        if (isGuest) {
+            SectionTitle("游客也能听", showActionIcon = false)
+            when {
+                guestLoading -> LoadingState("正在准备推荐歌单…")
+                guestPlaylists.isEmpty() ->
+                    EmptyState("暂无推荐歌单", subtitle = "检查网络后重试")
+                else -> guestPlaylists.take(8).chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        row.forEach { playlist ->
+                            PlaylistCard(
+                                playlist = playlist,
+                                onOpen = { openRoute(playlist.toRoute()) },
+                                onDirectPlay = {
+                                    scope.launch {
+                                        directPlayPlaylist(
+                                            engine, playlist, false, onNotice,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
     }
@@ -401,8 +453,7 @@ private fun LibraryTile(tile: TileSpec, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(12.dp))
             Text(
                 tile.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
             Text(
                 tile.subtitle,
@@ -471,9 +522,9 @@ private fun CollectedPlaylistsPage(
                 onClick = { creating = true },
                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
+                Icon(Symbols.Material.Rounded.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("新建歌单")
+                Text("新建歌单", style = MaterialTheme.typography.labelLarge)
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -599,12 +650,13 @@ private fun PlaylistGrid(
                                 ),
                             ) {
                                 Icon(
-                                    Icons.Filled.Delete,
+                                    Symbols.Material.Rounded.Filled.Delete,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
+                                    style = MaterialTheme.typography.bodyMedium,
                                     if (playlist.isCreatedPlaylist) "删除" else "取消收藏",
                                 )
                             }
@@ -699,12 +751,12 @@ private fun CollectedAlbumsPage(
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
                             Icon(
-                                Icons.Filled.Delete,
+                                Symbols.Material.Rounded.Filled.Delete,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("取消收藏")
+                            Text("取消收藏", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -753,7 +805,7 @@ private fun CloudPage(
         }.getOrNull()) {
             is KgApiResult.Success -> result = r.value
             is KgApiResult.Failure ->
-                error = "云盘加载失败 error_code=${r.errorCode ?: r.status}"
+                error = "云盘加载失败 错误码 ${r.errorCode ?: r.status}"
             null -> error = "云盘加载失败，检查网络后重试"
         }
         loading = false
@@ -907,8 +959,7 @@ private fun FollowsPage(
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 artist.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -940,7 +991,10 @@ private fun AccountPage(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
+            horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+            vertical = 24.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         SecondaryHeader(title = "账号管理", onBack = onBack)
@@ -959,6 +1013,7 @@ private fun AccountPage(
                     },
                     supportingContent = {
                         Text(
+                            style = MaterialTheme.typography.bodyMedium,
                             if (account != null && account.isLoggedIn) {
                                 "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
                             } else {
@@ -979,7 +1034,7 @@ private fun AccountPage(
                             )
                         } else {
                             Icon(
-                                Icons.Filled.Person,
+                                Symbols.Material.Rounded.Filled.Person,
                                 contentDescription = null,
                                 modifier = Modifier.size(32.dp),
                             )
@@ -1016,7 +1071,7 @@ private fun AccountPage(
                         headlineContent = {
                             Text("退出登录", style = MaterialTheme.typography.titleMedium)
                         },
-                        supportingContent = { Text("退出后进入游客模式") },
+                        supportingContent = { Text("退出后进入游客模式", style = MaterialTheme.typography.titleMedium) },
                         trailingContent = {
                             FilledTonalButton(
                                 onClick = { loggingOut = true },
@@ -1024,7 +1079,7 @@ private fun AccountPage(
                                     Contract.TOUCH_TARGET_MIN_DP.dp,
                                 ),
                             ) {
-                                Text("退出")
+                                Text("退出", style = MaterialTheme.typography.labelLarge)
                             }
                         },
                     )
@@ -1033,13 +1088,13 @@ private fun AccountPage(
                         headlineContent = {
                             Text("扫码登录", style = MaterialTheme.typography.titleMedium)
                         },
-                        supportingContent = { Text("同步歌单、收藏与云盘") },
+                        supportingContent = { Text("同步歌单、收藏与云盘", style = MaterialTheme.typography.titleMedium) },
                         trailingContent = {
                             Button(
                                 onClick = onOpenLogin,
                                 modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                             ) {
-                                Text("登录")
+                                Text("登录", style = MaterialTheme.typography.labelLarge)
                             }
                         },
                     )

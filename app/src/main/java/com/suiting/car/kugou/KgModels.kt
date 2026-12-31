@@ -57,6 +57,8 @@ data class SongInfo(
     val id: String = "",
     /** song.dart isCloudDrive：云盘曲目取流走 cloudSongUrl 专属接口（批4）。 */
     val isCloudDrive: Boolean = false,
+    /** 添加时间（毫秒，自查 C 段排序「按添加时间」）；接口未给为 null。 */
+    val addedAtMs: Long? = null,
 ) {
     /** models.rs SongInfo::cover：Image 的 {size} 替换为 400。 */
     fun cover(): String = resolveSizePlaceholder(image, "400")

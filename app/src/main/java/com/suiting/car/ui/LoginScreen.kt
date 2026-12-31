@@ -1,5 +1,12 @@
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import io.github.hlcaptain.symbols.material.rounded.vectors.CheckCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -15,16 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -132,10 +133,10 @@ fun LoginScreen(
     Column(modifier = modifier.fillMaxSize().padding(32.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp)) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                Icon(Symbols.Material.Rounded.Filled.ArrowBack, contentDescription = "返回")
             }
             Spacer(Modifier.width(8.dp))
-            Text("登录", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("登录", style = MaterialTheme.typography.headlineLargeEmphasized)
         }
         Spacer(Modifier.height(24.dp))
         Row(
@@ -148,7 +149,7 @@ fun LoginScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("酷狗扫码登录", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("酷狗扫码登录", style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
                     "用酷狗音乐 App 扫码\n同步歌单、收藏与云盘\n游客模式可直接听推荐与歌单",
                     style = MaterialTheme.typography.bodyMedium,
@@ -181,9 +182,9 @@ fun LoginScreen(
                         },
                         modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Icon(Symbols.Material.Rounded.Filled.Refresh, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("刷新二维码")
+                        Text("刷新二维码", style = MaterialTheme.typography.bodyMedium)
                     }
                     OutlinedButton(
                         onClick = {
@@ -195,7 +196,7 @@ fun LoginScreen(
                         },
                         modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
-                        Text("手机号登录")
+                        Text("手机号登录", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 Text(
@@ -204,7 +205,7 @@ fun LoginScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = onGuestSkip, modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp)) {
-                    Text("游客跳过，先听歌")
+                    Text("游客跳过，先听歌", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -288,18 +289,21 @@ private fun MobileLoginDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
-        title = { Text("手机号登录", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    CanvasAlertDialog(onDismiss = onDismiss) {
+        Column(
+            Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "手机号登录",
+                style = MaterialTheme.typography.titleLargeEmphasized,
+            )
                 if (accounts.isEmpty()) {
                     OutlinedTextField(
                         value = mobile,
                         onValueChange = { mobile = it.filter { c -> c.isDigit() } },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("手机号") },
+                        label = { Text("手机号", style = MaterialTheme.typography.labelLarge) },
                         singleLine = true,
                         shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
                     )
@@ -311,7 +315,7 @@ private fun MobileLoginDialog(
                             value = code,
                             onValueChange = { code = it.filter { c -> c.isDigit() } },
                             modifier = Modifier.weight(1f),
-                            label = { Text("验证码") },
+                            label = { Text("验证码", style = MaterialTheme.typography.labelLarge) },
                             singleLine = true,
                             shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
                         )
@@ -332,7 +336,7 @@ private fun MobileLoginDialog(
                             enabled = mobile.length >= 11 && countdown == 0 && !busy,
                             modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                         ) {
-                            Text(if (countdown > 0) "${countdown}s" else "发送验证码")
+                            Text(if (countdown > 0) "${countdown}s" else "发送验证码", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 } else {
@@ -343,9 +347,10 @@ private fun MobileLoginDialog(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             ListItem(
-                                headlineContent = { Text(account.displayName) },
+                                headlineContent = { Text(account.displayName, style = MaterialTheme.typography.titleMedium) },
                                 supportingContent = {
                                     Text(
+                                        style = MaterialTheme.typography.titleMedium,
                                         listOfNotNull(
                                             account.username,
                                             account.appId?.takeIf { it != 0L }
@@ -372,28 +377,40 @@ private fun MobileLoginDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-            }
-        },
-        confirmButton = {
-            if (accounts.isEmpty()) {
-                Button(
-                    onClick = { doLogin() },
-                    enabled = mobile.length >= 11 && code.isNotEmpty() && !busy,
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(
+                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                    ),
                 ) {
-                    Text(if (busy) "登录中…" else "登录")
+                    Text(
+                        "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                if (accounts.isEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = { doLogin() },
+                        enabled = mobile.length >= 11 &&
+                            code.isNotEmpty() && !busy,
+                        modifier = Modifier.height(
+                            Contract.TOUCH_TARGET_MIN_DP.dp,
+                        ),
+                    ) {
+                        Text(
+                            if (busy) "登录中…" else "登录",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Text("取消")
-            }
-        },
-    )
+        }
+    }
 }
 
 private fun statusText(state: LoginState, gatewayMissing: Boolean): String = when {
@@ -426,7 +443,7 @@ private fun errorText(state: LoginState): String? {
         else -> null
     }
     return when {
-        code != null && code != 0L -> "错误码 error_code=$code${message?.let { " · $it" } ?: ""}"
+        code != null && code != 0L -> "错误码 错误码 $code${message?.let { " · $it" } ?: ""}"
         message != null -> message
         else -> null
     }
@@ -444,7 +461,7 @@ private fun QrWhiteCard(state: LoginState, gatewayMissing: Boolean) {
         modifier = Modifier.size(Contract.QR_CARD_DP.dp),
         shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
         color = Color.White,
-        shadowElevation = 2.dp,
+        shadowElevation = 1.dp,
     ) {
         Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             when {
@@ -455,7 +472,7 @@ private fun QrWhiteCard(state: LoginState, gatewayMissing: Boolean) {
                 )
                 state is LoginState.Success -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        Icons.Filled.CheckCircle,
+                        Symbols.Material.Rounded.Filled.CheckCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(72.dp),
@@ -469,7 +486,7 @@ private fun QrWhiteCard(state: LoginState, gatewayMissing: Boolean) {
                     style = MaterialTheme.typography.titleMedium,
                 )
                 imageUrl.isNotEmpty() -> QrImage(imageUrl = imageUrl, dimmed = state is LoginState.WaitingConfirm)
-                else -> CircularProgressIndicator()
+                else -> CanvasLoadingIndicator()
             }
             if (state is LoginState.WaitingConfirm) {
                 Box(
@@ -499,7 +516,7 @@ private fun QrImage(imageUrl: String, dimmed: Boolean) {
         )
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            CanvasLoadingIndicator()
             Spacer(Modifier.height(12.dp))
             Text("二维码加载中…", color = Color.DarkGray, style = MaterialTheme.typography.bodyMedium)
         }

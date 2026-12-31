@@ -32,7 +32,6 @@
     "LIBRARY_TILE_ICON_DP": 48,
     "SHEET_WIDTH_DP": 680,
     "EQ_TRACK_HEIGHT_DP": 300,
-    "EQ_TRACK_WIDTH_DP": 16,
     "SWITCH_WIDTH_DP": 52,
     "SWITCH_HEIGHT_DP": 32,
     "MENU_ROW_HEIGHT_DP": 48,
@@ -47,7 +46,24 @@
     "TOOLBAR_MIN_HEIGHT_DP": 56,
     "ICON_BUTTON_LARGE_DP": 56,
     "PRIMARY_BUTTON_HEIGHT_DP": 56,
-    "BUTTON_GROUP_HEIGHT_DP": 40
+    "BUTTON_GROUP_HEIGHT_DP": 40,
+    "SHAPE_EXTRA_LARGE_INCREASED_DP": 32,
+    "SHAPE_EXTRA_EXTRA_LARGE_DP": 48,
+    "SPLIT_BUTTON_HEIGHT_DP": 56,
+    "CARD_CORNER_DP": 16,
+    "SLIDER_TRACK_HEIGHT_DP": 16,
+    "ICON_SIZE_DP": 24,
+    "ICON_SIZE_LARGE_DP": 28,
+    "MENU_CORNER_DP": 12,
+    "DIALOG_WIDTH_DP": 440,
+    "EQ_SHEET_HEIGHT_DP": 640,
+    "SPLASH_BLOB_DP": 120,
+    "SPLASH_ICON_DP": 64,
+    "PLAYER_PADDING_TOP_DP": 28,
+    "PLAYER_PADDING_END_DP": 4,
+    "PLAYER_PADDING_BOTTOM_DP": 24,
+    "PLAYER_PADDING_START_DP": 24,
+    "PANE_PADDING_HORIZONTAL_DP": 32
   },
   "shapeLadderDp": [
     4,
@@ -55,7 +71,9 @@
     12,
     16,
     20,
-    28
+    28,
+    32,
+    48
   ],
   "seedColor": "#0F6FD8",
   "colorStyle": "Fidelity",
@@ -104,7 +122,13 @@
     "artist fans count: artist_detail model has no fans field in original Dart parsing, not shown rather than guessed (audit B)",
     "similar artists: no endpoint in original core, not shown (audit B)",
     "album discover top_album and singer discover singer_list: requests ported verbatim from original rust, response parsing defensive (original Dart never parsed them), device verification owed (audit B)",
-    "UPDATE_NOTES motion wording 'same-value tokens' is stale after expressive migration; fix wording in segment C version bump (audit B item 7, registered only)"
+    "IME adjustResize (audit C registered): keyboard shrinks canvas safe area, ScaledCanvas rescales same picture; search field visibility with keyboard owed on device",
+    "phone portrait physical touch ~13.5dp below 48 (audit C registered): same-picture priority, car touch only larger, phone is preview/test form",
+    "fontScale locked 1f (audit C): system font scaling no longer changes canvas type scale, same-picture trade-off",
+    "cleartext narrowed to login.user.kugou.com + www2.kugou.kugou.com (audit C): runtime cover/play URLs on other http hosts will be blocked by system, capture domains on device before widening",
+    "cover/Hero text uses inverseOnSurface on scrim gradient (audit C registered exception): constant-light text on artwork; QR card stays white/dark-gray for scan contrast",
+    "FM thumb_down is local dislike-and-next (audit C): original core has no FM dislike write API, no fabricated server feedback",
+    "cache limit old tiers migrated to 2/5/10GB (audit C): 0=unlimited migrates to 10GB, default 5GB per contract"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
@@ -121,7 +145,7 @@
     },
     "FILTER_CHIP_HEIGHT_DP": {
       "component": "FilterChip",
-      "reason": "official FilterChip body height default 32 (48 touch placeholder); search page chips forced to 48 touch height, registered separately in audit, not via this constant"
+      "reason": "official FilterChip body height default 32 with 48 touch placeholder; no forced height anywhere after audit C"
     },
     "SWITCH_WIDTH_DP": {
       "component": "Switch",
@@ -133,6 +157,8 @@
     }
   },
   "hardcodedDpAllowedValues": [
+    0,
+    1,
     2,
     3,
     4,
@@ -287,20 +313,155 @@
     {
       "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
       "value": 320,
-      "count": 1,
-      "reason": "update notes dialog scroll area height"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
-      "value": 640,
-      "count": 1,
-      "reason": "EQ sheet height (canvas-anchoring registered in audit, not A segment)"
+      "count": 4,
+      "reason": "update notes scroll height; settings search max-width 320; theme/cache ButtonGroup width 320"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/SongListScaffold.kt",
       "value": 96,
       "count": 1,
       "reason": "multi-select bottom content padding 96"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
+      "value": 74,
+      "count": 1,
+      "reason": "queue drag row pitch 72+2 gap"
     }
-  ]
+  ],
+  "shapeFull": "full = CircleShape / RoundedCornerShape(percent=50), official full tier; code must use CircleShape or percent=50, no 999dp literal",
+  "material3": {
+    "composeBom": "2026.11.01",
+    "material3": "1.5.0",
+    "note": "BOM POM verified 2026-12-31 from Google Maven: material3/material3-android 1.5.0, Compose UI/Foundation 1.13.0; signatures checked against material3 1.5.0 AAR classes"
+  },
+  "componentSpecs": {
+    "navigationRail": {
+      "widthDp": 80,
+      "indicatorDp": [
+        56,
+        32
+      ]
+    },
+    "searchBar": {
+      "heightDp": 56,
+      "shape": "full"
+    },
+    "filterChip": {
+      "heightDp": 32,
+      "cornerDp": 8,
+      "touchPlaceholderDp": 48
+    },
+    "buttonGroup": {
+      "heightDp": 40,
+      "connectedSpaceBetweenDp": 2
+    },
+    "splitButton": {
+      "heightDp": 56
+    },
+    "buttonTiersDp": [
+      32,
+      40,
+      56,
+      96,
+      136
+    ],
+    "primaryButtonHeightDp": 56,
+    "touchTargetMinDp": 48,
+    "iconButton": {
+      "touchDp": 48,
+      "largeDp": 56
+    },
+    "listItem": {
+      "twoLineDp": 72,
+      "segmentedOuterCornerDp": 16,
+      "segmentedInnerCornerDp": 12,
+      "segmentedGapDp": 2
+    },
+    "card": {
+      "cornerDp": 16,
+      "playButtonDp": 48
+    },
+    "switch": {
+      "widthDp": 52,
+      "heightDp": 32
+    },
+    "slider": {
+      "trackHeightDp": 16
+    },
+    "menu": {
+      "cornerDp": 12,
+      "rowHeightDp": 48
+    },
+    "dialog": {
+      "widthDp": 440,
+      "cornerDp": 28
+    },
+    "bottomSheet": {
+      "widthDp": 680,
+      "cornerDp": 28,
+      "dragHandleDp": [
+        48,
+        5
+      ],
+      "scrimAlpha": 0.42
+    },
+    "icon": {
+      "sizeDp": 24,
+      "largeDp": 28
+    },
+    "playButtonDp": 88,
+    "sideButtonDp": 56,
+    "eqSheetHeightDp": 640,
+    "splash": {
+      "blobDp": 120,
+      "iconDp": 64
+    },
+    "cacheLimitTiersMb": [
+      2048,
+      5120,
+      10240
+    ]
+  },
+  "typography": {
+    "headlineLarge": [
+      32,
+      40
+    ],
+    "headlineSmall": [
+      24,
+      32
+    ],
+    "titleLarge": [
+      22,
+      28
+    ],
+    "titleMedium": [
+      16,
+      24
+    ],
+    "bodyMedium": [
+      14,
+      20
+    ],
+    "labelLarge": [
+      14,
+      20
+    ],
+    "labelMedium": [
+      12,
+      16
+    ],
+    "emphasized": "official *Emphasized tokens replace hand-added Bold/SemiBold; lyric current ExtraBold + lyric sizes 21/30/15 are lyric spec exceptions"
+  },
+  "spacing": {
+    "playerPaddingDp": {
+      "top": 28,
+      "end": 4,
+      "bottom": 24,
+      "start": 24
+    },
+    "panePaddingHorizontalDp": 32,
+    "panePaddingVerticalDp": 24
+  }
 }

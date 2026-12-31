@@ -9,6 +9,16 @@
 // 暂停自动跟随，点「回到当前行」恢复（经典歌词口径，防抢滚动）。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Add
+import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
+import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
+import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
+import io.github.hlcaptain.symbols.material.rounded.vectors.Tune
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,15 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +121,7 @@ fun LyricPage(
         ) {
             TonalLargeIconButton(onClick = onBack, description = "返回") {
                 Icon(
-                    Icons.Filled.ArrowBack,
+                    Symbols.Material.Rounded.Filled.ArrowBack,
                     contentDescription = "返回",
                     modifier = Modifier.size(28.dp),
                 )
@@ -155,7 +156,7 @@ fun LyricPage(
                 selected = translationOn,
             ) {
                 Icon(
-                    Icons.Filled.Translate,
+                    Symbols.Material.Rounded.Filled.Translate,
                     contentDescription = "翻译开关",
                     modifier = Modifier.size(28.dp),
                 )
@@ -166,16 +167,17 @@ fun LyricPage(
                     description = "歌词字号",
                 ) {
                     Icon(
-                        Icons.Filled.Tune,
+                        Symbols.Material.Rounded.Filled.Tune,
                         contentDescription = "歌词字号",
                         modifier = Modifier.size(28.dp),
                     )
                 }
-                DropdownMenu(expanded = tuneMenu, onDismissRequest = { tuneMenu = false }) {
+                CanvasDropdownMenu(expanded = tuneMenu, onDismissRequest = { tuneMenu = false }) {
                     listOf(0.7f, 0.85f, 1.0f, 1.15f, 1.3f, 1.5f).forEach { scale ->
-                        DropdownMenuItem(
+                        CanvasDropdownMenuItem(
                             text = {
                                 Text(
+                                    style = MaterialTheme.typography.labelLarge,
                                     "字号 ${(scale * 100).toInt()}%" +
                                         if (scale == fontScale) "（当前）" else "",
                                 )
@@ -258,7 +260,7 @@ fun LyricPage(
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Text("回到当前行")
+                    Text("回到当前行", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -279,9 +281,9 @@ fun LyricPage(
                 },
                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
             ) {
-                Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(Symbols.Material.Rounded.Filled.Remove, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("歌词偏移 ${formatOffset(state.lyricOffsetMs)}")
+                Text("歌词偏移 ${formatOffset(state.lyricOffsetMs)}", style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
@@ -292,12 +294,12 @@ fun LyricPage(
                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
             ) {
                 Icon(
-                    Icons.Filled.RestartAlt,
+                    Symbols.Material.Rounded.Filled.RestartAlt,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("重置")
+                Text("重置", style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
@@ -309,9 +311,9 @@ fun LyricPage(
                 },
                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(Symbols.Material.Rounded.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("+0.5s")
+                Text("+0.5s", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -404,6 +406,7 @@ private fun LyricRow(
             .padding(vertical = 6.dp),
     ) {
         Text(
+            style = MaterialTheme.typography.bodyMedium,
             annotated,
             fontSize = (baseSize * fontScale).sp,
             lineHeight = (baseSize * fontScale * 1.5f).sp,
@@ -418,6 +421,7 @@ private fun LyricRow(
         }
         if (subLine != null) {
             Text(
+                style = MaterialTheme.typography.bodyMedium,
                 subLine,
                 fontSize = (Contract.LYRIC_TRANSLATION_FONT_SP * fontScale).sp,
                 lineHeight = (Contract.LYRIC_TRANSLATION_FONT_SP * fontScale * 1.5f).sp,

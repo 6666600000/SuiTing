@@ -397,6 +397,10 @@ fun songFromPlaylist(json: JsonElement): SongInfo {
         ) ?: "",
         albumAudioId = json.str("mixsongid", "album_audio_id", "audio_id") ?: "",
         id = json.str("fileid", "mixsongid") ?: hash,
+        // 添加时间防御式解析（自查 C 段）：秒/毫秒归一化，无字段为 null
+        addedAtMs = json.lng(
+            "add_time", "collect_time", "create_time", "addtime",
+        )?.let { raw -> if (raw in 1..9_999_999_999L) raw * 1000 else raw },
     )
 }
 

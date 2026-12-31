@@ -80,6 +80,7 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val mode: PlayMode = PlayMode.Sequence,
     val quality: AudioQuality = AudioQuality.Standard,
+    val qualityAuto: Boolean = false,
     val actualQuality: AudioQuality? = null,
     val bluetoothLyrics: Boolean = true,
     val notificationLyrics: Boolean = false,
@@ -107,6 +108,7 @@ class PlayerEngine(
         PlayerUiState(
             mode = prefs.playMode,
             quality = prefs.quality,
+            qualityAuto = prefs.qualityAuto,
             bluetoothLyrics = prefs.bluetoothLyrics,
             notificationLyrics = prefs.notificationLyrics,
             hudLyrics = prefs.hudLyrics,
@@ -178,7 +180,7 @@ class PlayerEngine(
 
     init {
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("SuiTing/0.5.0 (Android)")
+            .setUserAgent("SuiTing/0.7.0 (Android)")
             .setAllowCrossProtocolRedirects(true)
         val resolvingFactory = DataSource.Factory {
             ResolvingDataSource(
@@ -336,6 +338,26 @@ class PlayerEngine(
         return removable.size
     }
 
+    /**
+     * 队列单曲拖拽重排（自查 C 段）：moveMediaItem 同步 ExoPlayer，
+     * 不打断当前播放，currentIndex 随移动更新并存快照。
+     */
+    fun moveQueueItem(from: Int, to: Int) {
+        val state = _state.value
+        if (from !in state.queue.indices || to !in state.queue.indices) return
+        if (from == to) return
+        player.moveMediaItem(from, to)
+        _state.update {
+            it.copy(
+                queue = QueueOrder.move(it.queue, from, to),
+                currentIndex = QueueOrder.currentIndexAfterMove(
+                    it.currentIndex, from, to,
+                ),
+            )
+        }
+        saveQueueSnapshot()
+    }
+
     fun togglePlay() {
         if (player.mediaItemCount == 0) return
         if (player.isPlaying) {
@@ -407,12 +429,34 @@ class PlayerEngine(
         }
     }
 
-    /** 切音质：清取流缓存，当前曲按新档位重新取流并保持进度。 */
+    /**
+     * 切音质（手动档）：关闭自动档，清取流缓存，
+     * 当前曲按新档位重新取流并保持进度。
+     */
     fun setQuality(quality: AudioQuality) {
-        if (quality == _state.value.quality) return
+        if (quality == _state.value.quality && !_state.value.qualityAuto) return
         prefs.quality = quality
+        prefs.qualityAuto = false
         urlCache.clear()
-        _state.update { it.copy(quality = quality, actualQuality = null) }
+        _state.update {
+            it.copy(quality = quality, qualityAuto = false, actualQuality = null)
+        }
+        reloadCurrentForQuality()
+    }
+
+    /**
+     * 音质自动档（自查 C 段）：开=取流从无损开始逐档降
+     * （actualQuality 显示实际命中档）；关=回到手动档。
+     */
+    fun setQualityAuto(auto: Boolean) {
+        if (auto == _state.value.qualityAuto) return
+        prefs.qualityAuto = auto
+        urlCache.clear()
+        _state.update { it.copy(qualityAuto = auto, actualQuality = null) }
+        reloadCurrentForQuality()
+    }
+
+    private fun reloadCurrentForQuality() {
         if (player.mediaItemCount > 0) {
             val index = player.currentMediaItemIndex
             val position = player.currentPosition
@@ -524,7 +568,10 @@ class PlayerEngine(
             lastResolveError = describeResolveFailure(result.getOrNull(), playUrl)
             throw IOException(lastResolveError)
         }
-        var quality: AudioQuality? = _state.value.quality
+        var quality: AudioQuality? = qualityStartFor(
+            auto = _state.value.qualityAuto,
+            manual = _state.value.quality,
+        )
         var lastFailure: String? = null
         while (quality != null) {
             val cacheKey = "$hash|${quality.apiValue}"
@@ -557,7 +604,7 @@ class PlayerEngine(
         playUrl?.requiresVip == true -> "该歌曲需要 VIP"
         playUrl?.requiresAlbumPurchase == true -> "该歌曲需要购买专辑"
         result is KgApiResult.Failure && result.errorCode != null ->
-            "取流失败 error_code=${result.errorCode}"
+            "取流失败 错误码 ${result.errorCode}"
         else -> "取流失败，请稍后重试"
     }
 
@@ -741,4 +788,27 @@ class PlayerEngine(
     }
 
     override fun easLoopModeCode(): Int = _state.value.mode.ordinal
+}
+
+/** 音质取流起始档：自动档从无损逐档降，手动档从所选档降（单测覆盖）。 */
+internal fun qualityStartFor(auto: Boolean, manual: AudioQuality): AudioQuality =
+    if (auto) AudioQuality.Lossless else manual
+
+/** 队列拖拽重排纯逻辑（单测覆盖）。 */
+internal object QueueOrder {
+    fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
+        if (from !in list.indices || to !in list.indices || from == to) {
+            return list
+        }
+        val out = list.toMutableList()
+        out.add(to, out.removeAt(from))
+        return out
+    }
+
+    fun currentIndexAfterMove(current: Int, from: Int, to: Int): Int = when {
+        current == from -> to
+        from < current && to >= current -> current - 1
+        from > current && to <= current -> current + 1
+        else -> current
+    }
 }

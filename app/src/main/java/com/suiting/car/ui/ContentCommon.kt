@@ -3,6 +3,17 @@
 // （playlist.dart F 方案）、三柱 EQ 动画为已登记偏差保留。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.CloudOff
+import io.github.hlcaptain.symbols.material.rounded.vectors.MoreVert
+import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
+import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,23 +32,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -132,8 +134,7 @@ fun SectionTitle(
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onAction != null) {
@@ -143,13 +144,13 @@ fun SectionTitle(
             ) {
                 if (showActionIcon) {
                     Icon(
-                        Icons.Filled.Refresh,
+                        Symbols.Material.Rounded.Filled.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(actionLabel)
+                Text(actionLabel, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -175,8 +176,7 @@ private fun StateScaffold(
         icon()
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (!subtitle.isNullOrEmpty()) {
@@ -203,7 +203,7 @@ fun LoadingState(text: String = "正在加载…") {
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    LoadingIndicator(modifier = Modifier.size(36.dp))
+                    CanvasLoadingIndicator(modifier = Modifier.size(36.dp))
                 }
             }
         },
@@ -212,9 +212,19 @@ fun LoadingState(text: String = "正在加载…") {
 
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit) {
+    // 错误态标题去原始串：标题只留用户语言，错误码降到副文
+    val code = Regex("错误码\\s*(\\S+)").find(message)?.groupValues?.get(1)
+    val cleanTitle = message
+        .replace(Regex("\\s*错误码\\s*\\S+"), "")
+        .trim()
+        .ifEmpty { "加载失败" }
     StateScaffold(
-        title = message,
-        subtitle = "播放不受影响，检查网络后重试",
+        title = cleanTitle,
+        subtitle = if (code != null) {
+            "错误码 $code · 播放不受影响，检查网络后重试"
+        } else {
+            "播放不受影响，检查网络后重试"
+        },
         icon = {
             Surface(
                 modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
@@ -224,7 +234,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.CloudOff,
+                        Symbols.Material.Rounded.Filled.CloudOff,
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
                     )
@@ -237,12 +247,12 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
                 modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
             ) {
                 Icon(
-                    Icons.Filled.Refresh,
+                    Symbols.Material.Rounded.Filled.Refresh,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("重新加载")
+                Text("重新加载", style = MaterialTheme.typography.labelLarge)
             }
         },
     )
@@ -262,7 +272,7 @@ fun EmptyState(text: String, subtitle: String? = null) {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.MusicNote,
+                        Symbols.Material.Rounded.Filled.MusicNote,
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
                     )
@@ -348,16 +358,16 @@ fun PullRefreshBox(
                     .size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 4.dp,
+                shadowElevation = 3.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (refreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    } else {
-                        CircularProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.size(24.dp),
-                        )
+                    // 加载单实现：官方 LoadingIndicator（下拉进度以出现/缩放表达）
+                    Box(
+                        Modifier.size(
+                            if (refreshing) 24.dp else (12 + 12 * progress).dp,
+                        ),
+                    ) {
+                        CanvasLoadingIndicator(Modifier.fillMaxSize())
                     }
                 }
             }
@@ -381,13 +391,12 @@ fun SecondaryHeader(
             onClick = onBack,
             modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
         ) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+            Icon(Symbols.Material.Rounded.Filled.ArrowBack, contentDescription = "返回")
         }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineLargeEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -438,7 +447,7 @@ fun PlaylistCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.PlayArrow,
+                        Symbols.Material.Rounded.Filled.PlayArrow,
                         contentDescription = "播放${playlist.title}",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -448,8 +457,7 @@ fun PlaylistCard(
         Spacer(Modifier.height(8.dp))
         Text(
             playlist.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -470,9 +478,15 @@ fun PlaylistCard(
 }
 
 /**
- * 歌曲行（v14 .songcard：min-height 72、thumb 48、圆角 large）。
- * 当前播放行显示三柱 EQ 动画（已登记偏差）；无 hash 置灰不可播。
+ * 歌曲行（自查 C 段）：官方 SegmentedListItem 两行 72、thumb 48、
+ * 段落圆角组外 large 16 内 medium 12（ListItemDefaults.segmentedShapes
+ * 按组内 index/count，行间 SegmentedGap 2dp 由列表 spacedBy(2.dp) 对齐）。
+ * 当前播放行 secondaryContainer + 三柱 EQ（已登记偏差）；无 hash 置灰。
+ * 签名出处：锁定 material3 1.5.0 类文件 SegmentedListItem(onClick,shapes,
+ * leadingContent,trailingContent,supportingContent,colors,content) 与
+ * ListItemDefaults.segmentedShapes(index,count)/segmentedColors 核实。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SongRow(
     song: SongInfo,
@@ -488,6 +502,8 @@ fun SongRow(
     onPlayNext: (() -> Unit)? = null,
     onOpenArtist: (() -> Unit)? = null,
     onOpenAlbum: (() -> Unit)? = null,
+    groupIndex: Int = 0,
+    groupCount: Int = 1,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var addToPlaylistOpen by remember { mutableStateOf(false) }
@@ -495,147 +511,197 @@ fun SongRow(
     val onNotice = LocalNotice.current
     val scope = rememberCoroutineScope()
     val unavailable = song.hash.isEmpty()
-    Surface(
+    val subtitle = listOf(song.singer, song.albumName)
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ")
+        .ifEmpty { if (unavailable) "暂不可播放" else "" }
+    SegmentedListItem(
+        onClick = { if (selecting) onToggleSelect?.invoke() else onClick() },
+        shapes = ListItemDefaults.segmentedShapes(
+            index = groupIndex.coerceIn(0, (groupCount - 1).coerceAtLeast(0)),
+            count = groupCount.coerceAtLeast(1),
+        ),
         modifier = modifier
             .fillMaxWidth()
-            .height(Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
-            .clickable { if (selecting) onToggleSelect?.invoke() else onClick() },
-        shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
-        color = if (isCurrent) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            .heightIn(min = Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
+            .alpha(if (unavailable) 0.45f else 1f),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = if (isCurrent) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+        leadingContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (selecting) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onToggleSelect?.invoke() },
+                        enabled = !unavailable,
+                    )
+                }
+                if (numberLabel != null) {
+                    Text(
+                        numberLabel,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        color = if (numberEmphasis) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.width(44.dp),
+                    )
+                }
+                CoverImage(
+                    url = song.image.takeIf { it.isNotEmpty() },
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(Contract.TOUCH_TARGET_MIN_DP.dp)
+                        .clip(RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp)),
+                )
+            }
         },
-    ) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .alpha(if (unavailable) 0.45f else 1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (selecting) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { onToggleSelect?.invoke() },
-                    enabled = !unavailable,
-                )
-            }
-            if (numberLabel != null) {
+        supportingContent = if (subtitle.isNotEmpty()) {
+            {
                 Text(
-                    numberLabel,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (numberEmphasis) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.width(44.dp),
-                )
-            }
-            CoverImage(
-                url = song.image.takeIf { it.isNotEmpty() },
-                contentDescription = null,
-                modifier = Modifier
-                    .size(Contract.TOUCH_TARGET_MIN_DP.dp)
-                    .clip(RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp)),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    song.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = listOf(song.singer, song.albumName)
-                    .filter { it.isNotEmpty() }
-                    .joinToString(" · ")
-                    .ifEmpty { if (unavailable) "暂不可播放" else "" }
-                if (subtitle.isNotEmpty()) {
+            }
+        } else {
+            null
+        },
+        trailingContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isCurrent) {
+                    EqBars(isPlaying = isPlaying)
+                }
+                if (song.duration > 0) {
                     Text(
-                        subtitle,
+                        formatTime(song.duration.toInt()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            if (isCurrent) {
-                EqBars(isPlaying = isPlaying)
-            }
-            if (song.duration > 0) {
-                Text(
-                    formatTime(song.duration.toInt()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (!selecting && !unavailable) {
-                Box {
-                    IconButton(
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
-                    }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                    ) {
-                        if (onPlayNext != null) {
-                            DropdownMenuItem(
-                                text = { Text("下一首播放") },
-                                onClick = {
-                                    menuOpen = false
-                                    onPlayNext()
-                                },
+                if (!selecting && !unavailable) {
+                    Box {
+                        IconButton(
+                            onClick = { menuOpen = true },
+                            modifier = Modifier.size(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
+                        ) {
+                            Icon(
+                                Symbols.Material.Rounded.Filled.MoreVert,
+                                contentDescription = "更多操作",
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("加入歌单") },
-                            onClick = {
-                                menuOpen = false
-                                addToPlaylistOpen = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("收藏到我喜欢") },
-                            onClick = {
-                                menuOpen = false
-                                scope.launch {
-                                    onNotice(
-                                        account?.toggleFavorite(song)
-                                            ?: "登录后才能收藏，点右上账号扫码登录",
+                        CanvasDropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                        ) {
+                            if (onPlayNext != null) {
+                                CanvasDropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "下一首播放",
+                                            style = MaterialTheme.typography
+                                                .labelLarge,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onPlayNext()
+                                    },
+                                )
+                            }
+                            CanvasDropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "加入歌单",
+                                        style = MaterialTheme.typography
+                                            .labelLarge,
                                     )
-                                }
-                            },
-                        )
-                        if (onOpenArtist != null) {
-                            DropdownMenuItem(
-                                text = { Text("查看艺人") },
+                                },
                                 onClick = {
                                     menuOpen = false
-                                    onOpenArtist()
+                                    addToPlaylistOpen = true
                                 },
                             )
-                        }
-                        if (onOpenAlbum != null) {
-                            DropdownMenuItem(
-                                text = { Text("查看专辑") },
+                            CanvasDropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "收藏到我喜欢",
+                                        style = MaterialTheme.typography
+                                            .labelLarge,
+                                    )
+                                },
                                 onClick = {
                                     menuOpen = false
-                                    onOpenAlbum()
+                                    scope.launch {
+                                        onNotice(
+                                            account?.toggleFavorite(song)
+                                                ?: "登录后才能收藏，点右上账号扫码登录",
+                                        )
+                                    }
                                 },
                             )
+                            if (onOpenArtist != null) {
+                                CanvasDropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "查看艺人",
+                                            style = MaterialTheme.typography
+                                                .labelLarge,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenArtist()
+                                    },
+                                )
+                            }
+                            if (onOpenAlbum != null) {
+                                CanvasDropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "查看专辑",
+                                            style = MaterialTheme.typography
+                                                .labelLarge,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenAlbum()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
+        },
+    ) {
+        Text(
+            song.name,
+            style = if (isCurrent) {
+                MaterialTheme.typography.titleMediumEmphasized
+            } else {
+                MaterialTheme.typography.titleMedium
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
     if (addToPlaylistOpen) {
         AddToPlaylistSheet(
@@ -645,26 +711,38 @@ fun SongRow(
     }
 }
 
-/** Hero 底部渐变罩（v14 .hero::before：底部深色渐变保证白字可读）。 */
+/**
+ * Hero 底部渐变罩（v14 .hero::before）：scrim 角色渐变（自查 C 段
+ * 手填色改角色）；封面压字用 inverseOnSurface，登记封面压字例外。
+ */
 @Composable
 fun HeroScrim(modifier: Modifier = Modifier) {
+    val scrim = MaterialTheme.colorScheme.scrim
     Box(
         modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color(0x8C080C18)),
+                    colors = listOf(
+                        Color.Transparent,
+                        scrim.copy(alpha = 0.55f),
+                    ),
                     startY = 80f,
                 ),
             ),
     )
 }
 
+/** 封面/Hero 压字色（scrim 前景，登记例外见 HeroScrim）。 */
+@Composable
+fun coverTextColor(alpha: Float = 1f): Color =
+    MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = alpha)
+
 /** 选中态对勾（FilterChip leadingIcon，官方形态）。 */
 @Composable
 fun ChipCheckIcon() {
     Icon(
-        Icons.Filled.Check,
+        Symbols.Material.Rounded.Filled.Check,
         contentDescription = null,
         modifier = Modifier.size(18.dp),
     )
@@ -724,6 +802,7 @@ fun ConnectedTabGroup(
                         icon = null,
                     ) {
                         Text(
+                            style = MaterialTheme.typography.bodyMedium,
                             text = tab,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -731,8 +810,8 @@ fun ConnectedTabGroup(
                     }
                 },
                 menuContent = { state ->
-                    DropdownMenuItem(
-                        text = { Text(tab, maxLines = 1) },
+                    CanvasDropdownMenuItem(
+                        text = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelLarge) },
                         onClick = {
                             onSelect(index)
                             state.dismiss()

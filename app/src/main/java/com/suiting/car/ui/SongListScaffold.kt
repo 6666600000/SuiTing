@@ -4,6 +4,15 @@
 // S-16：排序/多选/筛选词 rememberSaveable，列表滚动 rememberLazyListState 自带保持。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.Clear
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
+import io.github.hlcaptain.symbols.material.rounded.vectors.Search
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,16 +32,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -155,13 +156,13 @@ fun SongListScaffold(
                         .size(Contract.SIDE_BUTTON_DP.dp)
                         .clickable { onBack() },
                     shape = CircleShape,
-                    color = Color(0x730A101E),
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Filled.ArrowBack,
+                            Symbols.Material.Rounded.Filled.ArrowBack,
                             contentDescription = "返回",
-                            tint = Color.White,
+                            tint = coverTextColor(),
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -174,16 +175,14 @@ fun SongListScaffold(
                     if (!heroKicker.isNullOrEmpty()) {
                         Text(
                             heroKicker,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.9f),
+                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            color = coverTextColor(0.9f),
                         )
                     }
                     Text(
                         title,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        style = MaterialTheme.typography.headlineLargeEmphasized,
+                        color = coverTextColor(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -191,7 +190,7 @@ fun SongListScaffold(
                         Text(
                             subtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = coverTextColor(0.92f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -233,12 +232,12 @@ fun SongListScaffold(
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
                             Icon(
-                                Icons.Filled.Check,
+                                Symbols.Material.Rounded.Filled.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("完成")
+                            Text("完成", style = MaterialTheme.typography.bodyMedium)
                         }
                     } else {
                         Button(
@@ -253,12 +252,12 @@ fun SongListScaffold(
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
                             Icon(
-                                Icons.Filled.PlayArrow,
+                                Symbols.Material.Rounded.Filled.PlayArrow,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("播放全部")
+                            Text("播放全部", style = MaterialTheme.typography.bodyMedium)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -271,14 +270,14 @@ fun SongListScaffold(
                             },
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("随机")
+                            Text("随机", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (extraActionLabel != null && onExtraAction != null) {
                             FilledTonalButton(
                                 onClick = onExtraAction,
                                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                             ) {
-                                Text(extraActionLabel)
+                                Text(extraActionLabel, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                         Spacer(Modifier.weight(1f))
@@ -298,7 +297,7 @@ fun SongListScaffold(
                             },
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("定位")
+                            Text("定位", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (kind.hasSort) {
                             Box {
@@ -306,16 +305,16 @@ fun SongListScaffold(
                                     onClick = { sortMenuOpen = true },
                                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                                 ) {
-                                    Text("排序")
+                                    Text("排序", style = MaterialTheme.typography.labelLarge)
                                 }
-                                DropdownMenu(
+                                CanvasDropdownMenu(
                                     expanded = sortMenuOpen,
                                     onDismissRequest = { sortMenuOpen = false },
                                 ) {
                                     SongSortMode.entries.forEach { mode ->
-                                        DropdownMenuItem(
+                                        CanvasDropdownMenuItem(
                                             text = {
-                                                Text(mode.labelWithDefault(defaultSortLabel))
+                                                Text(mode.labelWithDefault(defaultSortLabel), style = MaterialTheme.typography.labelLarge)
                                             },
                                             leadingIcon = if (mode == sortMode) {
                                                 { ChipCheckIcon() }
@@ -336,33 +335,25 @@ fun SongListScaffold(
                             enabled = playablePool.isNotEmpty(),
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("多选")
+                            Text("多选", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
 
             if (showFilter) {
-                OutlinedTextField(
+                // 详情内搜官方 SearchBar（自查 C 段）
+                CanvasSearchBar(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
+                    onSearch = { filterQuery = it },
+                    placeholder = "在歌单内搜索",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 32.dp)
-                        .height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
-                    placeholder = { Text("在歌单内搜索") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = if (filterQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { filterQuery = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "清空")
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(percent = 50),
+                        .padding(
+                            horizontal =
+                                Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                        ),
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -379,12 +370,12 @@ fun SongListScaffold(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 32.dp,
-                            end = 32.dp,
+                            start = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
                             top = 4.dp,
                             bottom = if (selecting) 96.dp else 32.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         itemsIndexed(
                             displayed,
@@ -393,6 +384,8 @@ fun SongListScaffold(
                             },
                         ) { index, song ->
                             SongRow(
+                                groupIndex = index,
+                                groupCount = displayed.size,
                                 song = song,
                                 isCurrent = song.hash.isNotEmpty() &&
                                     song.hash == currentHash,
@@ -476,7 +469,7 @@ fun SongListScaffold(
                             .weight(1f)
                             .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text("下一首")
+                        Text("下一首", style = MaterialTheme.typography.labelLarge)
                     }
                     FilledTonalButton(
                         onClick = { addToPlaylistOpen = true },
@@ -485,7 +478,7 @@ fun SongListScaffold(
                             .weight(1f)
                             .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text("加入歌单")
+                        Text("加入歌单", style = MaterialTheme.typography.labelLarge)
                     }
                     FilledTonalButton(
                         onClick = {
@@ -502,7 +495,7 @@ fun SongListScaffold(
                             .weight(1f)
                             .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text("收藏")
+                        Text("收藏", style = MaterialTheme.typography.labelLarge)
                     }
                     Button(
                         onClick = {
@@ -515,7 +508,7 @@ fun SongListScaffold(
                             .weight(1f)
                             .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text("播放所选")
+                        Text("播放所选", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

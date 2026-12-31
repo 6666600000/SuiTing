@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  cleartext 收窄（自查 C 段）：默认禁明文，仅原版核心两个 http 域名放行
+  （login.user.kugou.com 登录、www2.kugou.kugou.com getSpecial）。
+  接口下发的封面/播放地址若为 http 其他域名会被系统拦截，
+  待实机抓域名验证后按实据增补（contract.json registeredGaps）。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">login.user.kugou.com</domain>
+        <domain includeSubdomains="false">www2.kugou.kugou.com</domain>
+    </domain-config>
+</network-security-config>

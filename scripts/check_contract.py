@@ -206,10 +206,12 @@ shape_slots = {
     "large": "SHAPE_LARGE_DP",
     "largeIncreased": "SHAPE_LARGE_INCREASED_DP",
     "extraLarge": "SHAPE_EXTRA_LARGE_DP",
+    "extraLargeIncreased": "SHAPE_EXTRA_LARGE_INCREASED_DP",
+    "extraExtraLarge": "SHAPE_EXTRA_EXTRA_LARGE_DP",
 }
 for slot, const_name in shape_slots.items():
     if not re.search(
-        rf"\b{slot}\s*=\s*RoundedCornerShape\(\s*Contract\.{const_name}\.dp\s*\)",
+        rf"\b{slot}\s*=\s*RoundedCornerShape\(\s*Contract\.{const_name}\.dp\s*,?\s*\)",
         code[theme_kt],
     ):
         fail.append(f"Theme Shapes.{slot} not bound to Contract.{const_name}")
@@ -333,6 +335,76 @@ for fn in ("refreshAll", "refreshPlaylists"):
 if len(re.findall(r"shouldSync\(prefs\.syncPlaylists, manual\)", hub_code)) < 2:
     fail.append("AccountHub refresh paths do not gate on shouldSync(prefs.syncPlaylists, manual)")
 
+# --- componentSpecs / typography / spacing / shapeFull / material3 (C 段) ---
+OFFICIAL_COMPONENT_SPECS = {
+    "navigationRail": {"widthDp": 80, "indicatorDp": [56, 32]},
+    "searchBar": {"heightDp": 56, "shape": "full"},
+    "filterChip": {"heightDp": 32, "cornerDp": 8, "touchPlaceholderDp": 48},
+    "buttonGroup": {"heightDp": 40, "connectedSpaceBetweenDp": 2},
+    "splitButton": {"heightDp": 56},
+    "buttonTiersDp": [32, 40, 56, 96, 136],
+    "primaryButtonHeightDp": 56,
+    "touchTargetMinDp": 48,
+    "iconButton": {"touchDp": 48, "largeDp": 56},
+    "listItem": {
+        "twoLineDp": 72,
+        "segmentedOuterCornerDp": 16,
+        "segmentedInnerCornerDp": 12,
+        "segmentedGapDp": 2,
+    },
+    "card": {"cornerDp": 16, "playButtonDp": 48},
+    "switch": {"widthDp": 52, "heightDp": 32},
+    "slider": {"trackHeightDp": 16},
+    "menu": {"cornerDp": 12, "rowHeightDp": 48},
+    "dialog": {"widthDp": 440, "cornerDp": 28},
+    "bottomSheet": {
+        "widthDp": 680,
+        "cornerDp": 28,
+        "dragHandleDp": [48, 5],
+        "scrimAlpha": 0.42,
+    },
+    "icon": {"sizeDp": 24, "largeDp": 28},
+    "playButtonDp": 88,
+    "sideButtonDp": 56,
+    "eqSheetHeightDp": 640,
+    "splash": {"blobDp": 120, "iconDp": 64},
+    "cacheLimitTiersMb": [2048, 5120, 10240],
+}
+if contract.get("componentSpecs") != OFFICIAL_COMPONENT_SPECS:
+    fail.append("componentSpecs != official/contract truth table (C segment)")
+OFFICIAL_TYPOGRAPHY = {
+    "headlineLarge": [32, 40],
+    "headlineSmall": [24, 32],
+    "titleLarge": [22, 28],
+    "titleMedium": [16, 24],
+    "bodyMedium": [14, 20],
+    "labelLarge": [14, 20],
+    "labelMedium": [12, 16],
+}
+typo = contract.get("typography", {})
+for name, expected in OFFICIAL_TYPOGRAPHY.items():
+    if typo.get(name) != expected:
+        fail.append(f"typography.{name} {typo.get(name)} != {expected}")
+if not typo.get("emphasized"):
+    fail.append("typography.emphasized registration missing")
+spacing = contract.get("spacing", {})
+if spacing.get("playerPaddingDp") != {
+    "top": 28, "end": 4, "bottom": 24, "start": 24,
+}:
+    fail.append(f"spacing.playerPaddingDp {spacing.get('playerPaddingDp')} != contract 28/4/24/24")
+if spacing.get("panePaddingHorizontalDp") != 32:
+    fail.append("spacing.panePaddingHorizontalDp != 32")
+if "CircleShape" not in contract.get("shapeFull", ""):
+    fail.append("shapeFull must register CircleShape/percent=50")
+if not re.search(r"\bCircleShape\b", all_code):
+    fail.append("shapeFull: CircleShape not used in code")
+mat = contract.get("material3", {})
+if mat.get("composeBom") != "2026.11.01" or mat.get("material3") != "1.5.0":
+    fail.append(f"material3 lock registration wrong: {mat}")
+toml = (root / "gradle/libs.versions.toml").read_text()
+if 'composeBom = "2026.11.01"' not in toml:
+    fail.append("libs.versions.toml composeBom != contract 2026.11.01")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -343,5 +415,5 @@ print(
     f"({len(via_default)} viaDefault), seed/style/spec exact, "
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
-    "registeredGaps, sync gate wiring"
+    "registeredGaps, sync gate wiring, componentSpecs/typography/spacing"
 )

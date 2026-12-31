@@ -19,6 +19,11 @@ class PlayerPrefs(context: Context) {
         get() = AudioQuality.fromApiValue(prefs.getString(KEY_QUALITY, null))
         set(value) = prefs.edit().putString(KEY_QUALITY, value.apiValue).apply()
 
+    /** 音质自动档（自查 C 段）：开=从无损逐档降，关=手动档。默认关（原版默认标准）。 */
+    var qualityAuto: Boolean
+        get() = prefs.getBoolean(KEY_QUALITY_AUTO, false)
+        set(value) = prefs.edit().putBoolean(KEY_QUALITY_AUTO, value).apply()
+
     var bluetoothLyrics: Boolean
         get() = prefs.getBoolean(KEY_BT_LYRICS, true)
         set(value) = prefs.edit().putBoolean(KEY_BT_LYRICS, value).apply()
@@ -115,10 +120,15 @@ class PlayerPrefs(context: Context) {
             value.take(10).joinToString(",") { it.coerceIn(-1200, 1200).toString() },
         ).apply()
 
-    /** 缓存上限 MB（256/512/1024/2048，0=不限；默认 512）。 */
+    /**
+     * 缓存上限 MB（自查 C 段对合同三档 2/5/10GB，默认 5GB）。
+     * 旧档（256/512/1024/2048/0不限）读时迁移到最近新档：
+     * ≤2048→2048，≤5120→5120，其余（含 0 不限）→10240。
+     */
     var cacheLimitMb: Int
-        get() = prefs.getInt(KEY_CACHE_LIMIT, 512)
-        set(value) = prefs.edit().putInt(KEY_CACHE_LIMIT, value).apply()
+        get() = migrateCacheLimitMb(prefs.getInt(KEY_CACHE_LIMIT, 5120))
+        set(value) = prefs.edit()
+            .putInt(KEY_CACHE_LIMIT, migrateCacheLimitMb(value)).apply()
 
     var syncPlaylists: Boolean
         get() = prefs.getBoolean(KEY_SYNC_PLAYLISTS, true)
@@ -135,6 +145,7 @@ class PlayerPrefs(context: Context) {
 
     private companion object {
         const val KEY_QUALITY = "quality"
+        const val KEY_QUALITY_AUTO = "quality_auto"
         const val KEY_BT_LYRICS = "bluetooth_lyrics_enabled"
         const val KEY_NOTIF_LYRICS = "notification_lyrics_enabled"
         const val KEY_EAS = "eas_enabled"
@@ -159,4 +170,11 @@ class PlayerPrefs(context: Context) {
         const val KEY_ACCOUNT_NICKNAME = "account_nickname"
         const val KEY_ACCOUNT_AVATAR = "account_avatar_url"
     }
+}
+
+/** 缓存上限档位迁移纯逻辑（单测覆盖）。 */
+internal fun migrateCacheLimitMb(raw: Int): Int = when {
+    raw in 1..2048 -> 2048
+    raw in 2049..5120 -> 5120
+    else -> 10240
 }

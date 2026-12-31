@@ -3,6 +3,13 @@
 // 弹窗/底抽屉圆角 28。游客点账号功能 toast 引导登录（无登录门）。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Add
+import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,18 +23,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,22 +73,16 @@ fun AddToPlaylistSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(
-            topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-            topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-        ),
-    ) {
+    // 画布内 overlay 底抽屉（自查 C 段：锚定 1280×720 画布，不贴物理屏）
+    CanvasBottomSheet(onDismiss = onDismiss) {
         Column(
             Modifier
-                .width(Contract.SHEET_WIDTH_DP.dp)
+                .fillMaxWidth()
                 .padding(horizontal = 32.dp, vertical = 16.dp),
         ) {
             Text(
                 "加入歌单",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLargeEmphasized,
             )
             Text(
                 if (songs.size == 1) "「${songs.first().name}」" else "已选 ${songs.size} 首",
@@ -112,7 +107,7 @@ fun AddToPlaylistSheet(
                         },
                         modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
-                        Text("扫码登录")
+                        Text("扫码登录", style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 creating -> {
@@ -120,7 +115,7 @@ fun AddToPlaylistSheet(
                         value = newName,
                         onValueChange = { newName = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("歌单名") },
+                        label = { Text("歌单名", style = MaterialTheme.typography.labelLarge) },
                         singleLine = true,
                         shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
                     )
@@ -130,7 +125,7 @@ fun AddToPlaylistSheet(
                             onClick = { creating = false },
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("取消")
+                            Text("取消", style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
@@ -146,7 +141,7 @@ fun AddToPlaylistSheet(
                             enabled = newName.isNotBlank() && !busy,
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("新建")
+                            Text("新建", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -156,9 +151,9 @@ fun AddToPlaylistSheet(
                         onClick = { creating = true },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Icon(Symbols.Material.Rounded.Filled.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("新建歌单")
+                        Text("新建歌单", style = MaterialTheme.typography.labelLarge)
                     }
                     Spacer(Modifier.height(12.dp))
                     if (editable.isEmpty()) {
@@ -194,6 +189,7 @@ fun AddToPlaylistSheet(
                                     ListItem(
                                         headlineContent = {
                                             Text(
+                                                style = MaterialTheme.typography.titleMedium,
                                                 playlist.title,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -201,6 +197,7 @@ fun AddToPlaylistSheet(
                                         },
                                         supportingContent = {
                                             Text(
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 playlist.songCount?.let { "$it 首" }
                                                     ?: "歌单",
                                             )
@@ -208,10 +205,10 @@ fun AddToPlaylistSheet(
                                         leadingContent = {
                                             if (playlist.isLikedPlaylist) {
                                                 Icon(
-                                                    Icons.Filled.Favorite,
+                                                    Symbols.Material.Rounded.Filled.Favorite,
                                                     contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(28.dp),
+                                                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                                                 )
                                             } else {
                                                 CoverImage(
@@ -229,13 +226,13 @@ fun AddToPlaylistSheet(
                                         },
                                         trailingContent = {
                                             Icon(
-                                                Icons.Filled.ChevronRight,
+                                                Symbols.Material.Rounded.Filled.ChevronRight,
                                                 contentDescription = null,
                                             )
                                         },
                                     )
                                 }
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(2.dp))
                             }
                         }
                     }
@@ -246,7 +243,10 @@ fun AddToPlaylistSheet(
     }
 }
 
-/** 通用确认弹窗（AlertDialog 居中圆角 28，安全确认/登出/清理/删除共用）。 */
+/**
+ * 通用确认弹窗（画布内 overlay 居中圆角 28 宽 440，安全确认/登出/
+ * 清理/删除共用；自查 C 段锚定画布，不再物理屏 AlertDialog）。
+ */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -256,68 +256,110 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = { Text(text) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+    CanvasAlertDialog(onDismiss = onDismiss) {
+        Column(Modifier.padding(24.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(24.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Text(confirmLabel)
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(
+                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                    ),
+                ) {
+                    Text(
+                        dismissLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.height(
+                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                    ),
+                ) {
+                    Text(
+                        confirmLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Text(dismissLabel)
-            }
-        },
-    )
+        }
+    }
 }
 
-/** 新建歌单弹窗（收藏列表页用）。 */
+/** 新建歌单弹窗（画布内 overlay，收藏列表页用）。 */
 @Composable
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
-        title = { Text("新建歌单", fontWeight = FontWeight.Bold) },
-        text = {
+    CanvasAlertDialog(onDismiss = onDismiss) {
+        Column(Modifier.padding(24.dp)) {
+            Text(
+                "新建歌单",
+                style = MaterialTheme.typography.titleLargeEmphasized,
+            )
+            Spacer(Modifier.height(16.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("歌单名") },
+                label = {
+                    Text(
+                        "歌单名",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
-        },
-        confirmButton = {
-            Button(
-                onClick = { onCreate(name) },
-                enabled = name.isNotBlank(),
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+            Spacer(Modifier.height(24.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Text("新建")
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(
+                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                    ),
+                ) {
+                    Text(
+                        "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { onCreate(name) },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.height(
+                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                    ),
+                ) {
+                    Text(
+                        "新建",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Text("取消")
-            }
-        },
-    )
+        }
+    }
 }
 
 /** 字节格式化（云盘容量/缓存占用：GB/MB/KB 一位小数）。 */
@@ -342,7 +384,7 @@ internal fun SettingsSwitchRow(
         headlineContent = {
             Text(title, style = MaterialTheme.typography.titleMedium)
         },
-        supportingContent = { Text(subtitle) },
+        supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
         trailingContent = {
             androidx.compose.material3.Switch(
                 checked = checked,
@@ -367,7 +409,7 @@ internal fun SettingsNavRow(
             headlineContent = {
                 Text(title, style = MaterialTheme.typography.titleMedium)
             },
-            supportingContent = { Text(subtitle) },
+            supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!value.isNullOrEmpty()) {
@@ -378,7 +420,7 @@ internal fun SettingsNavRow(
                         )
                         Spacer(Modifier.width(4.dp))
                     }
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                    Icon(Symbols.Material.Rounded.Filled.ChevronRight, contentDescription = null)
                 }
             },
         )

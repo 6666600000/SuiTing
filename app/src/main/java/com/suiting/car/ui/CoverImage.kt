@@ -2,14 +2,17 @@
 // 失败/无图回退品牌面（surfaceContainer + 音符字形），不留空白假图。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -93,7 +96,7 @@ fun CoverImage(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.Star,
+                Symbols.Material.Rounded.Filled.Star,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.primary,
             )

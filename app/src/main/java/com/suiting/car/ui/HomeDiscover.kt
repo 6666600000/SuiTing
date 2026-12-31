@@ -5,6 +5,18 @@
 // 偏差保留：形状快捷有机 blob 形状（contract.json deviations）。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
+import io.github.hlcaptain.symbols.material.rounded.vectors.Radio
+import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
+import io.github.hlcaptain.symbols.material.rounded.vectors.History
+import io.github.hlcaptain.symbols.material.rounded.vectors.AccountCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
+import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
+import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,15 +43,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -105,7 +113,7 @@ internal suspend fun directPlayPlaylist(
             }
         }
         is KgApiResult.Failure ->
-            onNotice("加载失败 error_code=${r.errorCode ?: r.status}")
+            onNotice("加载失败 错误码 ${r.errorCode ?: r.status}")
     }
 }
 
@@ -179,22 +187,61 @@ fun HomePage(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(32.dp),
+            contentPadding = PaddingValues(
+                horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+                vertical = 24.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        greetingForHour(java.util.Calendar.getInstance()
-                            .get(java.util.Calendar.HOUR_OF_DAY)),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "$accountLabel · ${Contract.SLOGAN}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // 页头 + account_circle 账号入口（v14；rail 无账号键）
+                val account = LocalAccount.current
+                val onOpenLogin = LocalOpenLogin.current
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            greetingForHour(java.util.Calendar.getInstance()
+                                .get(java.util.Calendar.HOUR_OF_DAY)),
+                            style = MaterialTheme.typography
+                                .headlineLargeEmphasized,
+                        )
+                        Text(
+                            "$accountLabel · ${Contract.SLOGAN}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (account?.isLoggedIn == true) {
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.Account,
+                                        title = "账号",
+                                    ),
+                                )
+                            } else {
+                                onOpenLogin()
+                            }
+                        },
+                        modifier = Modifier.size(
+                            Contract.TOUCH_TARGET_MIN_DP.dp,
+                        ),
+                    ) {
+                        Icon(
+                            Symbols.Material.Rounded.Filled.AccountCircle,
+                            contentDescription = "账号",
+                            modifier = Modifier.size(
+                                Contract.ICON_SIZE_LARGE_DP.dp,
+                            ),
+                        )
+                    }
                 }
             }
             when {
@@ -236,11 +283,7 @@ fun HomePage(
                         )
                     }
                     item {
-                        QuickRow(
-                            dailyCount = data.daily?.songs?.size ?: 0,
-                            topSongCount = data.topSongs.size,
-                            openRoute = openRoute,
-                        )
+                        QuickRow(openRoute = openRoute)
                     }
                     if (data.playlists.isNotEmpty()) {
                         item { SectionTitle("推荐歌单") }
@@ -476,16 +519,15 @@ private fun HomeCarousel(
                 ) {
                     Text(
                         item.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        color = coverTextColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         item.subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = coverTextColor(0.92f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -504,10 +546,10 @@ private fun HomeCarousel(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Filled.PlayArrow,
+                            Symbols.Material.Rounded.Filled.PlayArrow,
                             contentDescription = "播放${item.title}",
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                         )
                     }
                 }
@@ -540,40 +582,65 @@ private data class QuickEntry(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val route: ContentRoute,
+    val onClick: () -> Unit,
 )
 
+/**
+ * 首页快捷入口（v14 合同四项，自查 C 段）：我喜欢 favorite /
+ * 私人 FM radio 无限播放（直达 PersonalFm）/ 排行榜 leaderboard
+ * 飙升榜更新 / 最近播放 history 继续上次。我喜欢已登录打开 liked
+ * 歌单、未登录直达登录（不假装有数据）。
+ */
 @Composable
 private fun QuickRow(
-    dailyCount: Int,
-    topSongCount: Int,
     openRoute: (ContentRoute) -> Unit,
 ) {
+    val account = LocalAccount.current
+    val onOpenLogin = LocalOpenLogin.current
     val entries = listOf(
         QuickEntry(
-            "每日推荐",
-            if (dailyCount > 0) "$dailyCount 首" else "为你更新",
-            Icons.Filled.Favorite,
-            ContentRoute(kind = RouteKind.Daily, title = "每日推荐"),
-        ),
+            "我喜欢",
+            "收藏的歌",
+            Symbols.Material.Rounded.Filled.Favorite,
+        ) {
+            val liked = account?.likedPlaylist
+            if (account?.isLoggedIn == true && liked != null) {
+                openRoute(liked.toRoute())
+            } else if (account?.isLoggedIn == true) {
+                openRoute(
+                    ContentRoute(kind = RouteKind.Account, title = "账号"),
+                )
+            } else {
+                onOpenLogin()
+            }
+        },
         QuickEntry(
             "私人 FM",
             "无限播放",
-            Icons.Filled.PlayArrow,
-            ContentRoute(kind = RouteKind.Radio, title = "电台"),
-        ),
+            Symbols.Material.Rounded.Filled.Radio,
+        ) {
+            openRoute(
+                ContentRoute(kind = RouteKind.PersonalFm, title = "私人 FM"),
+            )
+        },
         QuickEntry(
             "排行榜",
-            "官方榜单",
-            Icons.Filled.Star,
-            ContentRoute(kind = RouteKind.RankList, title = "排行榜"),
-        ),
+            "飙升榜更新",
+            Symbols.Material.Rounded.Filled.Leaderboard,
+        ) {
+            openRoute(
+                ContentRoute(kind = RouteKind.RankList, title = "排行榜"),
+            )
+        },
         QuickEntry(
-            "新歌速递",
-            if (topSongCount > 0) "$topSongCount 首" else "最新发布",
-            Icons.Filled.Refresh,
-            ContentRoute(kind = RouteKind.NewSongs, title = "新歌速递"),
-        ),
+            "最近播放",
+            "继续上次",
+            Symbols.Material.Rounded.Filled.History,
+        ) {
+            openRoute(
+                ContentRoute(kind = RouteKind.Recent, title = "最近播放"),
+            )
+        },
     )
     // 有机 blob 形状（已登记偏差保留）：四种不对称圆角轮换
     val blobShapes = listOf(
@@ -588,7 +655,7 @@ private fun QuickRow(
                 modifier = Modifier
                     .weight(1f)
                     .height(Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
-                    .clickable { openRoute(entry.route) },
+                    .clickable { entry.onClick() },
                 shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
@@ -613,8 +680,7 @@ private fun QuickRow(
                     Column {
                         Text(
                             entry.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             maxLines = 1,
                         )
                         Text(
@@ -663,7 +729,7 @@ private fun RecommendedCardItem(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.PlayArrow,
+                        Symbols.Material.Rounded.Filled.PlayArrow,
                         contentDescription = "播放${card.title}",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -673,8 +739,7 @@ private fun RecommendedCardItem(
         Spacer(Modifier.height(8.dp))
         Text(
             card.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -742,7 +807,7 @@ fun DiscoverPage(
             is KgApiResult.Success -> playlists = result.value
             is KgApiResult.Failure -> {
                 playlists = emptyList()
-                error = "歌单加载失败 error_code=${result.errorCode ?: result.status}"
+                error = "歌单加载失败 错误码 ${result.errorCode ?: result.status}"
             }
             null -> {
                 playlists = emptyList()
@@ -764,7 +829,7 @@ fun DiscoverPage(
                 is KgApiResult.Failure -> {
                     albums = emptyList()
                     albumsError =
-                        "专辑加载失败 error_code=${r.errorCode ?: r.status}"
+                        "专辑加载失败 错误码 ${r.errorCode ?: r.status}"
                 }
                 null -> {
                     albums = emptyList()
@@ -784,7 +849,7 @@ fun DiscoverPage(
                 is KgApiResult.Failure -> {
                     singers = emptyList()
                     singersError =
-                        "歌手加载失败 error_code=${r.errorCode ?: r.status}"
+                        "歌手加载失败 错误码 ${r.errorCode ?: r.status}"
                 }
                 null -> {
                     singers = emptyList()
@@ -808,8 +873,7 @@ fun DiscoverPage(
             ) {
                 Text(
                     "发现",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineLargeEmphasized,
                     modifier = Modifier.weight(1f),
                 )
                 FilledTonalButton(
@@ -818,7 +882,7 @@ fun DiscoverPage(
                     },
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Text("排行榜")
+                    Text("排行榜", style = MaterialTheme.typography.labelLarge)
                 }
             }
             // 官方 ButtonGroup 连接组四页签（S40 档，合同 BUTTON_GROUP_HEIGHT_DP）
@@ -1033,8 +1097,7 @@ private fun DiscoverAlbumsTab(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 album.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1108,8 +1171,7 @@ private fun DiscoverSingersTab(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 singer.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1136,8 +1198,7 @@ private fun TagChipRow(
         if (groupName != null) {
             Text(
                 groupName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 modifier = Modifier.width(48.dp),
             )
         }
@@ -1150,13 +1211,12 @@ private fun TagChipRow(
                 FilterChip(
                     selected = selected,
                     onClick = { onSelect(tag) },
-                    label = { Text(tag.name) },
+                    label = { Text(tag.name, style = MaterialTheme.typography.labelLarge) },
                     leadingIcon = if (selected) {
                         { ChipCheckIcon() }
                     } else {
                         null
                     },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 )
             }
         }
@@ -1188,15 +1248,13 @@ private fun FeaturedWideCard(
         ) {
             Text(
                 "$tagName · 精选",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.9f),
+                style = MaterialTheme.typography.labelMediumEmphasized,
+                color = coverTextColor(0.9f),
             )
             Text(
                 playlist.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                color = coverTextColor(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1209,7 +1267,7 @@ private fun FeaturedWideCard(
                 Text(
                     meta,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = coverTextColor(0.92f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1220,18 +1278,18 @@ private fun FeaturedWideCard(
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
                     Icon(
-                        Icons.Filled.PlayArrow,
+                        Symbols.Material.Rounded.Filled.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("播放")
+                    Text("播放", style = MaterialTheme.typography.bodyMedium)
                 }
                 FilledTonalButton(
                     onClick = onShuffle,
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Text("随机")
+                    Text("随机", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

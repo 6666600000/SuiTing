@@ -14,6 +14,8 @@ enum class SongSortMode(val label: String) {
     ByTitle("按歌名"),
     ByArtist("按歌手"),
     ByAlbum("按专辑"),
+    ByDuration("按时长"),
+    ByAddedTime("按添加时间"),
     ;
 
     fun labelWithDefault(defaultLabel: String): String =
@@ -47,6 +49,16 @@ fun List<SongInfo>.sortedByMode(mode: SongSortMode): List<SongInfo> = when (mode
     SongSortMode.ByAlbum -> sortedWith { a, b ->
         PinyinCompare.compare(a.albumName, b.albumName)
     }
+    // 按时长升序（自查 C 段）；时长未知（0）排最后保持原序稳定
+    SongSortMode.ByDuration -> sortedWith(
+        compareBy<SongInfo> { if (it.duration > 0) 0 else 1 }
+            .thenBy { it.duration },
+    )
+    // 按添加时间降序（最近添加在前）；无添加时间排最后保持原序稳定
+    SongSortMode.ByAddedTime -> sortedWith(
+        compareBy<SongInfo> { if (it.addedAtMs != null) 0 else 1 }
+            .thenByDescending { it.addedAtMs ?: Long.MIN_VALUE },
+    )
 }
 
 /** 列表页类别，决定定位/排序/多选矩阵。 */

@@ -6,6 +6,13 @@
 // 偏差保留：有机 blob 背衬、三柱均衡器动画（contract.json deviations）。
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
+import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
+import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
+import io.github.hlcaptain.symbols.material.rounded.vectors.DragHandle
+import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -22,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,13 +39,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,7 +48,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -137,7 +139,12 @@ fun PlayerPane(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            Modifier.fillMaxSize().padding(32.dp),
+            Modifier.fillMaxSize().padding(
+                start = Contract.PLAYER_PADDING_START_DP.dp,
+                end = Contract.PLAYER_PADDING_END_DP.dp,
+                top = Contract.PLAYER_PADDING_TOP_DP.dp,
+                bottom = Contract.PLAYER_PADDING_BOTTOM_DP.dp,
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             CoverWithSwipe(
@@ -152,8 +159,7 @@ fun PlayerPane(
                 Column(Modifier.weight(1f)) {
                     Text(
                         song?.name ?: "随听",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -185,7 +191,7 @@ fun PlayerPane(
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
                     Icon(
-                        if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        if (isFavorite) Symbols.Material.Rounded.Filled.Favorite else Symbols.Material.Rounded.Filled.Favorite,
                         contentDescription = "收藏",
                         tint = if (isFavorite) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,11 +259,12 @@ fun PlayerPane(
                     onClick = { if (!engine.previous()) onNotice("已经是第一首") },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
                     shape = CircleShape,
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Icon(
                         Symbols.Material.Rounded.Filled.SkipPrevious,
                         contentDescription = "上一首",
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
                 Button(
@@ -266,6 +273,8 @@ fun PlayerPane(
                     },
                     modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp),
                     shape = CircleShape,
+                    // 清 contentPadding（自查 C 段：44 图标不被默认内边距挤压）
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Icon(
                         if (state.isPlaying) {
@@ -281,11 +290,12 @@ fun PlayerPane(
                     onClick = { if (!engine.next()) onNotice("已经是最后一首") },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
                     shape = CircleShape,
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Icon(
                         Symbols.Material.Rounded.Filled.SkipNext,
                         contentDescription = "下一首",
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
                 Box {
@@ -293,12 +303,57 @@ fun PlayerPane(
                         onClick = { qualityMenu = true },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text(state.actualQuality?.badge ?: state.quality.badge)
+                        Icon(
+                            Symbols.Material.Rounded.Filled.HighQuality,
+                            contentDescription = null,
+                            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (state.qualityAuto) {
+                                "自动·${state.actualQuality?.badge ?: "…"}"
+                            } else {
+                                state.actualQuality?.badge ?: state.quality.badge
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
-                    DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                    CanvasDropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                        // 自动档 + 当前档勾选（自查 C 段）
+                        CanvasDropdownMenuItem(
+                            text = { Text("自动（无损优先）", style = MaterialTheme.typography.labelLarge) },
+                            leadingIcon = if (state.qualityAuto) {
+                                {
+                                    Icon(
+                                        Symbols.Material.Rounded.Filled.Check,
+                                        contentDescription = "当前档",
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                qualityMenu = false
+                                engine.setQualityAuto(true)
+                                onNotice("音质切到自动（无损优先逐档降）")
+                            },
+                        )
                         AudioQuality.entries.forEach { quality ->
-                            DropdownMenuItem(
-                                text = { Text("${quality.label} ${quality.badge}") },
+                            CanvasDropdownMenuItem(
+                                text = { Text("${quality.label} ${quality.badge}", style = MaterialTheme.typography.labelLarge) },
+                                leadingIcon = if (
+                                    !state.qualityAuto &&
+                                    quality == state.quality
+                                ) {
+                                    {
+                                        Icon(
+                                            Symbols.Material.Rounded.Filled.Check,
+                                            contentDescription = "当前档",
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                                 onClick = {
                                     qualityMenu = false
                                     engine.setQuality(quality)
@@ -317,7 +372,7 @@ fun PlayerPane(
                 ) {
                     Icon(Symbols.Material.Rounded.Filled.QueueMusic, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("队列 ${state.queue.size}")
+                    Text("队列 ${state.queue.size}", style = MaterialTheme.typography.labelLarge)
                 }
                 FilledTonalButton(
                     onClick = {
@@ -325,13 +380,25 @@ fun PlayerPane(
                     },
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Text("歌词")
+                    Icon(
+                        Symbols.Material.Rounded.Filled.Lyrics,
+                        contentDescription = null,
+                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("歌词", style = MaterialTheme.typography.labelLarge)
                 }
                 FilledTonalButton(
                     onClick = { showEqualizer = true },
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Text("音效")
+                    Icon(
+                        Symbols.Material.Rounded.Filled.GraphicEq,
+                        contentDescription = null,
+                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("音效", style = MaterialTheme.typography.labelLarge)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -339,7 +406,8 @@ fun PlayerPane(
                 when {
                     song == null -> "搜索选歌开始播放 · ${Contract.SLOGAN}"
                     state.isBuffering -> "缓冲中…"
-                    else -> "${state.mode.label} · ${state.actualQuality?.label ?: state.quality.label}"
+                    else -> "${state.mode.label} · ${if (state.qualityAuto) "自动" else state.quality.label}" +
+                        (state.actualQuality?.let { "（实际${it.label}）" } ?: "")
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -421,8 +489,7 @@ private fun CoverWithSwipe(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "随听",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineLargeEmphasized,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -514,11 +581,11 @@ private fun WavySeekBar(
 }
 
 /**
- * 队列底抽屉（v14 队列屏 + 空队列屏，ModalBottomSheet 圆角 28、宽 680）：
+ * 队列底抽屉（v14 队列屏 + 空队列屏，画布内 overlay 圆角 28、宽 680）：
  * 定位+多选无排序（队列顺序是信息）、当前曲不可选、批量下一首/移除、
- * 点曲播放不关抽屉、左上返回箭头关闭。
+ * 点曲播放不关抽屉、左上返回箭头关闭；拖拽柄拖动重排（自查 C 段，
+ * 多选模式隐藏拖拽柄，当前曲可拖不打断播放）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(
     engine: PlayerEngine,
@@ -538,16 +605,10 @@ private fun QueueSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(
-            topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-            topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-        ),
-    ) {
+    CanvasBottomSheet(onDismiss = onDismiss) {
         Column(
             Modifier
-                .width(Contract.SHEET_WIDTH_DP.dp)
+                .fillMaxWidth()
                 .padding(horizontal = 32.dp, vertical = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -555,13 +616,12 @@ private fun QueueSheet(
                     onClick = onDismiss,
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "关闭队列")
+                    Icon(Symbols.Material.Rounded.Filled.ArrowBack, contentDescription = "关闭队列")
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         "播放队列",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                     )
                     Text(
                         if (state.queue.isEmpty()) {
@@ -589,7 +649,7 @@ private fun QueueSheet(
                         },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text("定位")
+                        Text("定位", style = MaterialTheme.typography.labelLarge)
                     }
                     TextButton(
                         onClick = {
@@ -598,7 +658,7 @@ private fun QueueSheet(
                         },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
-                        Text(if (selecting) "完成" else "多选")
+                        Text(if (selecting) "完成" else "多选", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -609,7 +669,7 @@ private fun QueueSheet(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.height(420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     itemsIndexed(
                         state.queue,
@@ -617,6 +677,11 @@ private fun QueueSheet(
                     ) { index, song ->
                         val current = index == state.currentIndex
                         val selected = index in selectedIndices
+                        var dragOffsetY by remember(index, song.hash) {
+                            mutableFloatStateOf(0f)
+                        }
+                        val density = LocalDensity.current
+                        val rowHeightPx = with(density) { 74.dp.toPx() }
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable {
                                 if (selecting) {
@@ -634,7 +699,32 @@ private fun QueueSheet(
                                     engine.playAt(index)
                                 }
                             },
-                            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+                            shape = RoundedCornerShape(
+                                topStart = if (index == 0) {
+                                    Contract.SHAPE_LARGE_DP.dp
+                                } else {
+                                    Contract.SHAPE_MEDIUM_DP.dp
+                                },
+                                topEnd = if (index == 0) {
+                                    Contract.SHAPE_LARGE_DP.dp
+                                } else {
+                                    Contract.SHAPE_MEDIUM_DP.dp
+                                },
+                                bottomStart = if (
+                                    index == state.queue.lastIndex
+                                ) {
+                                    Contract.SHAPE_LARGE_DP.dp
+                                } else {
+                                    Contract.SHAPE_MEDIUM_DP.dp
+                                },
+                                bottomEnd = if (
+                                    index == state.queue.lastIndex
+                                ) {
+                                    Contract.SHAPE_LARGE_DP.dp
+                                } else {
+                                    Contract.SHAPE_MEDIUM_DP.dp
+                                },
+                            ),
                             color = if (current) {
                                 MaterialTheme.colorScheme.secondaryContainer
                             } else {
@@ -644,18 +734,20 @@ private fun QueueSheet(
                             ListItem(
                                 headlineContent = {
                                     Text(
+                                        style = if (current) {
+                                            MaterialTheme.typography
+                                                .titleMediumEmphasized
+                                        } else {
+                                            MaterialTheme.typography.titleMedium
+                                        },
                                         song.name,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (current) {
-                                            FontWeight.Bold
-                                        } else {
-                                            FontWeight.Normal
-                                        },
                                     )
                                 },
                                 supportingContent = {
                                     Text(
+                                        style = MaterialTheme.typography.bodyMedium,
                                         if (current) {
                                             "${song.singer} · 当前曲"
                                         } else {
@@ -665,7 +757,71 @@ private fun QueueSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingContent = if (selecting) {
+                                leadingContent = if (!selecting) {
+                                    {
+                                        // 拖拽柄（自查 C 段）：纵向拖动按行高
+                                        // 74dp 换算目标位，松手落位重排。
+                                        Box(
+                                            Modifier
+                                                .size(
+                                                    Contract
+                                                        .TOUCH_TARGET_MIN_DP.dp,
+                                                )
+                                                .offset {
+                                                    IntOffset(
+                                                        0,
+                                                        dragOffsetY.roundToInt(),
+                                                    )
+                                                }
+                                                .pointerInput(index) {
+                                                    detectVerticalDragGestures(
+                                                        onDragEnd = {
+                                                            val delta = (
+                                                                dragOffsetY /
+                                                                    rowHeightPx
+                                                                ).toInt()
+                                                            val target = (
+                                                                index + delta
+                                                                ).coerceIn(
+                                                                    0,
+                                                                    state.queue
+                                                                        .lastIndex,
+                                                                )
+                                                            dragOffsetY = 0f
+                                                            if (target != index) {
+                                                                engine
+                                                                    .moveQueueItem(
+                                                                        index,
+                                                                        target,
+                                                                    )
+                                                                onNotice(
+                                                                    "已移动到第" +
+                                                                        "${target + 1}首",
+                                                                )
+                                                            }
+                                                        },
+                                                        onDragCancel = {
+                                                            dragOffsetY = 0f
+                                                        },
+                                                    ) { change, amount ->
+                                                        change.consume()
+                                                        dragOffsetY += amount
+                                                    }
+                                                },
+                                            contentAlignment =
+                                                Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Symbols.Material.Rounded
+                                                    .Filled.DragHandle,
+                                                contentDescription = "拖动重排",
+                                                tint = MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                } else {
                                     {
                                         Checkbox(
                                             checked = selected,
@@ -690,7 +846,7 @@ private fun QueueSheet(
                                     if (current) {
                                         EqBars(isPlaying = state.isPlaying)
                                     } else {
-                                        Text(formatTime(song.duration.toInt()))
+                                        Text(formatTime(song.duration.toInt()), style = MaterialTheme.typography.bodyMedium)
                                     }
                                 },
                             )
@@ -712,7 +868,7 @@ private fun QueueSheet(
                                 .weight(1f)
                                 .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("下一首")
+                            Text("下一首", style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
@@ -727,7 +883,7 @@ private fun QueueSheet(
                                 .weight(1f)
                                 .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
-                            Text("移除")
+                            Text("移除", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

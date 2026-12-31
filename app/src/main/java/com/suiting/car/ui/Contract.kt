@@ -35,6 +35,10 @@ object Contract {
     const val SHAPE_LARGE_INCREASED_DP = 20
     const val SHAPE_EXTRA_LARGE_DP = 28
 
+    /** 形状阶梯 extraLargeIncreased 32 / extraExtraLarge 48（官方 Expressive 档，自查 C 段补齐）。 */
+    const val SHAPE_EXTRA_LARGE_INCREASED_DP = 32
+    const val SHAPE_EXTRA_EXTRA_LARGE_DP = 48
+
     /** 波浪进度轨高 6dp（设计合同 5–8 档内，S-18 官方 LinearWavyProgressIndicator）。 */
     const val WAVY_TRACK_HEIGHT_DP = 6
 
@@ -76,9 +80,6 @@ object Contract {
     /** 均衡器竖滑杆轨高 300（.eqbar .track height:300，偏差保留竖滑杆）。 */
     const val EQ_TRACK_HEIGHT_DP = 300
 
-    /** 均衡器竖滑杆轨宽 16（.eqbar .track width:16，官方 Slider 粗轨 16）。 */
-    const val EQ_TRACK_WIDTH_DP = 16
-
     /** Switch 52×32（规格07 官方尺寸）。 */
     const val SWITCH_WIDTH_DP = 52
     const val SWITCH_HEIGHT_DP = 32
@@ -113,6 +114,42 @@ object Contract {
 
     /** ButtonGroup 连接组 S 档高 40（官方 Expressive 尺寸档，发现四页签，自查 B 段）。 */
     const val BUTTON_GROUP_HEIGHT_DP = 40
+
+    // 自查 C 段补齐：组件档位/内边距/弹窗抽屉/启动页（v14 规格节 + 官方档）
+    /** SplitButton 高 56（规格07，私人 FM 开始收听+thumb_down）。 */
+    const val SPLIT_BUTTON_HEIGHT_DP = 56
+
+    /** Card 圆角 large 16（规格07）。 */
+    const val CARD_CORNER_DP = 16
+
+    /** Slider 粗轨高 16（规格07 Expressive 粗轨）。 */
+    const val SLIDER_TRACK_HEIGHT_DP = 16
+
+    /** 图标档：标准 24 / 大档 28（规格07 IconButton 大档图标 28）。 */
+    const val ICON_SIZE_DP = 24
+    const val ICON_SIZE_LARGE_DP = 28
+
+    /** 菜单圆角 medium 12（规格07，与 MENU_ROW_HEIGHT_DP 48 成对绑定）。 */
+    const val MENU_CORNER_DP = 12
+
+    /** 弹窗宽 440（v14 .dialog width:440，画布内居中）。 */
+    const val DIALOG_WIDTH_DP = 440
+
+    /** EQ 抽屉高 640（画布内 overlay，入合同不再硬编码）。 */
+    const val EQ_SHEET_HEIGHT_DP = 640
+
+    /** 启动页 blob 120 / 图标 64（v14 启动页屏）。 */
+    const val SPLASH_BLOB_DP = 120
+    const val SPLASH_ICON_DP = 64
+
+    /** 播放器内边距（v14 .player padding:28px 4px 24px 24px）。 */
+    const val PLAYER_PADDING_TOP_DP = 28
+    const val PLAYER_PADDING_END_DP = 4
+    const val PLAYER_PADDING_BOTTOM_DP = 24
+    const val PLAYER_PADDING_START_DP = 24
+
+    /** 内容窗格内边距（v14 .pane padding:24px 32px 24px 28px，横向取 32/28）。 */
+    const val PANE_PADDING_HORIZONTAL_DP = 32
 
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"

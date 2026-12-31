@@ -1,5 +1,15 @@
 package com.suiting.car.ui
 
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Home
+import io.github.hlcaptain.symbols.material.rounded.vectors.Explore
+import io.github.hlcaptain.symbols.material.rounded.vectors.LibraryMusic
+import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
+import io.github.hlcaptain.symbols.material.rounded.vectors.Search
+import io.github.hlcaptain.symbols.material.rounded.vectors.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -33,19 +43,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -194,7 +203,9 @@ fun ScaledCanvas(content: @Composable () -> Unit) {
             maxHeight.value / Contract.CANVAS_HEIGHT_DP,
         ).coerceAtLeast(0.01f)
         CompositionLocalProvider(
-            LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale),
+            // fontScale 锁定 1f（自查 C 段）：同画面优先，系统字体缩放
+            // 不再改变画布内字阶（取舍登记 contract.json registeredGaps）。
+            LocalDensity provides Density(baseDensity.density * scale, 1f),
         ) {
             Surface(
                 modifier = Modifier.size(Contract.CANVAS_WIDTH_DP.dp, Contract.CANVAS_HEIGHT_DP.dp),
@@ -207,11 +218,11 @@ fun ScaledCanvas(content: @Composable () -> Unit) {
 }
 
 private enum class Destination(val label: String, val icon: ImageVector) {
-    Home("首页", Icons.Filled.Home),
-    Discover("发现", Icons.Filled.Star),
-    Search("搜索", Icons.Filled.Search),
-    Library("资料库", Icons.Filled.List),
-    Settings("设置", Icons.Filled.Settings),
+    Home("首页", Symbols.Material.Rounded.Filled.Home),
+    Discover("发现", Symbols.Material.Rounded.Filled.Explore),
+    Search("搜索", Symbols.Material.Rounded.Filled.Search),
+    Library("资料库", Symbols.Material.Rounded.Filled.LibraryMusic),
+    Settings("设置", Symbols.Material.Rounded.Filled.Settings),
 }
 
 /**
@@ -246,7 +257,29 @@ private fun ShellContent(
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var routeStack by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val snackbarHostState = remember { SnackbarHostState() }
     var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        val msg = notice ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = msg,
+            actionLabel = "知道了",
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed ||
+            result == SnackbarResult.Dismissed
+        ) {
+            notice = null
+        }
+    }
+    val overlayState = remember { CanvasOverlayHostState() }
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        // 启动即执行缓存上限（自查 C 段：不只切换档位当下清理）
+        enforceCacheLimit(context, prefs.cacheLimitMb)
+        kotlinx.coroutines.delay(1200)
+        showSplash = false
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 启动自动播放：冷启恢复上次队列，安全确认开则仅启动弹一次
@@ -305,19 +338,16 @@ private fun ShellContent(
         LocalAccount provides account,
         LocalNotice provides { notice = it },
         LocalOpenLogin provides { showLogin = true },
+        LocalCanvasOverlay provides overlayState,
     ) {
+    Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize()) {
         NavigationRail(
             modifier = Modifier.width(Contract.RAIL_WIDTH_DP.dp).fillMaxHeight(),
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-            Spacer(Modifier.height(24.dp))
-            Text(
-                "随听",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            // v14 rail：无标题/无账号键，home/explore/search/
+            // library_music/settings 五项（账号入口在首页页头）。
             Spacer(Modifier.height(24.dp))
             Destination.entries.forEach { dest ->
                 NavigationRailItem(
@@ -329,17 +359,9 @@ private fun ShellContent(
                         routeStack = emptyList()
                     },
                     icon = { Icon(dest.icon, contentDescription = dest.label) },
-                    label = { Text(dest.label) },
+                    label = { Text(dest.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
-            Spacer(Modifier.weight(1f))
-            IconButton(
-                onClick = { showLogin = true },
-                modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Icon(Icons.Filled.Person, contentDescription = "账号登录")
-            }
-            Spacer(Modifier.height(16.dp))
         }
 
         PlayerPane(
@@ -443,47 +465,30 @@ private fun ShellContent(
                     }
                 }
             }
-            // 通知条显隐：高度 fastSpatial + 淡入淡出 fastEffects（小组件档）。
-            var shownNotice by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(notice) {
-                if (notice != null) shownNotice = notice
-            }
-            AnimatedVisibility(
-                visible = notice != null,
-                enter = expandVertically(
-                    animationSpec = motion.fastSpatialSpec(),
-                ) + fadeIn(animationSpec = motion.fastEffectsSpec()),
-                exit = shrinkVertically(
-                    animationSpec = motion.fastSpatialSpec(),
-                ) + fadeOut(animationSpec = motion.fastEffectsSpec()),
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 12.dp),
-                    shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
-                    color = MaterialTheme.colorScheme.inverseSurface,
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            shownNotice.orEmpty(),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                        )
-                        TextButton(onClick = { notice = null }) {
-                            Text(
-                                "知道了",
-                                color = MaterialTheme.colorScheme.inversePrimary,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
+    // 通知条：官方 Snackbar（自查 C 段替自绘条），锚定画布内底部。
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = 32.dp, vertical = 16.dp),
+    ) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+        )
+    }
+    CanvasOverlayHost(overlayState)
+    AnimatedVisibility(
+        visible = showSplash,
+        exit = slideOutHorizontally(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        ) { -it / 12 } + fadeOut(
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        ),
+    ) {
+        SplashScreen()
     }
     startupConfirmSong?.let { songName ->
         ConfirmDialog(
@@ -497,6 +502,61 @@ private fun ShellContent(
             },
             onDismiss = { startupConfirmSong = null },
         )
+    }
+    }
+    }
+}
+
+/**
+ * 启动页 slogan 整屏（v14 .splash，自查 C 段）：blob 120 + music_note 64
+ * + 随听 +「夜航有星，好歌有伴」+ 副文，冷启约 1.2s 后淡出让位主界面。
+ * 系统 splash（themes.xml）只作首帧底色，整屏形态在此画布内完成，
+ * 手机/车机同画面；低版本无系统 splash 时本屏同样成立。
+ */
+@Composable
+private fun SplashScreen() {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Surface(
+                modifier = Modifier.size(Contract.SPLASH_BLOB_DP.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Symbols.Material.Rounded.Filled.MusicNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(Contract.SPLASH_ICON_DP.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "随听",
+                style = MaterialTheme.typography.displaySmallEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "夜航有星，好歌有伴",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "为每一次出发备好歌单",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

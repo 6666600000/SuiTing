@@ -58,6 +58,24 @@ class SongListActionsTest {
     }
 
     @Test
+    fun sortByDurationAndAddedTime() {
+        // 按时长升序，未知时长（0）排最后
+        val byDuration = listOf(
+            SongInfo(name = "长", hash = "a", duration = 300),
+            SongInfo(name = "未知", hash = "b", duration = 0),
+            SongInfo(name = "短", hash = "c", duration = 120),
+        ).sortedByMode(SongSortMode.ByDuration).map { it.name }
+        assertEquals(listOf("短", "长", "未知"), byDuration)
+        // 按添加时间降序（最近在前），无添加时间排最后
+        val byAdded = listOf(
+            SongInfo(name = "旧", hash = "a", addedAtMs = 1_000L),
+            SongInfo(name = "无时间", hash = "b"),
+            SongInfo(name = "新", hash = "c", addedAtMs = 9_000L),
+        ).sortedByMode(SongSortMode.ByAddedTime).map { it.name }
+        assertEquals(listOf("新", "旧", "无时间"), byAdded)
+    }
+
+    @Test
     fun sortMatrixKinds() {
         // 歌单类三者都有；其余只有定位+多选
         assertTrue(SongListKind.Playlist.hasSort)

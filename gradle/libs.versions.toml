@@ -33,8 +33,6 @@ androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", versi
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
-androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 material-kolor-material3 = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
 symbols-material-vectors-rounded = { group = "io.github.hlcaptain", name = "symbols-material-vectors-rounded", version.ref = "symbolsMaterial" }
 

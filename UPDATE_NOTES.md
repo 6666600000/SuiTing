@@ -1,12 +1,12 @@
-## 本版 0.6.0
+## 本版 0.7.0
 
-随听批 5（最后一批）：经典半屏歌词 + 全量审计收尾。
+随听自查全修收尾（A+B+C 段合版）：对照自查中/低严重度全项落地，动效表述更正。
 
-- 经典半屏歌词页：点左播放器「歌词」进入右内容窗格歌词页（左播放器与导航不动，全屏歌词已砍、无样式选择）；当前行 30sp 强调字重逐字高亮（已唱主色、未唱常色，KRC 逐字时间加权，LRC 按行线性推进），相邻行/远行透明度分级，行推进弹簧跟随，手动滚动暂停跟随并可「回到当前行」。
-- 翻译/音译副行：KRC [language:] 变体轨按原版逐行解析（原始行号直挂、时间戳/最近/序列对齐兜底、声明头行滤除），LRC 同时间戳第二行并入翻译；页头翻译开关与设置页歌词翻译同一数据源。
-- 点行跳转到该行；底部偏移工具栏 -0.5s/重置/+0.5s，与设置页歌词偏移联动（±20s 钳制）；页头调节菜单切换歌词字号 70%–150%，与设置页字号联动。
-- 歌词状态同构：加载中、无歌词（纯音乐，请欣赏）、加载失败带错误信息与重新加载、未播放空态；切歌自动重新拉取，失败可重试。
-- 全量状态同构审计：空/加载/错误统一为共享组件（图标盒+标题+副文+tonal 重新加载，加载用官方 LoadingIndicator），补齐资料库收藏歌单/专辑/关注歌手与加入歌单抽屉、搜索的错误态（此前只弹提示或误报暂无），队列空态换同构；假控件与占位文案清零（登录不可用文案改用户语言）。
-- 歌词解析对原版逐行：逐字时间、行时长、[offset:] 相加口径、空行跳过与间奏空档判定（蓝牙/通知歌词空档恢复歌名）；模拟响应单测覆盖逐字、翻译/音译变体、同戳合并、已唱比例与双开关矩阵。
-- 审计收尾：R8 keep 规则补齐（Gson 模型/session 落盘）、键盘 adjustResize、动效令牌按设计稿 MotionScheme 数值同值落地（spatial/effects 双轨）；30 条自查对照表见 docs/audit-2026-12-30-30items.md。
-- 待实机：逐字高亮跟随与点行跳转、翻译副行真实数据、偏移/字号联动、歌词加载失败重试、状态同构各页观感、LoadingIndicator 形态。
+- 动效：Material Expressive 原生六档（MaterialExpressiveTheme + MotionScheme.expressive()，spatial/effects 双轨），删自研动效令牌；换页 AnimatedContent、歌词 alpha 走 effects 轨、同步开关真停、发现四页签（歌单/专辑/歌手/电台）、艺人关注状态读真数据（写接口/粉丝/相似原版无接口，登记缺口不做假按钮）。
+- 搜索与列表：官方 SearchBar（搜索页/详情内搜/设置搜索）、FilterChip 官方 32+48 占位、历史删除触控 ≥48、联想类型图标+副标题+north_west 填词、歌曲行官方 SegmentedListItem 分段圆角组外 16 内 12 行间 2。
+- 视觉统一：图标单库 Material Symbols Rounded 实心（清双源与描边收藏）、emphasized 字阶替手加 Bold、Text 显式 style、手填遮罩/白字改 scrim/inverseOnSurface 角色（封面压字与二维码白卡登记例外）、形状补 32/48/full、阴影官方阶、菜单圆角 12 行高 48、LoadingIndicator 单实现、通知条官方 Snackbar。
+- 画布与启动：弹窗/底抽屉锚定 1280×720 画布内 overlay（EQ 抽屉高入合同）、启动 slogan 整屏「夜航有星，好歌有伴」、fontScale 锁定 1f 同画面、Rail 图标对合同无标题/账号键、播放器内边距对稿、播放/侧键清 contentPadding。
+- 屏级补齐：首页快捷入口四项对合同（我喜欢/私人 FM 直达/排行榜/最近播放）、排行榜两级+前三名 tertiary、电台 SplitButton+thumb_down（本地不喜欢切下一首，原版无写接口）、排序补按时长/按添加时间、队列拖拽重排、游客整屏+磁贴直达登录+游客也能听、音质自动档+当前档勾选、存储上限 2/5/10GB ButtonGroup（旧档迁移，启动/进页清理）、设置搜索过滤。
+- 安全与错误态：cleartext 收窄 login.user.kugou.com 与 www2.kugou.kugou.com 两域名 networkSecurityConfig、错误态标题去原始串（错误码降副文）、IME adjustResize 登记。
+- 合同门禁：形状 32/48/full、ButtonGroup/SplitButton/按钮档/Card 圆角/Slider 轨/图标档/字阶表/内边距进 contract.json 并由 check_contract 对官方真值表校验；material3 锁定 1.5.0（BOM 2026.11.01）登记。
+- 待实机：inset/dock、SearchBar 输入法、画布 overlay 手机竖屏位置、队列拖拽、音质自动降档、cleartext 后封面/播放域名、游客推荐、排行榜两级数据、存储清理、启动页、Snackbar、fontScale 锁定观感。
