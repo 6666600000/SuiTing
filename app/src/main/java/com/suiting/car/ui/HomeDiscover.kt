@@ -594,6 +594,20 @@ internal fun carouselTargetWeight(offset: Int): Float = when (offset) {
 }
 
 /**
+ * 形变弹簧安全钳制（纯函数，单测覆盖）：expressive spatial
+ * 弹簧阻尼 <1 必过冲，目标 0 时权重/间距会冲到负值。权重
+ * 负值 Row 直接抛、间距负值 padding 抛
+ * IllegalArgumentException「Padding must be non-negative」——
+ * 0.7.13 滑动一次闪退根因（gap 12→0 过冲约 -0.18dp 未钳制）。
+ * 凡弹簧动画值进 weight/padding 前必须过此钳制。
+ */
+internal fun carouselSafeWeight(animated: Float): Float =
+    animated.coerceAtLeast(0.0001f)
+
+internal fun carouselSafeGapDp(animated: Float): Float =
+    animated.coerceAtLeast(0f)
+
+/**
  * 首页轮播（v14 .carousel 高216 gap12）：主卡 flex1.9 + 两张
  * small flex.62 露出，圆角28；主卡左上 12sp letter-spacing 标签、
  * 标题26/800 left24 bottom20、副14、播放钮56 right16 bottom16；
@@ -714,9 +728,9 @@ private fun HomeCarousel(
                     .coerceIn(0f, 1f)
                 Box(
                     Modifier
-                        .weight(weight.coerceAtLeast(0.0001f))
+                        .weight(carouselSafeWeight(weight))
                         .fillMaxSize()
-                        .padding(end = gap.dp),
+                        .padding(end = carouselSafeGapDp(gap).dp),
                 ) {
                     Box(
                         Modifier

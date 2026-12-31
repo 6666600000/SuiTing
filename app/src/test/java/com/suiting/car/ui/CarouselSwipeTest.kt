@@ -48,6 +48,34 @@ class CarouselSwipeTest {
     }
 
     @Test
+    fun springOvershootNeverGoesNegative() {
+        // 0.7.13 闪退回归：expressive spatial 弹簧阻尼<1，
+        // gap 12→0 过冲约 -0.18dp，未钳制 padding 抛
+        // IllegalArgumentException 滑动一次即崩。
+        assertEquals(0f, carouselSafeGapDp(-0.18f), 0.0001f)
+        assertEquals(0f, carouselSafeGapDp(-12f), 0.0001f)
+        assertEquals(6f, carouselSafeGapDp(6f), 0.0001f)
+        assertEquals(12.18f, carouselSafeGapDp(12.18f), 0.0001f)
+        assertTrue(carouselSafeWeight(-0.03f) > 0f)
+        assertEquals(1.9f, carouselSafeWeight(1.9f), 0.0001f)
+    }
+
+    @Test
+    fun swipeThenWeightsStaySafeForEveryIndex() {
+        // 滑动后每个索引下全部卡片目标权重/间距经钳制恒合法。
+        for (size in 2..5) {
+            for (main in 0 until size) {
+                val next = carouselSwipeTarget(main, size, -80f, threshold)!!
+                for (item in 0 until size) {
+                    val offset = (item - next + size) % size
+                    assertTrue(carouselSafeWeight(carouselTargetWeight(offset)) > 0f)
+                    assertTrue(carouselSafeGapDp(if (offset in 0..1) 12f else 0f) >= 0f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun singleItemNeverSwitches() {
         assertNull(carouselSwipeTarget(0, 1, -200f, threshold))
         assertNull(carouselSwipeTarget(0, 1, 200f, threshold))

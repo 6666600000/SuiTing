@@ -438,6 +438,14 @@ if "\"carouselCardWeight\"" not in home_discover \
         or "carouselTargetWeight" not in home_discover \
         or "defaultSpatialSpec" not in home_discover:
     fail.append("home carousel must morph card weights (carouselCardWeight + carouselTargetWeight + spatial spring)")
+# 轮播弹簧过冲钳制门禁（0.7.14）：spatial 弹簧阻尼<1 过冲负值，
+# gap 未钳制进 padding 抛 IllegalArgumentException 滑动闪退
+# （0.7.13 实机）。weight/padding 必须过 carouselSafe* 钳制，
+# 禁裸 gap.dp / 裸 weight(weight)。
+if "carouselSafeGapDp(gap).dp" not in home_discover \
+        or "carouselSafeWeight(weight)" not in home_discover \
+        or "padding(end = gap.dp)" in home_discover:
+    fail.append("carousel spring values must be clamped (carouselSafeWeight/carouselSafeGapDp), raw gap.dp crashes on overshoot")
 player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
 if "\"coverCrossfade\"" not in player_pane:
     fail.append("cover switch must crossfade (coverCrossfade), no hard swap")
