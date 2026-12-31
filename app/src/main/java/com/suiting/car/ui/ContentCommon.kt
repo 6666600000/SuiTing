@@ -23,11 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -146,57 +150,121 @@ fun SectionTitle(
     }
 }
 
+/**
+ * 空/加载/错误状态同构（v14 状态屏：只占内容窗格，图标盒 72 extraLarge
+ * + 标题 20 + 副文 14 + tonal 重试 52）。全页/二级页/弹窗/歌词页共用
+ * 这一套，不许各页自创状态形态（批5 全量审计）。
+ */
+@Composable
+private fun StateScaffold(
+    title: String,
+    subtitle: String?,
+    icon: @Composable () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        icon()
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (!subtitle.isNullOrEmpty()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        action?.invoke()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoadingState(text: String = "正在加载…") {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        CircularProgressIndicator()
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    StateScaffold(
+        title = text,
+        subtitle = null,
+        icon = {
+            Surface(
+                modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
+                shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    LoadingIndicator(modifier = Modifier.size(36.dp))
+                }
+            }
+        },
+    )
 }
 
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-        FilledTonalButton(
-            onClick = onRetry,
-            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-        ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("重试")
-        }
-    }
+    StateScaffold(
+        title = message,
+        subtitle = "播放不受影响，检查网络后重试",
+        icon = {
+            Surface(
+                modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
+                shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.CloudOff,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+        },
+        action = {
+            FilledTonalButton(
+                onClick = onRetry,
+                modifier = Modifier.height(52.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("重新加载")
+            }
+        },
+    )
 }
 
 @Composable
-fun EmptyState(text: String) {
-    Box(
-        Modifier.fillMaxWidth().padding(vertical = 48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+fun EmptyState(text: String, subtitle: String? = null) {
+    StateScaffold(
+        title = text,
+        subtitle = subtitle,
+        icon = {
+            Surface(
+                modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
+                shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+        },
+    )
 }
 
 /**

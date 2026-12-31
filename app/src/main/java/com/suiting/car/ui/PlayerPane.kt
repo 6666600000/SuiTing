@@ -1,6 +1,6 @@
 // 左固定播放器（批2 接真）：真封面/真进度/真控制、封面横滑切歌、
 // 官方 LinearWavyProgressIndicator 波浪进度（S-18，轨高 6dp 在设计合同
-// 5–8 档内）、队列底抽屉、音质档位菜单、歌词行列表。
+// 5–8 档内）、队列底抽屉、音质档位菜单；歌词按钮开内容窗格半屏页。
 // 规格：music-md3ex-car-design-v14.html 规格节 07/08（封面切歌 spatial
 // default 横滑跟手松手落位；波浪已播 primary、未播 secondaryContainer）。
 // 偏差保留：有机 blob 背衬、三柱均衡器动画（contract.json deviations）。
@@ -98,7 +98,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
+fun PlayerPane(
+    engine: PlayerEngine,
+    onNotice: (String) -> Unit,
+    onOpenLyrics: () -> Unit,
+) {
     val state by engine.state.collectAsState()
     val song = state.current
     val account = LocalAccount.current
@@ -108,7 +112,6 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
     var isFavorite by remember(song?.hash) { mutableStateOf(false) }
     var favoriteBusy by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
-    var showLyrics by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var qualityMenu by remember { mutableStateOf(false) }
 
@@ -189,7 +192,7 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
                     )
                 }
             }
-            // 当前歌词行（准时行；经典半屏歌词页批5）
+            // 当前歌词行（准时行；经典半屏歌词页见 LyricPage）
             val currentLine = LyricParser.lineAt(
                 state.lyricLines,
                 state.positionMs + state.lyricOffsetMs,
@@ -317,7 +320,9 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
                     Text("队列 ${state.queue.size}")
                 }
                 FilledTonalButton(
-                    onClick = { showLyrics = true },
+                    onClick = {
+                        if (song == null) onNotice("先选一首歌再看歌词") else onOpenLyrics()
+                    },
                     modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
                     Text("歌词")
@@ -356,9 +361,6 @@ fun PlayerPane(engine: PlayerEngine, onNotice: (String) -> Unit) {
             onNotice = onNotice,
             onDismiss = { showEqualizer = false },
         )
-    }
-    if (showLyrics) {
-        LyricSheet(engine = engine, onDismiss = { showLyrics = false })
     }
 }
 
@@ -599,22 +601,7 @@ private fun QueueSheet(
             }
             Spacer(Modifier.height(16.dp))
             if (state.queue.isEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "队列是空的",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "点任意歌曲开始播放",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyState(text = "队列是空的", subtitle = "点任意歌曲开始播放")
             } else {
                 LazyColumn(
                     state = listState,
@@ -738,106 +725,6 @@ private fun QueueSheet(
                                 .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
                             Text("移除")
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LyricSheet(engine: PlayerEngine, onDismiss: () -> Unit) {
-    val state by engine.state.collectAsState()
-    val context = LocalContext.current
-    val prefs = remember { PlayerPrefs(context) }
-    val adjustedPosition = state.positionMs + state.lyricOffsetMs
-    val listState = rememberLazyListState()
-    // 双语歌词：同时间戳第二行视为翻译行（翻译开关控制显示）
-    val grouped = remember(state.lyricLines) {
-        state.lyricLines.groupBy { it.timeMs }.entries
-            .sortedBy { it.key }
-            .map { (time, lines) ->
-                Triple(time, lines.first().text, lines.getOrNull(1)?.text)
-            }
-    }
-    val currentGroup = grouped.indexOfLast { it.first <= adjustedPosition }
-    LaunchedEffect(currentGroup) {
-        if (currentGroup >= 0) {
-            listState.animateScrollToItem((currentGroup - 2).coerceAtLeast(0))
-        }
-    }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(
-            topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-            topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-        ),
-    ) {
-        Column(
-            Modifier
-                .width(Contract.SHEET_WIDTH_DP.dp)
-                .padding(horizontal = 32.dp, vertical = 16.dp),
-        ) {
-            Text(
-                state.current?.name ?: "歌词",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(16.dp))
-            if (grouped.isEmpty()) {
-                Text(
-                    "暂无歌词",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LazyColumn(state = listState, modifier = Modifier.height(420.dp)) {
-                    itemsIndexed(grouped) { index, (timeMs, text, translation) ->
-                        val current = index == currentGroup
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { engine.seekTo(timeMs) }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                text.ifEmpty { "·" },
-                                style = (
-                                    if (current) {
-                                        MaterialTheme.typography.titleMedium
-                                    } else {
-                                        MaterialTheme.typography.bodyMedium
-                                    }
-                                    ).copy(
-                                    fontSize = (
-                                        if (current) {
-                                            MaterialTheme.typography.titleMedium.fontSize
-                                        } else {
-                                            MaterialTheme.typography.bodyMedium.fontSize
-                                        }
-                                        ) * prefs.lyricFontScale,
-                                ),
-                                fontWeight = if (current) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                },
-                                color = if (current) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            if (prefs.lyricTranslation && !translation.isNullOrEmpty()) {
-                                Text(
-                                    translation,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }

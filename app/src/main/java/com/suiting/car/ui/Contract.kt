@@ -86,6 +86,28 @@ object Contract {
     /** 菜单行高 48（规格07 菜单圆角 12、行高 48）。 */
     const val MENU_ROW_HEIGHT_DP = 48
 
+    // 批5 经典半屏歌词/状态屏数值（v14 .lyricpane/.pane-head/.toolbar CSS）
+    /** 非当前歌词行 21sp（.lyricpane p），字号设置 70–150% 缩放。 */
+    const val LYRIC_LINE_FONT_SP = 21
+    /** 当前歌词行 30sp 强调字重（.lyricpane p.cur，规格06 强调 +200）。 */
+    const val LYRIC_CURRENT_FONT_SP = 30
+    /** 翻译副行 15sp（.lyricpane p .tr）。 */
+    const val LYRIC_TRANSLATION_FONT_SP = 15
+    /** 歌词窗格横向内边距 24（.lyricpane padding 0 24）。 */
+    const val LYRIC_PANE_PADDING_DP = 24
+    /** 歌词行间距 6（.lyricpane gap:6）。 */
+    const val LYRIC_LINE_GAP_DP = 6
+    /** 偏移步进 500ms（歌词屏工具栏 -0.5s/+0.5s，原版 kLyricOffsetStep）。 */
+    const val LYRIC_OFFSET_STEP_MS = 500
+    /** 空/错误态图标盒 72（状态屏 loadshape，extraLarge 圆角容器）。 */
+    const val STATE_ICON_BOX_DP = 72
+    /** 内容窗格页头 min-height 56（.pane-head）。 */
+    const val PANE_HEAD_MIN_HEIGHT_DP = 56
+    /** 工具栏 min-height 56（.toolbar）。 */
+    const val TOOLBAR_MIN_HEIGHT_DP = 56
+    /** 大档图标按钮 56（.iconbtn.large，图标 28）。 */
+    const val ICON_BUTTON_LARGE_DP = 56
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

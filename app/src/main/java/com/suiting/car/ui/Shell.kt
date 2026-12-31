@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,27 +22,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +44,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -208,6 +199,7 @@ private fun ShellContent(
     val destination = Destination.entries
         .firstOrNull { it.name == destinationName } ?: Destination.Home
     var showLogin by rememberSaveable { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     var routeStack by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var notice by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -255,11 +247,14 @@ private fun ShellContent(
     }
     fun goBack() {
         when {
+            showLyrics -> showLyrics = false
             showLogin -> showLogin = false
             routeStack.isNotEmpty() -> routeStack = routeStack.dropLast(1)
         }
     }
-    BackHandler(enabled = showLogin || routeStack.isNotEmpty()) { goBack() }
+    BackHandler(
+        enabled = showLyrics || showLogin || routeStack.isNotEmpty(),
+    ) { goBack() }
 
     CompositionLocalProvider(
         LocalAccount provides account,
@@ -281,10 +276,11 @@ private fun ShellContent(
             Spacer(Modifier.height(24.dp))
             Destination.entries.forEach { dest ->
                 NavigationRailItem(
-                    selected = destination == dest && !showLogin && currentRoute == null,
+                    selected = destination == dest && !showLogin && !showLyrics && currentRoute == null,
                     onClick = {
                         destinationName = dest.name
                         showLogin = false
+                        showLyrics = false
                         routeStack = emptyList()
                     },
                     icon = { Icon(dest.icon, contentDescription = dest.label) },
@@ -301,10 +297,21 @@ private fun ShellContent(
             Spacer(Modifier.height(16.dp))
         }
 
-        PlayerPane(engine = engine, onNotice = { notice = it })
+        PlayerPane(
+            engine = engine,
+            onNotice = { notice = it },
+            onOpenLyrics = { showLyrics = true },
+        )
 
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (showLogin) {
+            if (showLyrics) {
+                // 批5 经典半屏歌词：只占内容窗格，左播放器与导航不动
+                LyricPage(
+                    engine = engine,
+                    onBack = { showLyrics = false },
+                    onNotice = { notice = it },
+                )
+            } else if (showLogin) {
                 LoginScreen(
                     gateway = gateway,
                     onBack = { showLogin = false },

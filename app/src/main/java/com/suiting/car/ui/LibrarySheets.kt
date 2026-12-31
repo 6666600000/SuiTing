@@ -162,11 +162,16 @@ fun AddToPlaylistSheet(
                     }
                     Spacer(Modifier.height(12.dp))
                     if (editable.isEmpty()) {
-                        Text(
-                            if (account.loading) "正在同步歌单…" else "暂无可加入的歌单，先新建一个",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        when {
+                            account.loading -> LoadingState("正在同步歌单…")
+                            account.error != null -> ErrorState(account.error!!) {
+                                scope.launch { account.refreshAll() }
+                            }
+                            else -> EmptyState(
+                                text = "暂无可加入的歌单",
+                                subtitle = "先新建一个歌单",
+                            )
+                        }
                     } else {
                         LazyColumn(Modifier.height(360.dp)) {
                             items(editable, key = { it.id }) { playlist ->

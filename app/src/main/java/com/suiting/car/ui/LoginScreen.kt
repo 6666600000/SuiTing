@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
  * 登录屏（内容窗格内，规格：music-md3ex-car-design-v14.html 登录屏）。
  * 二维码白卡 300dp（Contract.QR_CARD_DP，白底保证扫码对比度，深浅主题一致），
  * 状态全覆盖：取码中/待扫/待确认/过期/成功/失败（错误码露出）。
- * [gateway] 为 null 时明示批1骨架未接网络，游客跳过与返回仍真实可用。
+ * [gateway] 为 null 时明示登录暂不可用，游客跳过与返回仍真实可用。
  */
 @Composable
 fun LoginScreen(
@@ -397,7 +397,7 @@ private fun MobileLoginDialog(
 }
 
 private fun statusText(state: LoginState, gatewayMissing: Boolean): String = when {
-    gatewayMissing -> "登录网络未接入（批1骨架）"
+    gatewayMissing -> "登录暂不可用，请稍后重试"
     state is LoginState.Idle -> "准备登录…"
     state is LoginState.LoadingKey ->
         if (state.failures > 0) "取二维码失败，退避重试中（第 ${state.failures} 次）" else "正在获取二维码…"
@@ -449,7 +449,7 @@ private fun QrWhiteCard(state: LoginState, gatewayMissing: Boolean) {
         Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             when {
                 gatewayMissing -> Text(
-                    "批1骨架\n登录网络未接入",
+                    "登录暂不可用\n请稍后重试",
                     color = Color.DarkGray,
                     style = MaterialTheme.typography.titleMedium,
                 )

@@ -68,6 +68,9 @@ enum class PlayMode(val label: String) {
     }
 }
 
+/** 歌词加载状态（批5 半屏歌词页空/加载/错误同构，状态屏口径）。 */
+enum class LyricStatus { Idle, Loading, Ready, None, Error }
+
 data class PlayerUiState(
     val queue: List<SongInfo> = emptyList(),
     val currentIndex: Int = -1,
@@ -84,6 +87,8 @@ data class PlayerUiState(
     val lyricOffsetMs: Long = 0L,
     val easEnabled: Boolean = true,
     val lyricLines: List<LyricLine> = emptyList(),
+    val lyricStatus: LyricStatus = LyricStatus.Idle,
+    val lyricError: String? = null,
     val error: String? = null,
 ) {
     val current: SongInfo? get() = queue.getOrNull(currentIndex)
@@ -237,7 +242,11 @@ class PlayerEngine(
             ensureServiceStarted()
         }
         _state.update {
-            it.copy(queue = songs, currentIndex = index, error = null, lyricLines = emptyList())
+            it.copy(
+                queue = songs, currentIndex = index, error = null,
+                lyricLines = emptyList(), lyricStatus = LyricStatus.Idle,
+                lyricError = null,
+            )
         }
         saveQueueSnapshot(positionMs)
         onTrackChanged()
@@ -581,7 +590,12 @@ class PlayerEngine(
             _state.update { it.copy(currentIndex = index) }
             _state.value.current
         } ?: return
-        _state.update { it.copy(lyricLines = emptyList(), actualQuality = null) }
+        _state.update {
+            it.copy(
+                lyricLines = emptyList(), actualQuality = null,
+                lyricStatus = LyricStatus.Loading, lyricError = null,
+            )
+        }
         libraryStore.recordPlayed(song)
         saveQueueSnapshot()
         applyEqualizer()
@@ -591,14 +605,36 @@ class PlayerEngine(
         fetchLyric(song)
     }
 
+    /** 歌词页错误态重试：当前曲重新拉取（批5）。 */
+    fun retryLyric() {
+        val song = _state.value.current ?: return
+        _state.update {
+            it.copy(lyricStatus = LyricStatus.Loading, lyricError = null)
+        }
+        fetchLyric(song)
+    }
+
     private fun fetchLyric(song: SongInfo) {
         lyricJobHash = song.hash
         scope.launch(Dispatchers.IO) {
-            val text = runCatching { SongApi.fetchLyricText(kgClientRef, song) }.getOrNull()
-            val lines = text?.let { LyricParser.parse(it) } ?: emptyList()
+            val result = runCatching { SongApi.fetchLyricText(kgClientRef, song) }
+            val lines = result.getOrNull()?.let { LyricParser.parse(it) } ?: emptyList()
+            val failure = result.exceptionOrNull()
             launch(Dispatchers.Main) {
                 if (lyricJobHash == song.hash && _state.value.current?.hash == song.hash) {
-                    _state.update { it.copy(lyricLines = lines) }
+                    _state.update {
+                        it.copy(
+                            lyricLines = lines,
+                            lyricStatus = when {
+                                lines.isNotEmpty() -> LyricStatus.Ready
+                                failure != null -> LyricStatus.Error
+                                else -> LyricStatus.None
+                            },
+                            lyricError = failure?.message?.takeIf { msg ->
+                                msg.isNotBlank()
+                            },
+                        )
+                    }
                     syncMetadata(force = true)
                     pushEasState()
                 }

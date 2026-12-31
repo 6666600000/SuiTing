@@ -20,6 +20,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class KgUpstreamException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 object KgTransport {
+    /** 响应体上限 16MB（S-04：原版无上限，车机内存小，超限走失败分支不 OOM）。 */
+    const val MAX_RESPONSE_BYTES = 16L * 1024 * 1024
+
     private val gson = GsonBuilder().disableHtmlEscaping().create()
 
     /** transport.rs now_secs。 */
@@ -171,7 +174,15 @@ object KgTransport {
         val bytes = withContext(Dispatchers.IO) {
             try {
                 client.newCall(builder.build()).execute().use { resp ->
-                    resp.body?.bytes() ?: ByteArray(0)
+                    val body = resp.body ?: return@use ByteArray(0)
+                    val source = body.source()
+                    source.request(MAX_RESPONSE_BYTES + 1)
+                    if (source.buffer.size > MAX_RESPONSE_BYTES) {
+                        throw KgUpstreamException(
+                            "响应体超过上限 ${MAX_RESPONSE_BYTES / 1024 / 1024}MB",
+                        )
+                    }
+                    source.buffer.readByteArray()
                 }
             } catch (e: Exception) {
                 throw KgUpstreamException("HTTP 发送失败: ${e.message}", e)

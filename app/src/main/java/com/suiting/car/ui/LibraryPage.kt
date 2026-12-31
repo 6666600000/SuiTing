@@ -482,6 +482,8 @@ private fun CollectedPlaylistsPage(
                 EmptyState("登录后同步收藏歌单")
             account.loading && created.isEmpty() && collected.isEmpty() ->
                 LoadingState("正在同步歌单…")
+            account.error != null && created.isEmpty() && collected.isEmpty() ->
+                ErrorState(account.error!!) { scope.launch { account.refreshAll() } }
             created.isEmpty() && collected.isEmpty() ->
                 EmptyState("暂无歌单，点右上新建")
             else -> LazyColumn(
@@ -632,6 +634,8 @@ private fun CollectedAlbumsPage(
         when {
             account == null || !account.isLoggedIn -> EmptyState("登录后同步收藏专辑")
             account.loading && albums.isEmpty() -> LoadingState("正在同步…")
+            account.error != null && albums.isEmpty() ->
+                ErrorState(account.error!!) { scope.launch { account.refreshAll() } }
             albums.isEmpty() -> EmptyState("暂无收藏专辑")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
@@ -826,6 +830,7 @@ private fun FollowsPage(
     openRoute: (ContentRoute) -> Unit,
 ) {
     val account = LocalAccount.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (account != null && account.isLoggedIn && account.follows.isEmpty()) {
             account.refreshAll()
@@ -842,6 +847,8 @@ private fun FollowsPage(
         when {
             account == null || !account.isLoggedIn -> EmptyState("登录后同步关注歌手")
             account.loading && follows.isEmpty() -> LoadingState("正在同步…")
+            account.error != null && follows.isEmpty() ->
+                ErrorState(account.error!!) { scope.launch { account.refreshAll() } }
             follows.isEmpty() -> EmptyState("暂无关注歌手")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(4),

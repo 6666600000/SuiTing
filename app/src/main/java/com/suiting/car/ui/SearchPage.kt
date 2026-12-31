@@ -98,6 +98,7 @@ fun SearchPage(
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchedKeyword by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     var songs by remember { mutableStateOf<List<SongInfo>>(emptyList()) }
     var playlists by remember { mutableStateOf<List<PlaylistSummary>>(emptyList()) }
     var albums by remember { mutableStateOf<List<SearchAlbumResult>>(emptyList()) }
@@ -116,6 +117,7 @@ fun SearchPage(
         suggestions = emptyList()
         history = historyStore.add(keyword)
         searching = true
+        searchError = null
         scope.launch {
             val client = engine.kgClientRef
             when (targetTab) {
@@ -127,9 +129,14 @@ fun SearchPage(
                             songs = r.value
                             if (songs.isEmpty()) onNotice("没有找到「$keyword」")
                         }
-                        is KgApiResult.Failure ->
-                            onNotice("搜索失败 error_code=${r.errorCode ?: r.status}")
-                        null -> onNotice("搜索失败，检查网络后重试")
+                        is KgApiResult.Failure -> {
+                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            onNotice(searchError!!)
+                        }
+                        null -> {
+                            searchError = "搜索失败，检查网络后重试"
+                            onNotice(searchError!!)
+                        }
                     }
                 }
                 SearchTab.Playlist -> {
@@ -140,9 +147,14 @@ fun SearchPage(
                             playlists = r.value
                             if (playlists.isEmpty()) onNotice("没有找到歌单「$keyword」")
                         }
-                        is KgApiResult.Failure ->
-                            onNotice("搜索失败 error_code=${r.errorCode ?: r.status}")
-                        null -> onNotice("搜索失败，检查网络后重试")
+                        is KgApiResult.Failure -> {
+                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            onNotice(searchError!!)
+                        }
+                        null -> {
+                            searchError = "搜索失败，检查网络后重试"
+                            onNotice(searchError!!)
+                        }
                     }
                 }
                 SearchTab.Album -> {
@@ -153,9 +165,14 @@ fun SearchPage(
                             albums = r.value
                             if (albums.isEmpty()) onNotice("没有找到专辑「$keyword」")
                         }
-                        is KgApiResult.Failure ->
-                            onNotice("搜索失败 error_code=${r.errorCode ?: r.status}")
-                        null -> onNotice("搜索失败，检查网络后重试")
+                        is KgApiResult.Failure -> {
+                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            onNotice(searchError!!)
+                        }
+                        null -> {
+                            searchError = "搜索失败，检查网络后重试"
+                            onNotice(searchError!!)
+                        }
                     }
                 }
                 SearchTab.Artist -> {
@@ -166,9 +183,14 @@ fun SearchPage(
                             artists = r.value
                             if (artists.isEmpty()) onNotice("没有找到歌手「$keyword」")
                         }
-                        is KgApiResult.Failure ->
-                            onNotice("搜索失败 error_code=${r.errorCode ?: r.status}")
-                        null -> onNotice("搜索失败，检查网络后重试")
+                        is KgApiResult.Failure -> {
+                            searchError = "搜索失败 error_code=${r.errorCode ?: r.status}"
+                            onNotice(searchError!!)
+                        }
+                        null -> {
+                            searchError = "搜索失败，检查网络后重试"
+                            onNotice(searchError!!)
+                        }
                     }
                 }
             }
@@ -337,6 +359,9 @@ fun SearchPage(
                     }
                 }
                 searching -> LoadingState("正在搜索…")
+                searchError != null -> ErrorState(searchError!!) {
+                    doSearch(searchedKeyword, tab)
+                }
                 searchedKeyword.isEmpty() -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         if (history.isNotEmpty()) {

@@ -9,6 +9,8 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -100,4 +102,22 @@ fun SuiTingTheme(
         typography = Typography(),
         content = content,
     )
+}
+
+/**
+ * 动效令牌（v14 动效节 MotionScheme 双轨数值，S-17）：
+ * spatial 管位置/尺寸（可过冲），effects 管颜色/透明（不过冲）。
+ * 锁定 material3 的 MaterialExpressiveTheme/MotionScheme 签名未经本地
+ * 编译核实，不猜 API（硬规矩）；此处以官方数值同值弹簧令牌落地，
+ * 全站动画统一取用，待锁定版 API 核实后平移为 MotionScheme.expressive()。
+ */
+object SuiTingMotion {
+    /** spatial fast：导航指示器/按钮按压，stiffness 1400/damping 0.9。 */
+    val spatialFast: SpringSpec<Float> = spring(stiffness = 1400f, dampingRatio = 0.9f)
+    /** spatial default：页面切换/封面切歌/抽屉，stiffness 700/damping 0.9。 */
+    val spatialDefault: SpringSpec<Float> = spring(stiffness = 700f, dampingRatio = 0.9f)
+    /** spatial slow：歌词行推进，stiffness 300/damping 0.9。 */
+    val spatialSlow: SpringSpec<Float> = spring(stiffness = 300f, dampingRatio = 0.9f)
+    /** effects default：颜色/透明度，stiffness 1600/damping 1.0 无过冲。 */
+    val effectsDefault: SpringSpec<Float> = spring(stiffness = 1600f, dampingRatio = 1.0f)
 }
