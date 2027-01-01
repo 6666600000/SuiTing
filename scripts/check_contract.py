@@ -526,6 +526,8 @@ if overlay_code.count("semantics { dialog() }") < 2:
 if raw[root / "app/src/main/java/com/suiting/car/ui/CanvasOverlay.kt"].count("拦截空白点击") < 2:
     fail.append("overlay content must consume blank clicks (no scrim/underlay passthrough)")
 shell_code = code[shell_kt]
+if not any("appearance-change mockup rule" in g for g in contract.get("registeredGaps", [])):
+    fail.append("appearance-change mockup rule registration missing (外观改动先出图)")
 if "WindowInsets.ime" not in shell_code or "availHeightPx / Contract.CANVAS_HEIGHT_DP" not in shell_code:
     fail.append("CarCanvas must deduct IME inset and cap density by height (IME裁切回归)")
 

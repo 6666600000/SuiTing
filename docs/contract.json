@@ -160,7 +160,8 @@
     "home subtitle nickname: pane-head subtitle is account displayName (profile nickname) + slogan; screenshot value is the user nickname, kept as nickname + slogan per contract shape",
     "wavy seek thumb: material3 1.5.0 has LinearWavyProgressIndicator but no wavy slider with thumb; official wave kept (stroke5/svg20/container28) plus contract .wthumb pill 6x30 primary with 5dp surface halo overlaid",
     "quick icon shapes: v15 sh-a/b/c/d organic border-radius blobs mapped to official MaterialShapes (Cookie4Sided/Clover4Leaf/Heart/PuffyDiamond) with contract colour roles secondary/tertiary/error/surfaceContainerHighest containers",
-    "IME: WindowInsets.ime bottom inset deducted in CarCanvas and canvas density min(width/1280,height/720) so search field is not clipped when keyboard opens (0.7.15 mechanism fix); keyboard-open layout degree owed on device/car"
+    "IME: WindowInsets.ime bottom inset deducted in CarCanvas and canvas density min(width/1280,height/720) so search field is not clipped when keyboard opens (0.7.15 mechanism fix); keyboard-open layout degree owed on device/car",
+    "appearance-change mockup rule (user 2027-01-01): any appearance change must first show before/after full-page 1280x720 comparison mockup with numbered markers, confirmed before landing; batch0 compare suiting-batch0-compare-v1.html"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
