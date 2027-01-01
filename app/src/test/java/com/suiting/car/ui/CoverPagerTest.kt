@@ -113,7 +113,8 @@ class CoverPagerTest {
         // 800 方图 2.56MB；1279 宽/窄高图双维采样压 ≤1279
         assertEquals(800L * 800 * 4, coverBitmapBytes(800, 800))
         assertEquals(1, coverSampleSize(800, 800))
-        assertEquals(2, coverSampleSize(1279, 1279))
+        assertEquals(1, coverSampleSize(1279, 1279))
+        assertEquals(2, coverSampleSize(1280, 1280))
         assertEquals(4, coverSampleSize(200, 4000))
         assertEquals(1, coverSampleSize(0, 0))
         // 字节 LRU：3×16MB 上限 32MB 淘汰最旧 1 条
