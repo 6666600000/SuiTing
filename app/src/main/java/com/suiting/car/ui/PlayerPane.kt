@@ -922,7 +922,7 @@ private fun CoverWithSwipe(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        MusicNote,
+                                        Symbols.Material.Rounded.Filled.MusicNote,
                                         contentDescription = null,
                                         modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
                                         tint = MaterialTheme.colorScheme
