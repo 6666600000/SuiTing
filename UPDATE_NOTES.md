@@ -1,4 +1,4 @@
-## 本版 0.7.17
+## 本版 0.7.18
 
 - 批1共享件落地：SettingsCard/SettingsRow（28圆角、c-low、分区标题入卡、48图标盒）、AccountCard、StateScaffold居中、菜单行统一（300宽、行48、check尾随）、弹窗共享件（dic图标、取消描边/确认实心48）。
 - Hero改pane内四角28，herobar去胶囊条，播放改官方SplitButton，toolbtn 48统一；旧自绘件删除不留双轨。
