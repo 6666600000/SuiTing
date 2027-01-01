@@ -545,8 +545,8 @@ for banned in ("carouselTargetWeight", "carouselSafeWeight",
     if banned in home_discover:
         fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
 player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
-if "\"coverCrossfade\"" not in player_pane:
-    fail.append("cover switch must crossfade (coverCrossfade), no hard swap")
+if "coverPagerSlotDp" not in player_pane:
+    fail.append("cover switch must page (B 横向分页), no blank underlay")
 settings_page = (root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt").read_text()
 if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
     fail.append("equalizer sheet must use compact layout with EQ_SHEET_TRACK_HEIGHT_DP")
@@ -823,7 +823,7 @@ _EXPECTED_REG = {
     "O1_focusAutofocus": ("autoFocus", "FocusRequester", "onKeyEvent"),
     "L7_reducedMotion": ("MotionScheme.standard", "animatorDurationScale"),
     "L9_haptics": ("performHapticFeedback", "LongPress", "TextHandleMove"),
-    "H10_crossfadeResidual": ("十一处", "defaultEffectsSpec", "11"),
+    "H10_crossfadeResidual": ("十二处", "defaultEffectsSpec", "12"),
 }
 if set(_reg) != set(_EXPECTED_REG) | {"source"}:
     fail.append(
@@ -1143,6 +1143,23 @@ for _tok in ("MotionScheme.standard()", "animatorDurationScale",
 # N3：轮播标题 maxLines 不得回归进度切换
 if "maxLines = if (mainProgress" in _src("HomeDiscover.kt"):
     fail.append("batch4D N3 carousel title maxLines progress switch regressed")
+
+# 封面滑切歌：框固定裁切、药丸/blob 不随封面、标题 Crossfade
+_pp = _src("PlayerPane.kt")
+_seg = _pp[_pp.index("private fun CoverWithSwipe"):]
+_seg = _seg[:_seg.index("private data class CoverArt")]
+if ".clip(RoundedCornerShape(Contract.COVER_CORNER_DP.dp))" not in _seg:
+    fail.append("cover swipe: fixed frame clip missing (溢出盖 rail)")
+if _seg.index("BlobBackdrop") > _seg.index(".offset {"):
+    fail.append("cover swipe: blob must be fixed before offset image")
+if _seg.index('"NOW PLAYING"') < _seg.index(".offset {"):
+    fail.append("cover swipe: NOW PLAYING pill must be fixed overlay")
+for _tok in ("coverPagerDecision", "coverPagerSlotDp",
+             "previousCoverUrl", "nextCoverUrl"):
+    if _tok not in _seg:
+        fail.append(f"cover pager B: missing {_tok}")
+if 'label = "playerTitle"' not in _pp:
+    fail.append("cover swipe: title Crossfade missing")
 
 if fail:
     print("CONTRACT GATE FAIL:")

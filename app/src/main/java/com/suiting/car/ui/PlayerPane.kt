@@ -216,6 +216,12 @@ fun PlayerPane(
         ) {
             CoverWithSwipe(
                 coverUrl = song?.cover().orEmpty(),
+                previousCoverUrl = state.queue
+                    .getOrNull(state.currentIndex - 1)?.cover().orEmpty(),
+                nextCoverUrl = state.queue
+                    .getOrNull(state.currentIndex + 1)?.cover().orEmpty(),
+                hasPrevious = state.currentIndex > 0,
+                hasNext = state.currentIndex in 0 until state.queue.lastIndex,
                 isPlaying = state.isPlaying,
                 hasSong = song != null,
                 onSwipeNext = {
@@ -241,21 +247,33 @@ fun PlayerPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
+                // 标题切歌干净切换：新旧标题 Crossfade（effects
+                // 轨），不与封面位移叠加成重影。
+                Crossfade(
+                    targetState = song?.let {
+                        it.name to "${it.singer} · ${it.albumName}"
+                    } ?: ("随听" to Contract.SLOGAN),
+                    animationSpec = MaterialTheme.motionScheme
+                        .defaultEffectsSpec(),
+                    label = "playerTitle",
+                    modifier = Modifier.weight(1f),
+                ) { (title, subtitle) ->
+                Column {
                     Text(
-                        song?.name ?: "随听",
+                        title,
                         style = MaterialTheme.typography.headlineSmallEmphasized
                             .copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        song?.let { "${it.singer} · ${it.albumName}" } ?: Contract.SLOGAN,
+                        subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
                 FilledTonalIconButton(
                     onClick = {
@@ -718,15 +736,32 @@ private fun ToolTile(
     }
 }
 
+/** 封面分页决策：松手过半页切歌，不过半回弹（纯函数单测）。 */
+internal fun coverPagerDecision(dragDp: Float, pageDp: Float): Int =
+    when {
+        dragDp < -pageDp / 2f -> 1
+        dragDp > pageDp / 2f -> -1
+        else -> 0
+    }
+
+/** 三封面槽位：上一首 -1 页、当前 0、下一首 +1 页，整行同 offset。 */
+internal fun coverPagerSlotDp(page: Int, dragDp: Float, pageDp: Float): Float =
+    page * pageDp + dragDp
+
 /**
- * 封面横滑切歌（合同「横滑跟手，松手弹簧落位」）：拖动期 Animatable
- * snapTo 直跟手指（不经弹簧低通），松手以释放速度为初速
- * defaultSpatial 弹簧回位、过阈值切歌；blob 背衬与 NOW PLAYING
- * 药丸随封面同移（药丸在封面 Surface 内、背衬同入位移容器）。
+ * 封面横滑切歌 B 横向分页（用户选 b）：上一首/当前/下一首三封面
+ * 并排整行跟手，320 方形框内裁切不溢出窗格；松手过半切歌、
+ * 不过半回弹，落位走 defaultSpatial 弹簧带释放速度。blob 背衬
+ * 与 NOW PLAYING 药丸固定不随封面，标题 Crossfade 干净切换。
+ * 随机模式邻位按队列序预置（实际下一首由引擎随机决定，登记）。
  */
 @Composable
 private fun CoverWithSwipe(
     coverUrl: String,
+    previousCoverUrl: String,
+    nextCoverUrl: String,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
     isPlaying: Boolean,
     hasSong: Boolean,
     onSwipeNext: () -> Unit,
@@ -739,32 +774,45 @@ private fun CoverWithSwipe(
     val motion by rememberUpdatedState(MaterialTheme.motionScheme)
     val swipeNext by rememberUpdatedState(onSwipeNext)
     val swipePrevious by rememberUpdatedState(onSwipePrevious)
-    val art = rememberCoverArt(coverUrl)
+    val density = LocalDensity.current
+    val pagePx = with(density) { Contract.COVER_SIZE_DP.dp.toPx() }
+    val arts = listOf(
+        rememberCoverArt(previousCoverUrl),
+        rememberCoverArt(coverUrl),
+        rememberCoverArt(nextCoverUrl),
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.pointerInput(hasSong) {
             if (!hasSong) return@pointerInput
             detectHorizontalDragGestures(
                 onDragStart = {
-                    // 弹簧回位途中再抓：从当前动画位接续，不跳变
                     dragX = offsetX.value
                     velocityTracker.resetTracking()
                     scope.launch { offsetX.snapTo(dragX) }
                 },
                 onDragEnd = {
-                    val threshold = 64.dp.toPx()
-                    when {
-                        dragX < -threshold -> swipeNext()
-                        dragX > threshold -> swipePrevious()
-                    }
                     val velocity = velocityTracker.calculateVelocity().x
+                    val decision = coverPagerDecision(
+                        dragX / density.density,
+                        Contract.COVER_SIZE_DP.toFloat(),
+                    )
+                    val target = when (decision) {
+                        1 -> if (hasNext) -pagePx else 0f
+                        -1 -> if (hasPrevious) pagePx else 0f
+                        else -> 0f
+                    }
                     dragX = 0f
                     scope.launch {
                         offsetX.animateTo(
-                            targetValue = 0f,
+                            targetValue = target,
                             animationSpec = motion.defaultSpatialSpec(),
                             initialVelocity = velocity,
                         )
+                        if (target != 0f) {
+                            if (decision == 1) swipeNext() else swipePrevious()
+                            offsetX.snapTo(0f)
+                        }
                     }
                 },
                 onDragCancel = {
@@ -778,7 +826,7 @@ private fun CoverWithSwipe(
                 },
             ) { change, dragAmount ->
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
-                dragX = (dragX + dragAmount).coerceIn(-160.dp.toPx(), 160.dp.toPx())
+                dragX = (dragX + dragAmount).coerceIn(-pagePx, pagePx)
                 scope.launch { offsetX.snapTo(dragX) }
             }
         },
@@ -786,7 +834,7 @@ private fun CoverWithSwipe(
         Box(
             Modifier
                 .size(Contract.COVER_SIZE_DP.dp)
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) },
+                .clip(RoundedCornerShape(Contract.COVER_CORNER_DP.dp)),
         ) {
             BlobBackdrop(Modifier.fillMaxSize())
             Surface(
@@ -795,55 +843,64 @@ private fun CoverWithSwipe(
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    // 切歌封面交叉淡入（effects 轨）：target 为
-                    // url+bitmap 的 CoverArt，新图就绪前旧图保留，
-                    // 不先淡到品牌面再淡到新图（防双闪）。
-                    Crossfade(
-                        targetState = art,
-                        animationSpec = MaterialTheme.motionScheme
-                            .defaultEffectsSpec(),
-                        label = "coverCrossfade",
-                        modifier = Modifier.fillMaxSize(),
-                    ) { coverArt ->
-                    val coverBitmap = coverArt.bitmap
-                    if (coverBitmap != null) {
-                        Image(
-                            bitmap = coverBitmap,
-                            contentDescription = "专辑封面",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
+                    // 三封面整行：槽位 -320/0/+320 + 同一 offset，
+                    // 框内裁切，滑动时露出上一首/下一首封面。
+                    arts.forEachIndexed { index, art ->
+                        val page = index - 1
                         Box(
-                            Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
+                            Modifier
+                                .size(Contract.COVER_SIZE_DP.dp)
+                                .offset {
+                                    IntOffset(
+                                        coverPagerSlotDp(
+                                            page,
+                                            offsetX.value / density.density,
+                                            Contract.COVER_SIZE_DP.toFloat(),
+                                        ).dp.roundToPx(),
+                                        0,
+                                    )
+                                },
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    "随听",
-                                    style = MaterialTheme.typography
-                                        .headlineLargeEmphasized,
-                                    color = MaterialTheme.colorScheme
-                                        .onPrimaryContainer,
+                            val coverBitmap = art.bitmap
+                            if (coverBitmap != null) {
+                                Image(
+                                    bitmap = coverBitmap,
+                                    contentDescription = "专辑封面",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    Contract.SLOGAN,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onPrimaryContainer,
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                EqBars(isPlaying = isPlaying)
+                            } else if (page == 0) {
+                                Box(
+                                    Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            "随听",
+                                            style = MaterialTheme.typography
+                                                .headlineLargeEmphasized,
+                                            color = MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            Contract.SLOGAN,
+                                            style = MaterialTheme.typography
+                                                .bodyMedium,
+                                            color = MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        )
+                                        Spacer(Modifier.height(16.dp))
+                                        EqBars(isPlaying = isPlaying)
+                                    }
+                                }
                             }
                         }
                     }
-                    }
-                    // .p-cover .cs：NOW PLAYING 左上 left20 top16，
-                    // 11/700 letter-spacing .14em。位置对合同不变；裸白字压
-                    // 浅色封面与封面自带字重叠不可读，改合同 .p-cover .hint
-                    // 药丸底（scrim 50% + padding 4/12 + full 圆角）承载。
-                    // 封面裁切不动（白边为原图自带）。
+                    // NOW PLAYING 药丸固定 overlay，不随封面滑动。
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)

@@ -283,18 +283,6 @@
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
-      "value": 64,
-      "count": 1,
-      "reason": "cover swipe dismiss threshold"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
-      "value": 160,
-      "count": 2,
-      "reason": "cover swipe drag clamp +-160"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
       "value": 420,
       "count": 1,
       "reason": "queue sheet list height"
@@ -676,7 +664,7 @@
     "O1_focusAutofocus": "焦点（批4包D 已做 autofocus+首焦点，方向键仍不支持）：搜索页 CanvasSearchBar autoFocus=true 进入即 FocusRequester.requestFocus 落输入框弹 IME（详情内搜/设置搜索默认 false 不抢焦点）；overlay 打开首焦点落容器（sheet/dialog Surface focusRequester+focusable，exit=Cancel 隔离保留，容器获焦不弹 IME，关闭后焦点回落系统默认登记残留）；全站 0 处 onKeyEvent/方向键/D-pad 适配，触控目标最小48dp，Tab 顺序为 Compose 默认遍历未专项验证",
     "L7_reducedMotion": "减少动效（批4包D 已做）：Theme 读 Settings.Global.ANIMATOR_DURATION_SCALE（animatorDurationScale，ContentObserver 监听变更），=0 切 MotionScheme.standard（spatial 1400/700/300@0.9 少过冲，effects 轨不变）+ LocalReducedMotion=true 停轮播自动轮换；非 0（0.5/1/1.5）恒 MotionScheme.expressive 六档（spatial 800/380/200、effects 3800/1600/800）不自创中间档；判定纯函数 reducedMotionEnabled 单测覆盖",
     "L9_haptics": "触觉反馈（批4包D 已做关键动作）：LocalHapticFeedback.performHapticFeedback 官方入口不用 Vibrator，播放/收藏强档 HapticFeedbackType.LongPress、切歌（按钮+封面滑）/模式（shuffle/repeat）轻档 TextHandleMove，共 8 处调用点；只在动作真生效时触发（无歌/已到首尾/收藏忙碌不震），系统触觉开关自动生效；其余按压仍 pressScale 0.94 视觉反馈，拖拽/列表不震",
-    "H10_crossfadeResidual": "Crossfade 残留登记（批4包B A8 后现状）：全站十一处 Crossfade——封面三处 defaultEffectsSpec（CoverImage label=coverImage、CoverBackdrop label=coverBackdrop、PlayerPane label=coverCrossfade）+ 状态图标八处 fastEffectsSpec（railIcon/favoriteIcon/playPauseIcon/modeIcon/toolTileIcon/toolButtonIcon/menuItemIcon/translateIcon，描边↔实心或播放暂停切换）；缓存命中首帧即图无入场（有意），同 url 换图不触发；无其他 Crossfade 调用点，新增须登记于此并改门禁计数11"
+    "H10_crossfadeResidual": "Crossfade 残留登记（批4包B A8 后现状）：全站十二处 Crossfade——封面三处+播放器标题一处（PlayerPane label=playerTitle，切歌标题干净切换） defaultEffectsSpec（CoverImage label=coverImage、CoverBackdrop label=coverBackdrop、PlayerPane label=coverCrossfade）+ 状态图标八处 fastEffectsSpec（railIcon/favoriteIcon/playPauseIcon/modeIcon/toolTileIcon/toolButtonIcon/menuItemIcon/translateIcon，描边↔实心或播放暂停切换）；缓存命中首帧即图无入场（有意），同 url 换图不触发；无其他 Crossfade 调用点，新增须登记于此并改门禁计数12"
   },
   "batch4BRegistrations": {
     "source": "批4包B登记 2027-01-01：播放器/歌词/启动清项形态登记，门禁 check_contract.py 批4B段核登记+代码 token；改形态须同步改登记",
