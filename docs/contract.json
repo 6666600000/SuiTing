@@ -715,7 +715,7 @@
   },
   "batch4DRegistrations": {
     "source": "批4包D登记 2027-01-01：动画扫尾形态登记，门禁 check_contract.py 批4D段核登记+代码 token；改形态须同步改登记",
-    "A2_carouselDragFollow": "轮播拖拽跟手+单一进度（0.7.27）：dragXPx 映射 carouselDragProgress（满程 small 槽 pitch，钳±1）；全卡槽位由同一 progress（拖拽跟手/自动轮换/点小卡/松手落位共用 progressAnim）经 carouselDragSlot 插值导出，相邻 gap 恒12 不重叠（单测全程扫描 size3-6）；松手 48dp 阈值 carouselSwipeTarget 判定，过阈值进度弹簧到±1 后提交 mainIndex，未过回弹0；动画中途抓取瞬间落位；每卡独立 Animatable 已删门禁禁残留",
+    "A2_carouselDragFollow": "轮播拖拽跟手+单一进度（0.7.27）：dragXPx 映射 carouselDragProgress（满程 small 槽 pitch，钳±1）；全卡槽位由同一 progress（拖拽跟手/自动轮换/点小卡/松手落位共用 progressAnim）经 carouselDragSlot 插值导出，相邻 gap 恒12 不重叠（单测全程扫描 size3-6）；松手 48dp 阈值 carouselSwipeTarget 判定，过阈值进度 slowSpatial 弹簧到±1 后提交 mainIndex，未过回弹0；lerp 不钳0..1 弹簧过冲线性外推 gap恒12（单测扫±1.2），主卡443↔副卡144.5连续形变、圆角20→28/标题18→26随主卡进度插值；动画中途抓取瞬间落位；每卡独立 Animatable 已删门禁禁残留",
     "N3_carouselSubtitleResident": "轮播内跳变清：标签常驻定高16dp（labelMedium 行高）/副题常驻定高20dp（bodyMedium 行高）alpha=mainProgress 显隐不增删节点，标题/副题 maxLines 恒1（旧标题2↔1 在进度0.5跳变已删，small 卡标题单行省略登记取舍），播放钮常驻 alpha+disabled；alpha<=0.01 标签/副题/播放钮 clearAndSetSemantics，隐藏卡（offset>=visibleCount）整卡 clearAndSetSemantics 不进无障碍树",
     "L8_overlayPauseAutoRotate": "overlay 盖住暂停自动轮换：HomeCarousel 读 LocalCanvasOverlay 可见条目（sheet/dialog 任一 visible）+LocalReducedMotion+拖拽中+单卡，carouselAutoRotatePaused 任一成立取消 5s 计时，恢复后重新计 5s 不补轮；菜单 DropdownMenu 为 Popup 非 overlay 宿主不在暂停范围登记残留，纯函数单测 Batch4DTest"
   }

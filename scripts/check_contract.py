@@ -528,6 +528,13 @@ if "carouselSlot" not in home_discover \
 if "progressAnim" not in home_discover \
         or "carouselDragSlot(\n                    offset, size, paneWidthDp, displayProgress" not in home_discover:
     fail.append("home carousel must use single-progress slot interpolation (progressAnim + carouselDragSlot)")
+# 0.7.29 形变动画门禁：进度弹簧 slowSpatial + 过冲外推
+# （lerp 不钳 0..1）+ 圆角/标题随进度插值，钳制回退即红。
+if "motion.slowSpatialSpec()" not in home_discover \
+        or "fun carouselCornerDp(" not in home_discover \
+        or "fun carouselTitleFontSp(" not in home_discover \
+        or "val p = progress.coerceIn(0f, 1f)" in home_discover:
+    fail.append("home carousel morph animation regressed (slowSpatial + overshoot lerp + corner/title interpolation)")
 for banned in ("carouselTargetWeight", "carouselSafeWeight",
                "carouselSafeGapDp", "carouselCardWeight",
                "xAnim", "widthAnim", "dragSettleToken"):

@@ -651,18 +651,48 @@ internal fun carouselDragProgress(dragDp: Float, fullDp: Float): Float =
         (-dragDp / fullDp).coerceIn(-1f, 1f)
     }
 
-/** 槽位插值（A2 纯函数）：progress 0=from、1=to，x/width 线性。 */
+/**
+ * 槽位插值（A2 纯函数）：progress 0=from、1=to，x/width 线性。
+ * 不钳 0..1（0.7.29）：expressive spatial 弹簧过冲 progress>1
+ * 时线性外推，相邻卡 x/width 同步外推 gap 恒 12 不重叠
+ * （单测扫 ±1.2 断言）；旧钳制把过冲段画面冻结在终构图，
+ * 可见形变只剩约 150ms，用户实机报「动画改没了」。
+ */
 internal fun carouselLerpSlot(
     from: CarouselSlot,
     to: CarouselSlot,
     progress: Float,
-): CarouselSlot {
-    val p = progress.coerceIn(0f, 1f)
-    return CarouselSlot(
-        xDp = from.xDp + (to.xDp - from.xDp) * p,
-        widthDp = from.widthDp + (to.widthDp - from.widthDp) * p,
-    )
+): CarouselSlot = CarouselSlot(
+    xDp = from.xDp + (to.xDp - from.xDp) * progress,
+    widthDp = from.widthDp + (to.widthDp - from.widthDp) * progress,
+)
+
+/**
+ * 主卡进度（纯函数单测覆盖）：卡宽 small=0、主卡=1，弹簧
+ * 过冲时 >1（标题/圆角随之外推），钳 ±0.2 防极端值；
+ * alpha 使用处另钳 0..1。
+ */
+internal fun carouselMainProgress(
+    cardWidthDp: Float,
+    smallWidthDp: Float,
+    mainWidthDp: Float,
+): Float = if (mainWidthDp <= smallWidthDp) {
+    1f
+} else {
+    ((cardWidthDp - smallWidthDp) / (mainWidthDp - smallWidthDp))
+        .coerceIn(-0.2f, 1.2f)
 }
+
+/** 封面圆角随主卡进度插值：small 20（largeIncreased）→主 28。 */
+internal fun carouselCornerDp(mainProgress: Float): Float =
+    (20f + (28f - 20f) * mainProgress).coerceIn(16f, 32f)
+
+/** 标题字号随主卡进度插值：small 18→主 26，过冲同步外推。 */
+internal fun carouselTitleFontSp(mainProgress: Float): Float =
+    (Contract.CAROUSEL_SMALL_TITLE_FONT_SP +
+        (Contract.CAROUSEL_TITLE_FONT_SP -
+            Contract.CAROUSEL_SMALL_TITLE_FONT_SP) * mainProgress)
+        .coerceIn(16f, 28f)
 
 /**
  * 拖拽中单卡槽位（A2 纯函数单测覆盖）：[progress] 带符号
@@ -803,9 +833,12 @@ private fun HomeCarousel(
         transitionJob?.cancel()
         transitioning = true
         transitionJob = scope.launch {
+            // 换页走 slowSpatial（合同动效表：换页 slow，
+            // expressive 200/0.8）；default 380 形变约 250ms
+            // 太快看不见（0.7.28 用户报动画没了）。
             progressAnim.animateTo(
                 target,
-                motion.defaultSpatialSpec(),
+                motion.slowSpatialSpec(),
             )
             if (commitDir != 0) {
                 mainIndex = (mainIndex + commitDir + size) % size
@@ -967,9 +1000,9 @@ private fun HomeCarousel(
                 val mainProgress = if (size <= 1) {
                     1f
                 } else {
-                    ((cardWidthDp - smallW) / (mainW - smallW))
-                        .coerceIn(0f, 1f)
+                    carouselMainProgress(cardWidthDp, smallW, mainW)
                 }
+                val mainAlpha = mainProgress.coerceIn(0f, 1f)
                 val cardSource = remember {
                     MutableInteractionSource()
                 }
@@ -991,7 +1024,7 @@ private fun HomeCarousel(
                             .pressScale(cardSource)
                             .clip(
                                 RoundedCornerShape(
-                                    Contract.SHAPE_EXTRA_LARGE_DP.dp,
+                                    carouselCornerDp(mainProgress).dp,
                                 ),
                             )
                             .clickable(
@@ -1039,7 +1072,7 @@ private fun HomeCarousel(
                                         Modifier
                                     },
                                 )
-                                .graphicsLayer { alpha = mainProgress },
+                                .graphicsLayer { alpha = mainAlpha },
                         )
                         Column(
                             Modifier
@@ -1049,7 +1082,7 @@ private fun HomeCarousel(
                                     // end 内边距随进度插值：small16→主80
                                     // （给播放钮让位），不硬跳
                                     end = (16f + (Contract.PLAY_BUTTON_DP - 16) *
-                                        mainProgress).dp,
+                                        mainAlpha).dp,
                                     bottom = 20.dp,
                                 ),
                         ) {
@@ -1057,15 +1090,9 @@ private fun HomeCarousel(
                                 item.title,
                                 style = MaterialTheme.typography
                                     .headlineSmallEmphasized.copy(
-                                        fontSize = (
-                                            Contract
-                                                .CAROUSEL_SMALL_TITLE_FONT_SP +
-                                                (Contract
-                                                    .CAROUSEL_TITLE_FONT_SP -
-                                                    Contract
-                                                        .CAROUSEL_SMALL_TITLE_FONT_SP) *
-                                                mainProgress
-                                            ).sp,
+                                        fontSize = carouselTitleFontSp(
+                                            mainProgress,
+                                        ).sp,
                                         fontWeight = FontWeight.ExtraBold,
                                     ),
                                 color = coverTextColor(),
@@ -1093,7 +1120,7 @@ private fun HomeCarousel(
                                         },
                                     )
                                     .graphicsLayer {
-                                        alpha = mainProgress
+                                        alpha = mainAlpha
                                     },
                             )
                         }
@@ -1112,7 +1139,7 @@ private fun HomeCarousel(
                                         Modifier
                                     },
                                 )
-                                .graphicsLayer { alpha = mainProgress }
+                                .graphicsLayer { alpha = mainAlpha }
                                 // H5：播放钮 clip 正圆再 pressClickable，
                                 // ripple 不溢出方角
                                 .clip(CircleShape)

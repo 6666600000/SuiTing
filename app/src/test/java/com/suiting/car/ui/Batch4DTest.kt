@@ -156,15 +156,16 @@ class Batch4DTest {
         assertEquals("content", fourStateKey(false, false, false))
     }
 
-    // 0.7.27：单一进度插值全程相邻卡 gap 恒 12 不重叠
+    // 0.7.27/0.7.29：单一进度插值全程（含弹簧过冲 ±1.2）
+    // 相邻卡 gap 恒 12 不重叠
     // （旧每卡独立弹簧切换中途重叠、标题重影，实机视频实证）。
     // size=2 交换、size=3 上一张三卡全可见循环移位路径
     // 交叉属登记形态（实际条目每日+4歌单=5），只测 size>=4。
     @Test
     fun dragSlotNeverOverlapsDuringTransition() {
         for (size in 4..6) {
-            var progress = -1f
-            while (progress <= 1.0001f) {
+            var progress = -1.2f
+            while (progress <= 1.2001f) {
                 val slots = (0 until size).map { offset ->
                     carouselDragSlot(offset, size, 756f, progress)
                 }.sortedBy { it.xDp }
@@ -179,5 +180,28 @@ class Batch4DTest {
                 progress += 0.05f
             }
         }
+    }
+
+    // 0.7.29：过冲外推形变可见——主卡涨过 443、标题/圆角
+    // 随进度插值（旧钳 0..1 过冲段冻结，用户报动画没了）
+    @Test
+    fun overshootMorphVisible() {
+        val main = carouselSlot(0, 5, 756f)
+        val small = carouselSlot(1, 5, 756f)
+        val over = carouselDragSlot(1, 5, 756f, 1.1f)
+        assertTrue(over.widthDp > main.widthDp)
+        assertTrue(over.xDp < main.xDp)
+        val half = carouselDragSlot(1, 5, 756f, 0.5f)
+        assertTrue(half.widthDp > small.widthDp)
+        assertTrue(half.widthDp < main.widthDp)
+        assertEquals(0f, carouselMainProgress(small.widthDp, small.widthDp, main.widthDp), 0.001f)
+        assertEquals(1f, carouselMainProgress(main.widthDp, small.widthDp, main.widthDp), 0.001f)
+        assertTrue(carouselMainProgress(over.widthDp, small.widthDp, main.widthDp) > 1f)
+        assertEquals(20f, carouselCornerDp(0f), 0.001f)
+        assertEquals(28f, carouselCornerDp(1f), 0.001f)
+        assertEquals(24f, carouselCornerDp(0.5f), 0.001f)
+        assertEquals(18f, carouselTitleFontSp(0f), 0.001f)
+        assertEquals(26f, carouselTitleFontSp(1f), 0.001f)
+        assertEquals(22f, carouselTitleFontSp(0.5f), 0.001f)
     }
 }
