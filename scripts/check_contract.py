@@ -783,7 +783,7 @@ _batch3_expect = {
     "PlayerPane.kt": ("offsetPx = dragX", "progressBarRangeInfo"),
     "LyricPage.kt": ("motion.slowSpatialSpec()"),
     "ContentCommon.kt": ("fun LazyItemScope.animatedItemModifier", "animateColorAsState"),
-    "CoverImage.kt": ("Crossfade("),
+    "CoverImage.kt": ("object CoverLoader",),
     "Shell.kt": ("animateColorAsState"),
 }
 for _name, _tokens in _batch3_expect.items():
@@ -934,10 +934,11 @@ for f in kt_files:
     if f.name not in ("ContentCommon.kt", "HomeDiscover.kt") \
             and re.search(r"\bPullRefreshBox\s*\(", code[f]):
         fail.append(f"{rel[f]}: PullRefreshBox outside home (A6仅首页下拉)")
-# H10：Crossfade 全站恰十一处（封面3+状态图标8，批4包B A8）
+# H10：Crossfade 仅状态图标八处；切歌路径（标题/封面/背景）
+# 禁淡入淡出——新旧重影即用户报的「闪一下」（2027-01-01 根治）
 _crossfade = sum(len(re.findall(r"\bCrossfade\s*\(", code[f])) for f in kt_files)
-if _crossfade != 11:
-    fail.append(f"Crossfade sites {_crossfade} != 11 registered (H10残留登记)")
+if _crossfade != 8:
+    fail.append(f"Crossfade sites {_crossfade} != 8 registered (H10残留登记)")
 # O1 方向键导航仍不支持登记与代码一致；L7/L9 批4包D 已做，
 # 登记已同步（见 batch4D 段形态断言），不再禁 performHapticFeedback/
 # animatorDurationScale。
@@ -1144,7 +1145,7 @@ for _tok in ("MotionScheme.standard()", "animatorDurationScale",
 if "maxLines = if (mainProgress" in _src("HomeDiscover.kt"):
     fail.append("batch4D N3 carousel title maxLines progress switch regressed")
 
-# 封面滑切歌：框固定裁切、药丸/blob 不随封面、标题 Crossfade
+# 封面滑切歌：框固定裁切、药丸/blob 不随封面、标题同帧直换
 _pp = _src("PlayerPane.kt")
 _seg = _pp[_pp.index("private fun CoverWithSwipe"):]
 _seg = _seg[:_seg.index("private data class CoverArt")]
@@ -1165,8 +1166,8 @@ if "offsetPx = dragX" not in _seg or "snapTo(dragX)" in _seg:
     fail.append("cover pager: direct follow-hand offset missing")
 if "art.url == url" not in _pp:
     fail.append("cover art: stale bitmap ghost guard missing")
-if 'label = "playerTitle"' not in _pp:
-    fail.append("cover swipe: title Crossfade missing")
+if 'label = "playerTitle"' in _pp or "Crossfade(" in _src("CoverImage.kt"):
+    fail.append("track change: Crossfade ghost regressed (标题/封面禁淡入淡出)")
 # 封面统一加载器（深查：双缓存/重复下载/无超时重试致切歌空白）
 _ci = _src("CoverImage.kt")
 for _tok in ("object CoverLoader", "inFlight", "connectTimeout",

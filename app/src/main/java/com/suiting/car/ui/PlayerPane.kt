@@ -246,18 +246,12 @@ fun PlayerPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // 标题切歌干净切换：新旧标题 Crossfade（effects
-                // 轨），不与封面位移叠加成重影。
-                Crossfade(
-                    targetState = song?.let {
-                        it.name to "${it.singer} · ${it.albumName}"
-                    } ?: ("随听" to Contract.SLOGAN),
-                    animationSpec = MaterialTheme.motionScheme
-                        .defaultEffectsSpec(),
-                    label = "playerTitle",
-                    modifier = Modifier.weight(1f),
-                ) { (title, subtitle) ->
-                Column {
+                // 标题切歌同帧直换（2027-01-01 用户：Crossfade
+                // 新旧重影即「闪一下」，切歌路径禁淡入淡出）
+                val (title, subtitle) = song?.let {
+                    it.name to "${it.singer} · ${it.albumName}"
+                } ?: ("随听" to Contract.SLOGAN)
+                Column(Modifier.weight(1f)) {
                     Text(
                         title,
                         style = MaterialTheme.typography.headlineSmallEmphasized
@@ -272,7 +266,6 @@ fun PlayerPane(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
                 }
                 FilledTonalIconButton(
                     onClick = {
@@ -758,6 +751,17 @@ internal fun coverPagerRotate(
     else -> urls
 }
 
+/**
+ * 落位守卫：引擎三元组未更新（中心仍旧图）时用轮转结果，
+ * 旧三元组不得把中心写回旧图（落位回退闪根因）；
+ * 引擎中心与轮转中心一致后直接派生权威三元组补邻位。
+ */
+internal fun coverPagerEffectiveUrls(
+    rotated: Triple<String, String, String>?,
+    latest: Triple<String, String, String>,
+): Triple<String, String, String> =
+    if (rotated != null && rotated.second != latest.second) rotated else latest
+
 /** 三封面槽位：上一首 -1 页、当前 0、下一首 +1 页，整行同 offset。 */
 internal fun coverPagerSlotDp(page: Int, dragDp: Float, pageDp: Float): Float =
     page * pageDp + dragDp
@@ -766,7 +770,7 @@ internal fun coverPagerSlotDp(page: Int, dragDp: Float, pageDp: Float): Float =
  * 封面横滑切歌 B 横向分页（用户选 b）：上一首/当前/下一首三封面
  * 并排整行跟手，320 方形框内裁切不溢出窗格；松手过半切歌、
  * 不过半回弹，落位走 defaultSpatial 弹簧带释放速度。blob 背衬
- * 标题 Crossfade 干净切换（NOW PLAYING 药丸 2027-01-01 用户要求去掉）。
+ * 标题同帧直换（NOW PLAYING 药丸 2027-01-01 用户要求去掉）。
  * 随机模式邻位按队列序预置（实际下一首由引擎随机决定，登记）。
  */
 @Composable
@@ -792,18 +796,17 @@ private fun CoverWithSwipe(
     val pagePx = with(density) { (Contract.COVER_SIZE_DP + 16).dp.toPx() }
     // 本地三封面：落位先轮转再归零再切歌，同帧像素不变；
     // 引擎状态随后到达时以权威三元组同步（中心不变不闪）。
-    var displayUrls by remember {
-        mutableStateOf(Triple(previousCoverUrl, coverUrl, nextCoverUrl))
+    // 直接派生：非落位时封面与标题同帧读参数，不经
+    // LaunchedEffect 中转（旧写法慢一帧标题封面错位）；
+    // 落位轮转结果作守卫，引擎旧三元组不回退中心。
+    var rotatedUrls by remember {
+        mutableStateOf<Triple<String, String, String>?>(null)
     }
     var settling by remember { mutableStateOf(false) }
-    val latestUrls by rememberUpdatedState(
+    val displayUrls = coverPagerEffectiveUrls(
+        rotatedUrls,
         Triple(previousCoverUrl, coverUrl, nextCoverUrl),
     )
-    LaunchedEffect(previousCoverUrl, coverUrl, nextCoverUrl) {
-        if (!settling) {
-            displayUrls = Triple(previousCoverUrl, coverUrl, nextCoverUrl)
-        }
-    }
     // 邻位预加载：上下首并行进统一缓存（旧版串行+独立缓存，
     // 下一首被上一首堵住、列表已加载图也复用不到）
     LaunchedEffect(previousCoverUrl, nextCoverUrl) {
@@ -822,10 +825,12 @@ private fun CoverWithSwipe(
             if (!hasSong) return@pointerInput
             detectHorizontalDragGestures(
                 onDragStart = {
+                    if (settling) return@detectHorizontalDragGestures
                     dragX = offsetPx
                     velocityTracker.resetTracking()
                 },
                 onDragEnd = {
+                    if (settling) return@detectHorizontalDragGestures
                     val velocity = velocityTracker.calculateVelocity().x
                     val decision = coverPagerDecision(
                         dragX / density.density,
@@ -845,26 +850,27 @@ private fun CoverWithSwipe(
                             initialVelocity = velocity,
                         ) { offsetPx = value }
                         if (target != 0f) {
-                            displayUrls = coverPagerRotate(displayUrls, decision)
+                            rotatedUrls = coverPagerRotate(displayUrls, decision)
                             offsetPx = 0f
                             if (decision == 1) swipeNext() else swipePrevious()
                         }
                         settling = false
-                        // settling 期间引擎更新被跳过，落位后补同步
-                        // 权威三元组（邻位补齐，中心同图不闪）
-                        displayUrls = latestUrls
                     }
                 },
                 onDragCancel = {
+                    if (settling) return@detectHorizontalDragGestures
                     dragX = 0f
+                    settling = true
                     scope.launch {
                         Animatable(offsetPx).animateTo(
                             targetValue = 0f,
                             animationSpec = motion.defaultSpatialSpec(),
                         ) { offsetPx = value }
+                        settling = false
                     }
                 },
             ) { change, dragAmount ->
+                if (settling) return@detectHorizontalDragGestures
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
                 // 直跟手：同步写 offset，不经协程 snap（旧写法每帧
                 // launch 排队，手感发涩难滑）

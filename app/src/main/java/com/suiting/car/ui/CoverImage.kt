@@ -1,12 +1,11 @@
 // 内容页封面图：无图库依赖（批2 左播放器同路），IO 线程解码 + 内存 LRU 缓存。
 // 失败/无图回退纯色品牌面（surfaceContainerHigh），不留空白假图；
-// 图片就绪 Crossfade 入场（批3 H10，defaultEffects 轨），占位去星形
+// 图片就绪同帧直显（切歌禁淡入淡出，用户：重影闪烁），占位去星形
 // 字形避免滚动加载时星形闪烁后硬弹成图。
 package com.suiting.car.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -137,8 +136,7 @@ fun rememberCoverBitmapCached(url: String?): ImageBitmap? {
 
 /**
  * 封面填充图；无图时纯面占位（surfaceContainerHigh）。
- * bitmap 就绪 Crossfade（defaultEffects，alpha 不过冲）；缓存命中
- * 首帧即图不播动画，未缓存滚动加载不再硬弹（批3 H10）。
+ * bitmap 就绪同帧直显，无淡入淡出（切歌重影闪烁根治）。
  */
 @Composable
 fun CoverImage(
@@ -148,12 +146,8 @@ fun CoverImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val bitmap = rememberCoverBitmapCached(url)
-    Crossfade(
-        targetState = bitmap,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        modifier = modifier,
-        label = "coverImage",
-    ) { bmp ->
+    Box(modifier) {
+        val bmp = bitmap
         if (bmp != null) {
             Image(
                 bitmap = bmp,
@@ -182,12 +176,8 @@ fun CoverImage(
 @Composable
 fun CoverBackdrop(url: String?, modifier: Modifier = Modifier) {
     val bitmap = rememberCoverBitmapCached(url)
-    Crossfade(
-        targetState = bitmap,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        modifier = modifier.fillMaxSize(),
-        label = "coverBackdrop",
-    ) { bmp ->
+    Box(modifier.fillMaxSize()) {
+        val bmp = bitmap
         if (bmp != null) {
             Image(
                 bitmap = bmp,

@@ -27,6 +27,27 @@ class CoverPagerTest {
     }
 
     @Test
+    fun oldTripleDoesNotRevertCenterAfterSettle() {
+        // 落位轮转后中心 c，引擎旧三元组 (a,b,c) 迟到：
+        // 中心不得被写回 b（落位回退闪）
+        val rotated = coverPagerRotate(Triple("a", "b", "c"), 1)
+        assertEquals(
+            Triple("b", "c", ""),
+            coverPagerEffectiveUrls(rotated, Triple("a", "b", "c")),
+        )
+        // 引擎新三元组到达（中心 c）：派生权威补邻位
+        assertEquals(
+            Triple("b", "c", "d"),
+            coverPagerEffectiveUrls(rotated, Triple("b", "c", "d")),
+        )
+        // 非滑动切歌：无轮转直接派生参数，与标题同帧
+        assertEquals(
+            Triple("b", "c", "d"),
+            coverPagerEffectiveUrls(null, Triple("b", "c", "d")),
+        )
+    }
+
+    @Test
     fun coverRequestUrlDowngradesKugou800To400() {
         // 真实形态：解析层 normalize 把 {size} 升 800
         assertEquals(
