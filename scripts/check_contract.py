@@ -751,6 +751,12 @@ if _v31.exists():
             "or seed-blue background (两页闪烁回归)"
         )
 
+# 启动页下跳防线：SplashScreen 只能由整屏 SplashOverlay 调用，
+# 不得回到 CarCanvas 的 inset 避让区内（冷启 inset 后上报致居中下跳）
+_shell = (root / "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text()
+if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()") != 2:
+    fail.append("splash jump: SplashScreen must be called once from SplashOverlay only")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:

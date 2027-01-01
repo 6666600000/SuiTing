@@ -165,6 +165,7 @@ fun SuiTingShell(
         colorSpecName = theme.colorSpec,
         dynamicColor = theme.dynamicColor,
     ) {
+        Box(Modifier.fillMaxSize()) {
         CarCanvas {
             ShellContent(
                 gateway = gateway,
@@ -182,6 +183,13 @@ fun SuiTingShell(
                 },
                 onLoginSuccess = onLoginSuccess,
             )
+        }
+        // 启动页整屏独立居中，不进 CarCanvas 的 inset 避让区：
+        // 冷启首帧 safeDrawing inset 尚未上报（为 0），inset 到达后
+        // 画布可用区顶部收缩、居中基准下移，启动页内容整体下跳
+        // （视频量测 blob 顶 1212→1280px，恰为状态栏 inset 一半）。
+        // 独立整屏层位置不随 inset 变化，首帧即稳定。
+        SplashOverlay()
         }
     }
 }
@@ -343,12 +351,9 @@ private fun ShellContent(
     }
     val context = LocalContext.current
     val overlayState = remember { CanvasOverlayHostState() }
-    var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         // 启动即执行缓存上限（自查 C 段：不只切换档位当下清理）
         enforceCacheLimit(context, prefs.cacheLimitMb)
-        kotlinx.coroutines.delay(1200)
-        showSplash = false
     }
     val scope = rememberCoroutineScope()
     // 启动自动播放：冷启恢复上次队列，安全确认开则仅启动弹一次
@@ -647,16 +652,6 @@ private fun ShellContent(
         )
     }
     CanvasOverlayHost(overlayState)
-    AnimatedVisibility(
-        visible = showSplash,
-        exit = slideOutHorizontally(
-            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        ) { -it / 12 } + fadeOut(
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        ),
-    ) {
-        SplashScreen()
-    }
     startupConfirmSong?.let { songName ->
         ConfirmDialog(
             title = "继续播放？",
@@ -671,6 +666,53 @@ private fun ShellContent(
         )
     }
     }
+    }
+}
+
+/**
+ * 启动页整屏覆盖层：独立于 CarCanvas 的 inset 避让与密度重算，
+ * 按整屏尺寸算同一密度公式居中 1280×720 画布，冷启 inset
+ * 首帧后上报也不会移动居中基准（下跳根因修复，见调用处）。
+ */
+@Composable
+private fun SplashOverlay() {
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(1200)
+        showSplash = false
+    }
+    AnimatedVisibility(
+        visible = showSplash,
+        exit = slideOutHorizontally(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        ) { -it / 12 } + fadeOut(
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        ),
+    ) {
+        val baseDensity = LocalDensity.current
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            val canvasDensity = minOf(
+                with(baseDensity) { maxWidth.toPx() } / Contract.CANVAS_WIDTH_DP,
+                with(baseDensity) { maxHeight.toPx() } / Contract.CANVAS_HEIGHT_DP,
+            )
+            CompositionLocalProvider(
+                LocalDensity provides Density(canvasDensity, 1f),
+            ) {
+                Box(
+                    Modifier.size(
+                        Contract.CANVAS_WIDTH_DP.dp,
+                        Contract.CANVAS_HEIGHT_DP.dp,
+                    ),
+                ) {
+                    SplashScreen()
+                }
+            }
+        }
     }
 }
 
