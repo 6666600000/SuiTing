@@ -686,11 +686,15 @@ internal fun carouselDragSlot(
         paneWidthDp
     }
     val leftHidden = CarouselSlot(-smallW - 12f, smallW)
-    val rightHidden = CarouselSlot(paneWidthDp + 12f, smallW)
+    // 隐藏槽按 pitch 递增排开（0.7.27）：上一张方向隐藏卡也要
+    // 整体右移一槽，旧实现全停同一右隐藏槽与退出卡重叠穿帮。
     fun slotFor(off: Int): CarouselSlot = when {
         off < 0 -> leftHidden
         off < visibleCount -> carouselSlot(off, size, paneWidthDp)
-        else -> rightHidden
+        else -> CarouselSlot(
+            paneWidthDp + 12f + (off - visibleCount) * (smallW + 12f),
+            smallW,
+        )
     }
     if (size <= 1 || progress == 0f) return slotFor(offset)
     return if (progress > 0f) {
@@ -726,18 +730,18 @@ internal fun carouselAutoRotatePaused(
 ): Boolean = overlayVisible || reducedMotion || dragging || size <= 1
 
 /**
- * 首页轮播（v15 .carousel 高216 gap12，批2 N1/N2 槽位动画 +
- * 批4包D A2/N3/L8）：BoxWithConstraints 取 pane 内宽，每卡
- * Animatable x/width 向 [carouselSlot] 目标以 spatial 弹簧
- * 形变——主卡恒左置，旧主卡左滑退出、small 涨成主卡、新卡从
- * 隐藏侧入场。A2 拖拽跟手：dragXPx 映射 [carouselDragProgress]
- * （满程 small 槽 pitch），显示槽位 [carouselDragSlot] 在当前/
- * 目标构图间插值；松手过 48dp 阈值（[carouselSwipeTarget]
- * 保留）弹簧落位到新构图、未过阈值弹簧回弹，落位/回弹都先
- * snap Animatable 到拖拽插值位不跳回。L8 overlay 盖住/
- * L7 减少动效/拖拽中暂停自动轮换（[carouselAutoRotatePaused]）。
- * N3 标签/副题/播放钮常驻定高 alpha 显隐、标题/副题 maxLines
- * 恒 1 不跳变，隐藏卡 clearAndSetSemantics 不进无障碍树。
+ * 首页轮播（v15 .carousel 高216 gap12）：单一进度动画
+ * （0.7.27 重构）。旧实现每卡独立 Animatable x/width 弹簧，
+ * 起点/行程不同步，切换中途卡片互相重叠、标题重影错位
+ * （0.7.26 实机视频逐帧实证：右缘两卡重叠约 60px）。
+ * 现全卡槽位由同一 progress 经 [carouselDragSlot] 插值导出，
+ * 相邻卡 gap 恒 12dp（单测全程扫描断言），封面/标题/副题/
+ * 标签/播放钮同组随槽位移动，旧卡文字不残留。
+ * progress +1=下一张、-1=上一张；拖拽跟手直接映射进度，
+ * 松手过 48dp 阈值弹簧落位、未过回弹；自动轮换/点小卡
+ * 同走进度动画。L8 overlay 盖住/L7 减少动效/拖拽中暂停
+ * 自动轮换。N3 标签/副题/播放钮常驻定高 alpha 显隐、标题
+ * maxLines 恒 1，隐藏卡 clearAndSetSemantics 不进无障碍树。
  */
 @Composable
 private fun HomeCarousel(
@@ -775,24 +779,56 @@ private fun HomeCarousel(
         }
     }
     if (items.isEmpty()) return
-    var mainIndex by remember(items.size) { mutableIntStateOf(0) }
-    // 切换方向：+1 下一张（左滑/自动/点小卡），-1 上一张（右滑）；
-    // 隐藏卡入场/退出侧由方向决定。
-    var direction by remember { mutableIntStateOf(1) }
-    // 手动切换（横滑/点小卡）后重置自动轮换计时，不刚滑完就被轮走。
-    var autoRotateKey by remember { mutableIntStateOf(0) }
-    var dragXPx by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    // A2：拖拽落位 token——落位时入场卡已在拖拽中部分可见，
-    // 每卡 effect 见新 token 跳过入场 snap 直接弹簧落位。
-    var dragSettleToken by remember { mutableIntStateOf(0) }
-    var settleJob by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
-    val motion = MaterialTheme.motionScheme
     val size = items.size
     val visibleCount = minOf(size, 3)
-    // L8：overlay 盖住暂停轮换（读 LocalCanvasOverlay 可见条目）；
-    // L7：减少动效停轮换。暂停期间计时取消，恢复后重新计 5s。
+    var mainIndex by remember(items.size) { mutableIntStateOf(0) }
+    // 单一进度：0=当前构图，+1=下一张构图，-1=上一张构图。
+    val progressAnim = remember { Animatable(0f) }
+    var transitioning by remember { mutableStateOf(false) }
+    var transitionJob by remember { mutableStateOf<Job?>(null) }
+    var dragXPx by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    // 手动切换后重置自动轮换计时，不刚滑完就被轮走。
+    var autoRotateKey by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme
+    val density = LocalDensity.current
+    var paneWidthDpState by remember { mutableFloatStateOf(756f) }
+
+    fun animateProgressTo(
+        target: Float,
+        commitDir: Int,
+        onDone: () -> Unit = {},
+    ) {
+        transitionJob?.cancel()
+        transitioning = true
+        transitionJob = scope.launch {
+            progressAnim.animateTo(
+                target,
+                motion.defaultSpatialSpec(),
+            )
+            if (commitDir != 0) {
+                mainIndex = (mainIndex + commitDir + size) % size
+                progressAnim.snapTo(0f)
+            }
+            transitioning = false
+            onDone()
+        }
+    }
+
+    fun goSteps(steps: Int, resetTimer: Boolean) {
+        if (size <= 1 || transitioning || dragging) return
+        if (resetTimer) autoRotateKey++
+        fun step(remaining: Int) {
+            if (remaining <= 0) return
+            animateProgressTo(1f, commitDir = 1) {
+                step(remaining - 1)
+            }
+        }
+        step(steps)
+    }
+
+    // L8：overlay 盖住暂停轮换；L7：减少动效停轮换。
     val overlayVisible = LocalCanvasOverlay.current
         ?.entries?.any { it.visible } ?: false
     val reducedMotion = LocalReducedMotion.current
@@ -806,30 +842,16 @@ private fun HomeCarousel(
         if (autoRotatePaused) return@LaunchedEffect
         while (true) {
             delay(5000)
-            direction = 1
-            mainIndex = (mainIndex + 1) % items.size
+            goSteps(1, resetTimer = false)
         }
     }
-    // pane 内宽（合同 756）：BoxWithConstraints 实测回填，
-    // 拖拽处理与 Animatable 初始槽位在外层先建。
-    var paneWidthDpState by remember { mutableFloatStateOf(756f) }
-    val anims = remember(size, paneWidthDpState) {
-        List(size) { index ->
-            val offset = (index - mainIndex + size) % size
-            val slot = carouselDragSlot(
-                offset, size, paneWidthDpState, 0f,
-            )
-            Animatable(slot.xDp) to Animatable(slot.widthDp)
-        }
-    }
-    val density = LocalDensity.current
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(Contract.CAROUSEL_HEIGHT_DP.dp)
             .clipToBounds()
-            // 推荐歌单横滑跟手（A2）：横向拖拽在此消费，纵向
-            // 下拉仍归官方 PullToRefreshBox，互不抢。
+            // 横向拖拽在此消费，纵向下拉仍归官方
+            // PullToRefreshBox，互不抢。
             .pointerInput(size, paneWidthDpState) {
                 if (size <= 1) return@pointerInput
                 fun settle(allowSwitch: Boolean) {
@@ -852,54 +874,41 @@ private fun HomeCarousel(
                     } else {
                         null
                     }
-                    settleJob?.cancel()
-                    settleJob = scope.launch {
-                        // 先 snap 到拖拽插值位，再清 dragXPx：
-                        // 显示从插值位无缝接弹簧，不跳回旧槽。
-                        items.indices.forEach { index ->
-                            val offset =
-                                (index - mainIndex + size) % size
-                            val slot = carouselDragSlot(
-                                offset, size, paneWidthDpState,
-                                progress,
-                            )
-                            anims[index].first.snapTo(slot.xDp)
-                            anims[index].second.snapTo(slot.widthDp)
-                        }
+                    scope.launch {
+                        // 进度接管拖拽位再清 dragXPx，显示无缝
+                        // 接弹簧，不跳回旧构图。
+                        progressAnim.snapTo(progress)
                         dragXPx = 0f
                         if (target != null) {
-                            direction = if (progress > 0f) 1 else -1
-                            dragSettleToken++
-                            mainIndex = target
                             autoRotateKey++
+                            val dir = if (progress > 0f) 1 else -1
+                            animateProgressTo(
+                                dir.toFloat(),
+                                commitDir = dir,
+                            )
                         } else {
-                            // 未过阈值回弹：弹簧回当前构图槽位
-                            items.indices.forEach { index ->
-                                val offset =
-                                    (index - mainIndex + size) % size
-                                val slot = carouselDragSlot(
-                                    offset, size, paneWidthDpState,
-                                    0f,
-                                )
-                                launch {
-                                    anims[index].first.animateTo(
-                                        slot.xDp,
-                                        motion.defaultSpatialSpec(),
-                                    )
-                                }
-                                launch {
-                                    anims[index].second.animateTo(
-                                        slot.widthDp,
-                                        motion.defaultSpatialSpec(),
-                                    )
-                                }
-                            }
+                            animateProgressTo(0f, commitDir = 0)
                         }
                     }
                 }
                 detectHorizontalDragGestures(
                     onDragStart = {
-                        settleJob?.cancel()
+                        // 动画中途抓取：先瞬间落位到目标构图
+                        // 再跟手，不与弹簧打架。
+                        if (transitioning) {
+                            transitionJob?.cancel()
+                            val dir = when {
+                                progressAnim.value > 0.01f -> 1
+                                progressAnim.value < -0.01f -> -1
+                                else -> 0
+                            }
+                            if (dir != 0) {
+                                mainIndex =
+                                    (mainIndex + dir + size) % size
+                            }
+                            scope.launch { progressAnim.snapTo(0f) }
+                            transitioning = false
+                        }
                         dragging = true
                         dragXPx = 0f
                     },
@@ -929,93 +938,29 @@ private fun HomeCarousel(
         } else {
             mainW
         }
-        // A2 跟手进度：拖拽中显示槽位走插值，静止走 Animatable
-        val dragProgress = carouselDragProgress(
-            dragDp = dragXPx / density.density,
-            fullDp = smallW + 12f,
-        )
+        // 显示进度：拖拽中跟手，静止/落位走单一进度动画
+        val displayProgress = if (dragXPx != 0f) {
+            carouselDragProgress(
+                dragDp = dragXPx / density.density,
+                fullDp = smallW + 12f,
+            )
+        } else {
+            progressAnim.value
+        }
         items.indices.forEach { itemIndex ->
             key(itemIndex) {
                 val item = items[itemIndex]
                 val offset = (itemIndex - mainIndex + size) % size
                 val isMain = offset == 0
-                val visible = offset < visibleCount
-                // 隐藏槽：按方向停在裁切区外（前进停左侧、后退停右侧）
-                val slot = if (visible) {
-                    carouselSlot(offset, size, paneWidthDp)
-                } else if (direction > 0) {
-                    CarouselSlot(-smallW - 12f, smallW)
-                } else {
-                    CarouselSlot(paneWidthDp + 12f, smallW)
-                }
-                val (xAnim, widthAnim) = anims[itemIndex]
-                var prevOffset by remember { mutableIntStateOf(offset) }
-                var handledDragToken by remember {
-                    mutableIntStateOf(0)
-                }
-                LaunchedEffect(mainIndex, size, paneWidthDp) {
-                    val fromDragSettle =
-                        dragSettleToken != handledDragToken
-                    handledDragToken = dragSettleToken
-                    val wasVisible = prevOffset < visibleCount
-                    when {
-                        fromDragSettle -> {
-                            // A2 落位：已 snap 到拖拽插值位，
-                            // 直接弹簧到新槽（含入场卡，不 snap
-                            // 回裁切区外）
-                            launch {
-                                widthAnim.animateTo(
-                                    slot.widthDp,
-                                    motion.defaultSpatialSpec(),
-                                )
-                            }
-                            xAnim.animateTo(
-                                slot.xDp,
-                                motion.defaultSpatialSpec(),
-                            )
-                        }
-                        !wasVisible && visible -> {
-                            // 隐藏侧入场 snap：先落裁切区外（不可见）
-                            // 再滑入槽位，不从可见区瞬移。
-                            xAnim.snapTo(
-                                if (direction > 0) {
-                                    paneWidthDp + 12f
-                                } else {
-                                    -slot.widthDp - 12f
-                                },
-                            )
-                            widthAnim.snapTo(slot.widthDp)
-                            xAnim.animateTo(
-                                slot.xDp,
-                                motion.defaultSpatialSpec(),
-                            )
-                        }
-                        !wasVisible && !visible -> {
-                            xAnim.snapTo(slot.xDp)
-                            widthAnim.snapTo(slot.widthDp)
-                        }
-                        else -> {
-                            launch {
-                                widthAnim.animateTo(
-                                    slot.widthDp,
-                                    motion.defaultSpatialSpec(),
-                                )
-                            }
-                            xAnim.animateTo(
-                                slot.xDp,
-                                motion.defaultSpatialSpec(),
-                            )
-                        }
-                    }
-                    prevOffset = offset
-                }
-                val displaySlot = if (dragXPx != 0f) {
-                    carouselDragSlot(
-                        offset, size, paneWidthDp, dragProgress,
-                    )
-                } else {
-                    CarouselSlot(xAnim.value, widthAnim.value)
-                }
+                // 入场卡（下一张 offset=visibleCount / 上一张
+                // offset=size-1）在动画中可见，进无障碍树；
+                // 其余隐藏卡清语义。
+                val visible = offset < visibleCount ||
+                    (displayProgress > 0f && offset == visibleCount) ||
+                    (displayProgress < 0f && offset == size - 1)
+                val displaySlot = carouselDragSlot(
+                    offset, size, paneWidthDp, displayProgress,
+                )
                 val cardWidthDp =
                     carouselClampWidthDp(displaySlot.widthDp)
                 // 主卡进度由 width 插值：small 宽=0、主卡宽=1
@@ -1052,7 +997,7 @@ private fun HomeCarousel(
                             .clickable(
                                 interactionSource = cardSource,
                                 indication = LocalIndication.current,
-                                enabled = visible,
+                                enabled = visible && !transitioning,
                             ) {
                                 if (isMain) {
                                     if (item.playlist == null) {
@@ -1061,9 +1006,7 @@ private fun HomeCarousel(
                                         onOpenPlaylist(item.playlist)
                                     }
                                 } else {
-                                    direction = 1
-                                    mainIndex = itemIndex
-                                    autoRotateKey++
+                                    goSteps(offset, resetTimer = true)
                                 }
                             },
                     ) {

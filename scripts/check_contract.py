@@ -522,8 +522,15 @@ if "carouselSlot" not in home_discover \
         or "carouselClampWidthDp(displaySlot.widthDp)" not in home_discover \
         or "defaultSpatialSpec" not in home_discover:
     fail.append("home carousel must use slot animation (carouselSlot + BoxWithConstraints + Animatable + clamp)")
+# 0.7.27 单一进度门禁：全卡槽位由同一 progressAnim 经
+# carouselDragSlot 导出；每卡独立 Animatable（anims 列表/
+# xAnim/widthAnim）已删，残留即红（重叠重影根因）。
+if "progressAnim" not in home_discover \
+        or "carouselDragSlot(\n                    offset, size, paneWidthDp, displayProgress" not in home_discover:
+    fail.append("home carousel must use single-progress slot interpolation (progressAnim + carouselDragSlot)")
 for banned in ("carouselTargetWeight", "carouselSafeWeight",
-               "carouselSafeGapDp", "carouselCardWeight"):
+               "carouselSafeGapDp", "carouselCardWeight",
+               "xAnim", "widthAnim", "dragSettleToken"):
     if banned in home_discover:
         fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
 player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
@@ -1097,7 +1104,7 @@ _batch4d_expect = {
                         "fun carouselAutoRotatePaused(",
                         "LocalCanvasOverlay.current",
                         "LocalReducedMotion.current",
-                        "clearAndSetSemantics", "dragSettleToken"),
+                        "clearAndSetSemantics", "progressAnim"),
     "CanvasOverlay.kt": ("autoFocus: Boolean = false",
                          "firstFocusRequester.requestFocus()",
                          "focusRequester.requestFocus()"),

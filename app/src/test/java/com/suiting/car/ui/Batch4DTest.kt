@@ -155,4 +155,28 @@ class Batch4DTest {
         assertEquals("empty", fourStateKey(false, false, true))
         assertEquals("content", fourStateKey(false, false, false))
     }
+
+    // 0.7.27：单一进度插值全程相邻卡 gap 恒 12 不重叠
+    // （旧每卡独立弹簧切换中途重叠、标题重影，实机视频实证）。
+    // size=2 交换构图路径交叉属登记形态，只测 size>=3。
+    @Test
+    fun dragSlotNeverOverlapsDuringTransition() {
+        for (size in 3..6) {
+            var progress = -1f
+            while (progress <= 1.0001f) {
+                val slots = (0 until size).map { offset ->
+                    carouselDragSlot(offset, size, 756f, progress)
+                }.sortedBy { it.xDp }
+                for (i in 0 until slots.size - 1) {
+                    val gap = slots[i + 1].xDp -
+                        (slots[i].xDp + slots[i].widthDp)
+                    assertTrue(
+                        "size=$size progress=$progress gap=$gap",
+                        gap >= 11.9f,
+                    )
+                }
+                progress += 0.05f
+            }
+        }
+    }
 }
