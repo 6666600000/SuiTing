@@ -1,9 +1,13 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批4 资料库。规格：v14 资料库屏（账号卡+VIP、预览磁贴 112、磁贴图标盒 48、
 // 圆角 largeIncreased）、云盘屏（容量副标题、定位/多选）、收藏列表屏
 // （网格、新建 tonal）、游客模式屏（无登录门、账号功能引导登录）。
 // 数据：LibraryApi 账号歌单分组（我喜欢/自建/收藏歌单/收藏专辑）、云盘、
 // 关注歌手；最近播放本机记录（LibraryStore）。
 package com.suiting.car.ui
+
+import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -1102,6 +1106,8 @@ private fun AccountPage(
                     subtitle = "手动同步歌单、收藏与关注",
                     trailing = {
                         OutlinedButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = {
                                 scope.launch {
                                     when (account.refreshAll(manual = true)) {
@@ -1145,6 +1151,8 @@ private fun AccountPage(
                     subtitle = "退出后进入游客模式",
                     trailing = {
                         OutlinedButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = { loggingOut = true },
                             modifier = Modifier.height(
                                 Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -1164,6 +1172,8 @@ private fun AccountPage(
                     subtitle = "同步歌单、收藏与云盘",
                     trailing = {
                         Button(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = onOpenLogin,
                             modifier = Modifier.height(
                                 Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,

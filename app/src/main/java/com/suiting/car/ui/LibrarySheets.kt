@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批4 弹窗/底抽屉共享件。规格：v14 加入歌单屏（底抽屉选择列表、新建歌单）、
 // 安全确认弹窗屏（AlertDialog 居中圆角 28）、规格07 菜单圆角 12 行高 48、
 // 弹窗/底抽屉圆角 28。游客点账号功能 toast 引导登录（无登录门）。
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -106,6 +109,8 @@ fun AddToPlaylistSheet(
                 }
                 if (account != null && account.isLoggedIn && !creating) {
                     FilledTonalButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = { creating = true },
                         modifier = Modifier.height(
                             Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -137,6 +142,8 @@ fun AddToPlaylistSheet(
                     )
                     Spacer(Modifier.height(16.dp))
                     Button(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = {
                             onDismiss()
                             onOpenLogin()
@@ -158,12 +165,16 @@ fun AddToPlaylistSheet(
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         FilledTonalButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = { creating = false },
                             modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                         ) {
                             Text("取消", style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = {
                                 if (busy) return@Button
                                 busy = true

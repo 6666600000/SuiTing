@@ -27,7 +27,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import com.suiting.car.ui.theme.LocalReducedMotion
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -236,11 +242,8 @@ fun CarCanvas(content: @Composable () -> Unit) {
     // 外层先铺 surface 背景再扣 inset：旧实现 Surface 先 padding
     // 后上色，状态栏/dock inset 区未涂色露出窗口黑底成黑条。
     // 主题切换背景色走 effects 轨过渡（批3 A9），不硬切。
-    val canvasSurface by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.surface,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "canvasSurface",
-    )
+    // B20：主题色 Theme 层已逐角色动画，此处直读不套第二层
+    val canvasSurface = MaterialTheme.colorScheme.surface
     Box(
         Modifier
             .fillMaxSize()
@@ -484,13 +487,16 @@ private fun ShellContent(
         // （defaultSpatialSpec）、selectable 选中语义（高12）。
         val railSelected = railOwner(destination, currentRoute?.kind)
         val railMotion = MaterialTheme.motionScheme
-        val indicatorOffset by animateDpAsState(
+        // B22/B31：指示器位移走 graphicsLayer（不逐帧 layout），
+        // 与图标/标签同 default 档节奏对齐
+        val railDensity = LocalDensity.current.density
+        val indicatorOffsetPx by animateFloatAsState(
             targetValue = (
                 Contract.RAIL_TOP_PADDING_DP +
                     railSelected.ordinal *
                     (Contract.RAIL_ITEM_MIN_HEIGHT_DP +
                         Contract.RAIL_GAP_DP)
-                ).dp,
+                ) * railDensity,
             animationSpec = railMotion.defaultSpatialSpec(),
             label = "railIndicator",
         )
@@ -502,20 +508,15 @@ private fun ShellContent(
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = indicatorOffset)
+                    .graphicsLayer { translationY = indicatorOffsetPx }
                     .size(
                         width = Contract.RAIL_INDICATOR_WIDTH_DP.dp,
                         height = Contract.RAIL_INDICATOR_HEIGHT_DP.dp,
                     )
                     .clip(CircleShape)
+                    // B20：主题色已在 Theme 层动画，不再套第二层
                     .background(
-                        animateColorAsState(
-                            targetValue = MaterialTheme.colorScheme
-                                .secondaryContainer,
-                            animationSpec = railMotion
-                                .defaultEffectsSpec(),
-                            label = "railIndicatorColor",
-                        ).value,
+                        MaterialTheme.colorScheme.secondaryContainer,
                     ),
             )
             Column(
@@ -582,7 +583,8 @@ private fun ShellContent(
                                 } else {
                                     dest.iconOutlined
                                 },
-                                contentDescription = dest.label,
+                                // B32：标签文字承载语义，图标不重复（Crossfade 双份）
+                                contentDescription = null,
                                 tint = animateColorAsState(
                                     targetValue = if (selected) {
                                         MaterialTheme.colorScheme
@@ -592,7 +594,7 @@ private fun ShellContent(
                                             .onSurfaceVariant
                                     },
                                     animationSpec = railMotion
-                                        .fastEffectsSpec(),
+                                        .defaultEffectsSpec(),
                                     label = "railIconTint",
                                 ).value,
                                 modifier = Modifier.size(
@@ -613,7 +615,7 @@ private fun ShellContent(
                                         .onSurfaceVariant
                                 },
                                 animationSpec = railMotion
-                                    .fastEffectsSpec(),
+                                    .defaultEffectsSpec(),
                                 label = "railLabelColor",
                             ).value,
                         )
@@ -645,19 +647,39 @@ private fun ShellContent(
                     destination = destination,
                 ),
                 transitionSpec = {
-                    val forward = targetState.depth > initialState.depth ||
-                        (targetState.depth == initialState.depth &&
-                            targetState.destination.ordinal >=
-                            initialState.destination.ordinal)
-                    val enter = slideInHorizontally(
-                        animationSpec = motion.slowSpatialSpec(),
-                    ) { full -> if (forward) full / 12 else -full / 12 } +
-                        fadeIn(animationSpec = motion.defaultEffectsSpec())
-                    val exit = slideOutHorizontally(
-                        animationSpec = motion.slowSpatialSpec(),
-                    ) { full -> if (forward) -full / 12 else full / 12 } +
-                        fadeOut(animationSpec = motion.defaultEffectsSpec())
-                    enter togetherWith exit
+                    // B11/N3 官方 Transitions：top-level（rail 五页
+                    // depth=0 互切）fade-through 无 lateral；二级
+                    // 进/退 lateral 方向按深度，退场加速（fast 档）；
+                    // 同深度非 top-level（歌词↔登录）fade 不冒充方向
+                    val topLevel = initialState.depth == 0 &&
+                        targetState.depth == 0
+                    val sameDepth = targetState.depth ==
+                        initialState.depth
+                    if (topLevel || sameDepth) {
+                        fadeIn(
+                            animationSpec = motion.defaultEffectsSpec(),
+                        ) togetherWith fadeOut(
+                            animationSpec = motion.fastEffectsSpec(),
+                        )
+                    } else {
+                        val forward = targetState.depth >
+                            initialState.depth
+                        val enter = slideInHorizontally(
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ) { full ->
+                            if (forward) full / 12 else -full / 12
+                        } + fadeIn(
+                            animationSpec = motion.defaultEffectsSpec(),
+                        )
+                        val exit = slideOutHorizontally(
+                            animationSpec = motion.fastSpatialSpec(),
+                        ) { full ->
+                            if (forward) -full / 12 else full / 12
+                        } + fadeOut(
+                            animationSpec = motion.fastEffectsSpec(),
+                        )
+                        enter togetherWith exit
+                    }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 label = "shellPage",
@@ -732,6 +754,8 @@ private fun ShellContent(
             }
         }
     }
+    CanvasOverlayHost(overlayState)
+    // N6：通知条在 overlay 之上组合，抽屉内操作反馈不被 scrim 盖
     // 通知条：官方 Snackbar 规格（宽 288–568、圆角 4、边距 16），
     // 底部抬高避开工具行；旧版 host 拉满整宽（用户截图太长）。
     SnackbarHost(
@@ -749,7 +773,6 @@ private fun ShellContent(
             shape = RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp),
         )
     }
-    CanvasOverlayHost(overlayState)
     startupConfirmSong?.let { songName ->
         ConfirmDialog(
             title = "继续播放？",
@@ -775,30 +798,45 @@ private fun ShellContent(
 @Composable
 private fun SplashOverlay() {
     var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1200)
+    // B21：减少动效不停留 1.2s、不滑动，只短淡出
+    val reducedMotion = LocalReducedMotion.current
+    LaunchedEffect(reducedMotion) {
+        if (!reducedMotion) kotlinx.coroutines.delay(1200)
         showSplash = false
     }
     AnimatedVisibility(
         visible = showSplash,
-        exit = slideOutHorizontally(
-            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        ) { -it / 12 } + fadeOut(
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        ),
+        exit = if (reducedMotion) {
+            fadeOut(
+                animationSpec = MaterialTheme.motionScheme
+                    .fastEffectsSpec(),
+            )
+        } else {
+            slideOutHorizontally(
+                animationSpec = MaterialTheme.motionScheme
+                    .fastSpatialSpec(),
+            ) { -it / 12 } + fadeOut(
+                animationSpec = MaterialTheme.motionScheme
+                    .fastEffectsSpec(),
+            )
+        },
     ) {
         val baseDensity = LocalDensity.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    animateColorAsState(
-                        targetValue = MaterialTheme.colorScheme.surface,
-                        animationSpec = MaterialTheme.motionScheme
-                            .defaultEffectsSpec(),
-                        label = "splashSurface",
-                    ).value,
-                ),
+                // B28：启动页吞触摸，不穿透下层误触
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach {
+                                it.consume()
+                            }
+                        }
+                    }
+                }
+                // B20：主题色 Theme 层已动画，不套第二层
+                .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
             val canvasDensity = minOf(
@@ -832,12 +870,7 @@ private fun SplashOverlay() {
 private fun SplashScreen() {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = animateColorAsState(
-            targetValue = MaterialTheme.colorScheme.surface,
-            animationSpec = MaterialTheme.motionScheme
-                .defaultEffectsSpec(),
-            label = "splashScreenSurface",
-        ).value,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             Modifier.fillMaxSize(),
@@ -889,46 +922,76 @@ private fun SplashScreen() {
 /** 偏差保留：三柱均衡器动画（eq-bar now-playing animation，contract.json deviations）。 */
 @Composable
 fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
-    val barColor by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.primary,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "eqBarColor",
-    )
-    val transition = rememberInfiniteTransition(label = "eq")
-    val phases = listOf(0, 180, 360)
-    // L3：三柱宽 3.5/2.5/2dp 递减；暂停高度走 effects 轨过渡
-    // 到静止高，不硬跳（旧版 isPlaying 直切 6dp）
+    // B20：主题色 Theme 层已动画，不套第二层
+    val barColor = MaterialTheme.colorScheme.primary
     val barWidths = listOf(3.5.dp, 2.5.dp, 2.dp)
-    val playFraction by androidx.compose.animation.core
-        .animateFloatAsState(
-            targetValue = if (isPlaying) 1f else 0f,
-            animationSpec = MaterialTheme.motionScheme
-                .defaultEffectsSpec(),
-            label = "eqPlayFraction",
-        )
+    // B01：暂停/减少动效不启动 infinite transition（旧版暂停仍
+    // 逐帧重组永不停）；静止高走 effects 轨过渡到 6dp
+    val reducedMotion = LocalReducedMotion.current
+    val animating = isPlaying && !reducedMotion
+    val playFraction by animateFloatAsState(
+        targetValue = if (animating) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme
+            .defaultEffectsSpec(),
+        label = "eqPlayFraction",
+    )
     Row(
         modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        phases.forEachIndexed { index, offset ->
-            val fraction by transition.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 520 + offset, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "eqBar$index",
-            )
-            val heightDp = 6f + (5 + 11 * fraction - 6f) * playFraction
-            Box(
-                Modifier
-                    .width(barWidths[index])
-                    .height(heightDp.dp)
-                    .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp))
-                    .background(barColor),
-            )
+        if (animating) {
+            val transition = rememberInfiniteTransition(label = "eq")
+            listOf(0, 180, 360).forEachIndexed { index, offset ->
+                val fraction by transition.animateFloat(
+                    initialValue = 0.25f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = 520 + offset,
+                            easing = LinearEasing,
+                        ),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "eqBar$index",
+                )
+                EqBar(
+                    width = barWidths[index],
+                    heightFraction = (6f +
+                        (5f + 11f * fraction - 6f) * playFraction) / 16f,
+                    color = barColor,
+                )
+            }
+        } else {
+            // 静止三柱：高度由 playFraction 过渡回 6dp 后完全停表
+            listOf(0.55f, 0.8f, 0.4f).forEachIndexed { index, rest ->
+                EqBar(
+                    width = barWidths[index],
+                    heightFraction = (6f +
+                        (16f * rest - 6f) * playFraction) / 16f,
+                    color = barColor,
+                )
+            }
         }
     }
+}
+
+/** EqBars 单柱：固定 16dp 高 + graphicsLayer scaleY（B22 不逐帧 layout）。 */
+@Composable
+private fun EqBar(
+    width: androidx.compose.ui.unit.Dp,
+    heightFraction: Float,
+    color: androidx.compose.ui.graphics.Color,
+) {
+    Box(
+        Modifier
+            .width(width)
+            .height(16.dp)
+            .graphicsLayer {
+                scaleY = heightFraction.coerceIn(0.05f, 1f)
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp))
+            .background(color),
+    )
 }

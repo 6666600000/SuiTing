@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 左固定播放器（批2 接真）：真封面/真进度/真控制、封面横滑切歌、
 // 官方 LinearWavyProgressIndicator 波浪进度（v14 .wave 高28/svg20/
 // stroke5 + .wthumb 竖 pill 6×30 光环；material3 1.5.0 无带 thumb
@@ -11,6 +13,16 @@
 // 88 为误登记偏差，见 contract.json registeredGaps）。
 // 偏差保留：有机 blob 背衬、三柱均衡器动画（contract.json deviations）。
 package com.suiting.car.ui
+
+import androidx.compose.foundation.gestures.animateScrollBy
+
+import androidx.compose.ui.zIndex
+
+import com.suiting.car.ui.theme.LocalReducedMotion
+
+import androidx.compose.ui.semantics.setProgress
+
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
@@ -68,6 +80,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
@@ -277,6 +290,8 @@ fun PlayerPane(
                     )
                 }
                 FilledTonalIconButton(
+                    // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                    shapes = IconButtonDefaults.shapes(),
                     onClick = {
                         val current = song
                         if (current == null) {
@@ -301,8 +316,19 @@ fun PlayerPane(
                     },
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    // M1+A8：未收藏描边/已收藏实心 Crossfade，
-                    // tint effects 轨动画
+                    // M1+A8+B07：tint 在 Crossfade 外按外层状态
+                    // 动画（分支内恒定是假动画），图标交叉淡入
+                    val favoriteTint by animateColorAsState(
+                        targetValue = if (isFavorite) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme
+                                .onSecondaryContainer
+                        },
+                        animationSpec = MaterialTheme.motionScheme
+                            .fastEffectsSpec(),
+                        label = "favoriteTint",
+                    )
                     Crossfade(
                         targetState = isFavorite,
                         animationSpec = MaterialTheme.motionScheme
@@ -315,18 +341,8 @@ fun PlayerPane(
                             } else {
                                 Symbols.Material.Rounded.Favorite
                             },
-                            contentDescription = "收藏",
-                            tint = animateColorAsState(
-                                targetValue = if (favorite) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme
-                                        .onSecondaryContainer
-                                },
-                                animationSpec = MaterialTheme.motionScheme
-                                    .fastEffectsSpec(),
-                                label = "favoriteTint",
-                            ).value,
+                            contentDescription = null,
+                            tint = favoriteTint,
                         )
                     }
                 }
@@ -388,7 +404,8 @@ fun PlayerPane(
                         }
                     },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-                    shape = CircleShape,
+                    // B08 官方 pressed morph（静止正圆）
+                    shapes = ButtonDefaults.shapes(shape = CircleShape),
                     contentPadding = PaddingValues(0.dp),
                 ) {
                     Icon(
@@ -400,10 +417,15 @@ fun PlayerPane(
                 // M3：primaryContainer 底 + blob↔正圆 morph——
                 // 暂停态有机 blob、播放态正圆，expressive spatial
                 // 弹簧驱动 BlobCircleShape progress；图标 Crossfade
+                // B21：减少动效停装饰 morph，直达终态形
+                val reducedMotion = LocalReducedMotion.current
                 val playMorph by animateFloatAsState(
                     targetValue = if (state.isPlaying) 1f else 0f,
-                    animationSpec = MaterialTheme.motionScheme
-                        .defaultSpatialSpec(),
+                    animationSpec = if (reducedMotion) {
+                        androidx.compose.animation.core.snap()
+                    } else {
+                        MaterialTheme.motionScheme.defaultSpatialSpec()
+                    },
                     label = "playButtonMorph",
                 )
                 FilledTonalButton(
@@ -415,7 +437,14 @@ fun PlayerPane(
                             keyHaptic(KeyHapticAction.Play)
                         }
                     },
-                    modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp),
+                    modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp)
+                        .semantics {
+                            contentDescription = if (state.isPlaying) {
+                                "暂停"
+                            } else {
+                                "播放"
+                            }
+                        },
                     shape = BlobCircleShape(circleProgress = playMorph),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme
@@ -437,11 +466,7 @@ fun PlayerPane(
                             } else {
                                 Symbols.Material.Rounded.Filled.PlayArrow
                             },
-                            contentDescription = if (playing) {
-                                "暂停"
-                            } else {
-                                "播放"
-                            },
+                            contentDescription = null,
                             modifier = Modifier.size(
                                 Contract.PLAY_ICON_DP.dp,
                             ),
@@ -457,7 +482,8 @@ fun PlayerPane(
                         }
                     },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-                    shape = CircleShape,
+                    // B08 官方 pressed morph（静止正圆）
+                    shapes = ButtonDefaults.shapes(shape = CircleShape),
                     contentPadding = PaddingValues(0.dp),
                 ) {
                     Icon(
@@ -620,6 +646,16 @@ private fun ModeButton(
             ) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
+        // B07：tint 外层动画，分支内不假动画
+        val modeTint by animateColorAsState(
+            targetValue = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            animationSpec = motion.fastEffectsSpec(),
+            label = "modeTint",
+        )
         Crossfade(
             targetState = selected,
             animationSpec = motion.fastEffectsSpec(),
@@ -627,16 +663,8 @@ private fun ModeButton(
         ) { isSelected ->
             Icon(
                 if (isSelected) icon else unselectedIcon ?: icon,
-                contentDescription = label,
-                tint = animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = motion.fastEffectsSpec(),
-                    label = "modeTint",
-                ).value,
+                contentDescription = null,
+                tint = modeTint,
                 modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
             )
         }
@@ -645,10 +673,13 @@ private fun ModeButton(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 4.dp),
+            // B23：显式 initial/targetScale，不从 0 点长出
             enter = scaleIn(
+                initialScale = 0.5f,
                 animationSpec = motion.fastSpatialSpec(),
             ) + fadeIn(animationSpec = motion.fastEffectsSpec()),
             exit = scaleOut(
+                targetScale = 0.5f,
                 animationSpec = motion.fastSpatialSpec(),
             ) + fadeOut(animationSpec = motion.fastEffectsSpec()),
         ) {
@@ -700,6 +731,16 @@ private fun ToolTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            // B07：tint 外层动画
+            val toolTint by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                animationSpec = motion.fastEffectsSpec(),
+                label = "toolTileTint",
+            )
             Crossfade(
                 targetState = selected,
                 animationSpec = motion.fastEffectsSpec(),
@@ -707,17 +748,8 @@ private fun ToolTile(
             ) { isSelected ->
                 Icon(
                     if (isSelected) icon else unselectedIcon ?: icon,
-                    contentDescription = label,
-                    tint = animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme
-                                .onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        animationSpec = motion.fastEffectsSpec(),
-                        label = "toolTileTint",
-                    ).value,
+                    contentDescription = null,
+                    tint = toolTint,
                     modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
                 )
             }
@@ -750,9 +782,31 @@ internal fun coverPagerDecision(
     dragDp: Float,
     velocityDpPerSec: Float = 0f,
 ): Int = when {
-    dragDp < -72f || velocityDpPerSec < -350f -> 1
-    dragDp > 72f || velocityDpPerSec > 350f -> -1
+    // B15：甩速优先于位移（反向 fling 不被 OR 逻辑无视）；
+    // 72dp 阈值为用户实机反馈登记取舍（官方 Pager 50% 太难滑）
+    velocityDpPerSec < -350f -> 1
+    velocityDpPerSec > 350f -> -1
+    dragDp < -72f -> 1
+    dragDp > 72f -> -1
     else -> 0
+}
+
+/**
+ * 封面拖拽阻力（B15 纯函数）：无下一首/上一首方向整页拖出
+ * 空白改为衰减跟手（0.35），有邻位方向直跟并钳一页。
+ */
+internal fun coverPagerDragOffset(
+    rawPx: Float,
+    pagePx: Float,
+    hasNext: Boolean,
+    hasPrevious: Boolean,
+): Float {
+    val damped = when {
+        rawPx < 0f && !hasNext -> rawPx * 0.35f
+        rawPx > 0f && !hasPrevious -> rawPx * 0.35f
+        else -> rawPx
+    }
+    return damped.coerceIn(-pagePx, pagePx)
 }
 
 /** 落位同帧轮转三封面：与 offset 归零同帧，画面像素不变防闪。 */
@@ -837,6 +891,10 @@ private fun CoverWithSwipe(
         mutableStateOf<CoverPagerGuard?>(null)
     }
     var settling by remember { mutableStateOf(false) }
+    // B15：落位动画可被新拖拽抓取接管（旧版 settling 期间吞手势）
+    var settleJob by remember {
+        mutableStateOf<kotlinx.coroutines.Job?>(null)
+    }
     val displayUrlsState = rememberUpdatedState(
         coverPagerEffectiveUrls(
             coverGuard,
@@ -874,16 +932,18 @@ private fun CoverWithSwipe(
             if (!hasSong) return@pointerInput
             detectHorizontalDragGestures(
                 onDragStart = {
-                    if (settling) return@detectHorizontalDragGestures
+                    // B15 抓取接管：取消落位弹簧，以当前 offset
+                    // 为拖拽起点（dragX 重初始化不跳）
+                    settleJob?.cancel()
+                    settling = false
                     dragStartEntryId = entryIdNow
                     dragX = offsetPx
                     velocityTracker.resetTracking()
                 },
                 onDragEnd = {
-                    if (settling) return@detectHorizontalDragGestures
                     val velocity = velocityTracker.calculateVelocity().x
                     val decision = coverPagerDecision(
-                        dragX / densityNow.density,
+                        offsetPx / densityNow.density,
                         velocity / densityNow.density,
                     )
                     // 拖动途中已自动切歌：松手不再叠加切一次
@@ -897,13 +957,19 @@ private fun CoverWithSwipe(
                     }
                     dragX = 0f
                     settling = true
-                    scope.launch {
+                    settleJob = scope.launch {
                         try {
                             Animatable(offsetPx).animateTo(
                                 targetValue = target,
                                 animationSpec = motion.defaultSpatialSpec(),
                                 initialVelocity = velocity,
-                            ) { offsetPx = value }
+                                // B15：过冲钳一页内，不露空白/对侧邻封面
+                            ) {
+                                offsetPx = value.coerceIn(
+                                    -pagePxNow,
+                                    pagePxNow,
+                                )
+                            }
                             // 落位动画期间切歌：守卫/再切都取消，
                             // 权威三元组直接接管
                             if (target != 0f &&
@@ -931,10 +997,9 @@ private fun CoverWithSwipe(
                     }
                 },
                 onDragCancel = {
-                    if (settling) return@detectHorizontalDragGestures
                     dragX = 0f
                     settling = true
-                    scope.launch {
+                    settleJob = scope.launch {
                         try {
                             Animatable(offsetPx).animateTo(
                                 targetValue = 0f,
@@ -946,13 +1011,15 @@ private fun CoverWithSwipe(
                     }
                 },
             ) { change, dragAmount ->
-                if (settling) return@detectHorizontalDragGestures
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
-                // 直跟手：同步写 offset，不经协程 snap（旧写法每帧
-                // launch 排队，手感发涩难滑）
-                dragX = (dragX + dragAmount)
-                    .coerceIn(-pagePxNow, pagePxNow)
-                offsetPx = dragX
+                // 直跟手：同步写 offset；无邻位方向阻力衰减（B15）
+                dragX += dragAmount
+                offsetPx = coverPagerDragOffset(
+                    rawPx = dragX,
+                    pagePx = pagePxNow,
+                    hasNext = hasNextNow,
+                    hasPrevious = hasPreviousNow,
+                )
             }
         },
     ) {
@@ -978,12 +1045,10 @@ private fun CoverWithSwipe(
                         Box(
                             Modifier
                                 .offset {
+                                    // B22：px 直算不经 dp 往返量化抖动
                                     IntOffset(
-                                        coverPagerSlotDp(
-                                            page,
-                                            offsetPx / density.density,
-                                            (Contract.COVER_SIZE_DP + 16).toFloat(),
-                                        ).dp.roundToPx(),
+                                        (page * pagePx + offsetPx)
+                                            .toInt(),
                                         0,
                                     )
                                 }
@@ -1002,7 +1067,12 @@ private fun CoverWithSwipe(
                             if (coverBitmap != null) {
                                 Image(
                                     bitmap = coverBitmap,
-                                    contentDescription = "专辑封面",
+                                    // B32：仅中心槽进语义树，邻位不重复
+                                    contentDescription = if (page == 0) {
+                                        "专辑封面"
+                                    } else {
+                                        null
+                                    },
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -1089,7 +1159,7 @@ private fun rememberCoverArt(url: String): CoverArt {
  * 触控区 48 高（合同 touch target），波浪区居中 28。
  * 进度本地 50ms 插值（引擎 ticker 250ms 一跳，参照歌词页口径，
  * thumb 不阶梯跳）；tap/drag 单一指针侦测（过 touchSlop 为拖动、
- * 未过为点按，松手 seek）；拖动 thumb fastSpatial 放大；
+ * 未过为点按，松手 seek）；thumb 竖条恒 4 宽（用户定版）；
  * progressBarRangeInfo 语义供读屏。
  */
 @Composable
@@ -1104,13 +1174,14 @@ private fun WavySeekBar(
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     // 本地插值：播放中按墙钟补齐 ticker 间隔，暂停/跳转以引擎位置为准
     var interpolatedMs by remember { mutableLongStateOf(positionMs) }
+    // B29：帧同步插值（withFrameNanos），不再 50ms 阶梯 20fps
     LaunchedEffect(positionMs, isPlaying) {
         interpolatedMs = positionMs
         if (isPlaying) {
             val basePosition = positionMs
             val baseTime = System.currentTimeMillis()
             while (true) {
-                delay(50)
+                androidx.compose.runtime.withFrameNanos { }
                 interpolatedMs = basePosition +
                     (System.currentTimeMillis() - baseTime)
             }
@@ -1143,6 +1214,18 @@ private fun WavySeekBar(
                     current = fraction,
                     range = 0f..1f,
                 )
+                // B29：读屏可调进度（setProgress 语义动作）
+                setProgress { target ->
+                    if (enabled && durationMs > 0) {
+                        onSeek(
+                            (target.coerceIn(0f, 1f) * durationMs)
+                                .toLong(),
+                        )
+                        true
+                    } else {
+                        false
+                    }
+                }
             }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -1210,6 +1293,15 @@ private fun WavySeekBar(
                 // 波浪与未播轨连续衔接竖条。
                 gapSize = 0.dp,
                 stopSize = 0.dp,
+                // B29/N5：暂停/减少动效振幅归零停装饰 morph，
+                // 播放时官方 indicatorAmplitude（端点压平保留）
+                amplitude = if (
+                    isPlaying && !LocalReducedMotion.current
+                ) {
+                    WavyProgressIndicatorDefaults.indicatorAmplitude
+                } else {
+                    { 0f }
+                },
             )
             // Slider thumb 竖线 4×24（用户定版），无白色光环背景，
             // 波浪轨道在竖条后连续通过，拖动保持 4 宽
@@ -1242,6 +1334,39 @@ private fun WavySeekBar(
 }
 
 /**
+ * 队列拖拽目标格（B06 纯函数）：半行阈值四舍五入，
+ * 拖过 37dp 即换一格（旧版向零截断须拖满 74dp）。
+ */
+internal fun queueDragTargetDelta(
+    dragOffsetPx: Float,
+    rowPitchPx: Float,
+): Int = if (rowPitchPx <= 0f) {
+    0
+} else {
+    kotlin.math.round(dragOffsetPx / rowPitchPx).toInt()
+}
+
+/** 队列邻行让位（B06 纯函数）：from 与 target 之间的行反向让一格。 */
+internal fun queueNeighborShiftPx(
+    index: Int,
+    fromIndex: Int,
+    targetIndex: Int,
+    rowPitchPx: Float,
+    dragging: Boolean,
+): Float {
+    if (!dragging || fromIndex < 0 || targetIndex == fromIndex) {
+        return 0f
+    }
+    return when {
+        targetIndex > fromIndex &&
+            index in (fromIndex + 1)..targetIndex -> -rowPitchPx
+        targetIndex < fromIndex &&
+            index in targetIndex until fromIndex -> rowPitchPx
+        else -> 0f
+    }
+}
+
+/**
  * 队列底抽屉（v15 队列屏，M7/Q4/N16/B1/B2/H8）：qhead 标题+副
  * 同行 + 多选 toolbtn（无返回箭头/定位钮，打开自动定位当前曲，
  * 关闭走柄/遮罩/返回键）；qrow thumb48 leading、drag_handle
@@ -1261,6 +1386,12 @@ private fun QueueSheet(
     val motion = MaterialTheme.motionScheme
     var selecting by remember { mutableStateOf(false) }
     var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    // B06 整行拖拽：被拖 entry/起始下标/位移上提到列表层，
+    // 邻行按目标位让位、整行跟手+抬升
+    var draggingEntryId by remember { mutableStateOf<Long?>(null) }
+    var dragFromIndex by remember { mutableStateOf(-1) }
+    var queueDragOffsetY by remember { mutableFloatStateOf(0f) }
+    val queueScope = rememberCoroutineScope()
 
     // 打开时定位到当前曲
     LaunchedEffect(Unit) {
@@ -1347,9 +1478,52 @@ private fun QueueSheet(
                         val density = LocalDensity.current
                         val rowHeightPx = with(density) { 74.dp.toPx() }
                         val rowHeightNow by rememberUpdatedState(rowHeightPx)
+                        // B06：整行位移（被拖行跟手，邻行让位一格）
+                        val rowPitchPx = rowHeightPx
+                        val dragTargetIndex = if (
+                            draggingEntryId != null && dragFromIndex >= 0
+                        ) {
+                            (dragFromIndex + queueDragTargetDelta(
+                                queueDragOffsetY,
+                                rowPitchPx,
+                            )).coerceIn(0, state.queue.lastIndex)
+                        } else {
+                            dragFromIndex
+                        }
+                        val neighborShiftPx = queueNeighborShiftPx(
+                            index = index,
+                            fromIndex = dragFromIndex,
+                            targetIndex = dragTargetIndex,
+                            rowPitchPx = rowPitchPx,
+                            dragging = draggingEntryId != null &&
+                                draggingEntryId != entryId,
+                        )
+                        val neighborShiftAnimated by
+                            androidx.compose.animation.core
+                                .animateFloatAsState(
+                                    targetValue = neighborShiftPx,
+                                    animationSpec = motion
+                                        .defaultSpatialSpec(),
+                                    label = "queueNeighborShift",
+                                )
+                        val isDraggedRow = draggingEntryId == entryId
                         Surface(
                             modifier = animatedItemModifier()
                                 .fillMaxWidth()
+                                .zIndex(if (isDraggedRow) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDraggedRow) {
+                                        queueDragOffsetY
+                                    } else {
+                                        neighborShiftAnimated
+                                    }
+                                    // 拖拽抬升（官方 dragged +4 层）
+                                    shadowElevation = if (isDraggedRow) {
+                                        12f
+                                    } else {
+                                        0f
+                                    }
+                                }
                                 .pressClickable {
                                     if (selecting) {
                                         if (current) {
@@ -1401,7 +1575,7 @@ private fun QueueSheet(
                                     MaterialTheme.colorScheme
                                         .surfaceContainerLow
                                 },
-                                animationSpec = motion.defaultEffectsSpec(),
+                                animationSpec = motion.fastEffectsSpec(),
                                 label = "queueRowContainer",
                             ).value,
                         ) {
@@ -1449,17 +1623,17 @@ private fun QueueSheet(
                                             visible = selecting,
                                             enter = expandHorizontally(
                                                 animationSpec = motion
-                                                    .defaultSpatialSpec(),
+                                                    .fastSpatialSpec(),
                                             ) + fadeIn(
                                                 animationSpec = motion
-                                                    .defaultEffectsSpec(),
+                                                    .fastEffectsSpec(),
                                             ),
                                             exit = shrinkHorizontally(
                                                 animationSpec = motion
-                                                    .defaultSpatialSpec(),
+                                                    .fastSpatialSpec(),
                                             ) + fadeOut(
                                                 animationSpec = motion
-                                                    .defaultEffectsSpec(),
+                                                    .fastEffectsSpec(),
                                             ),
                                         ) {
                                             Row(
@@ -1523,29 +1697,38 @@ private fun QueueSheet(
                                                     Contract
                                                         .TOUCH_TARGET_MIN_DP.dp,
                                                 )
-                                                .offset {
-                                                    IntOffset(
-                                                        0,
-                                                        dragOffsetY
-                                                            .roundToInt(),
-                                                    )
-                                                }
                                                 .pointerInput(entryId) {
                                                     detectVerticalDragGestures(
+                                                        onDragStart = {
+                                                            draggingEntryId =
+                                                                entryId
+                                                            dragFromIndex =
+                                                                indexNow
+                                                            queueDragOffsetY =
+                                                                0f
+                                                        },
                                                         onDragEnd = {
-                                                            val delta = (
-                                                                dragOffsetY /
-                                                                    rowHeightNow
-                                                                ).toInt()
-                                                            val from = indexNow
+                                                            val from =
+                                                                dragFromIndex
                                                             val target = (
-                                                                from + delta
+                                                                from +
+                                                                    queueDragTargetDelta(
+                                                                        queueDragOffsetY,
+                                                                        rowHeightNow,
+                                                                    )
                                                                 ).coerceIn(
                                                                     0,
                                                                     lastIndexNow,
                                                                 )
+                                                            draggingEntryId =
+                                                                null
+                                                            dragFromIndex = -1
+                                                            queueDragOffsetY =
+                                                                0f
                                                             dragOffsetY = 0f
-                                                            if (target != from) {
+                                                            if (target != from &&
+                                                                from >= 0
+                                                            ) {
                                                                 engine
                                                                     .moveQueueItem(
                                                                         from,
@@ -1558,11 +1741,73 @@ private fun QueueSheet(
                                                             }
                                                         },
                                                         onDragCancel = {
+                                                            draggingEntryId =
+                                                                null
+                                                            dragFromIndex = -1
+                                                            queueDragOffsetY =
+                                                                0f
                                                             dragOffsetY = 0f
                                                         },
                                                     ) { change, amount ->
                                                         change.consume()
-                                                        dragOffsetY += amount
+                                                        // 边界钳制：不拖出
+                                                        // 队列首尾之外
+                                                        val maxUp =
+                                                            -dragFromIndex *
+                                                                rowHeightNow
+                                                        val maxDown = (
+                                                            lastIndexNow -
+                                                                dragFromIndex
+                                                            ) * rowHeightNow
+                                                        queueDragOffsetY = (
+                                                            queueDragOffsetY +
+                                                                amount
+                                                            ).coerceIn(
+                                                                maxUp,
+                                                                maxDown,
+                                                            )
+                                                        dragOffsetY =
+                                                            queueDragOffsetY
+                                                        // 边缘自滚：拖到
+                                                        // 视口边缘时列表
+                                                        // 跟随滚动
+                                                        val viewport =
+                                                            listState
+                                                                .layoutInfo
+                                                        val item =
+                                                            viewport
+                                                                .visibleItemsInfo
+                                                                .firstOrNull {
+                                                                    it.index ==
+                                                                        dragFromIndex
+                                                                }
+                                                        if (item != null) {
+                                                            val center =
+                                                                item.offset +
+                                                                    queueDragOffsetY
+                                                            val edge =
+                                                                rowHeightNow
+                                                            val scrollBy =
+                                                                when {
+                                                                    center <
+                                                                        edge ->
+                                                                        -edge / 4
+                                                                    center >
+                                                                        viewport.viewportEndOffset -
+                                                                        edge ->
+                                                                        edge / 4
+                                                                    else -> 0f
+                                                                }
+                                                            if (scrollBy != 0f) {
+                                                                queueScope.launch {
+                                                                    listState
+                                                                        .animateScrollBy(
+                                                                            scrollBy,
+                                                                            motion.fastSpatialSpec(),
+                                                                        )
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 },
                                             contentAlignment =
@@ -1594,7 +1839,7 @@ private fun QueueSheet(
                     exit = shrinkVertically(
                         animationSpec = motion.defaultSpatialSpec(),
                     ) + fadeOut(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                 ) {
                     Column {
@@ -1604,6 +1849,8 @@ private fun QueueSheet(
                                 Arrangement.spacedBy(12.dp),
                         ) {
                             FilledTonalButton(
+                                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                                shapes = ButtonDefaults.shapes(),
                                 onClick = {
                                     val moved =
                                         engine.moveQueueToNext(selectedIndices)
@@ -1628,6 +1875,8 @@ private fun QueueSheet(
                                 )
                             }
                             Button(
+                                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                                shapes = ButtonDefaults.shapes(),
                                 onClick = {
                                     val removed = engine
                                         .removeQueueIndices(selectedIndices)

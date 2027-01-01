@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 歌曲列表页脚手架（批1 共享件落地）：pane 内 Hero + herobar +
 // 定位/排序/多选矩阵。规格：v15 歌单详情屏（Hero pane内756×252
 // 四角28、herobar SplitButton56+likebtn+toolbtn）、多选态屏
@@ -9,6 +11,8 @@
 // S-16：排序/多选/筛选词 rememberSaveable，列表滚动
 // rememberLazyListState 自带保持。
 package com.suiting.car.ui
+
+import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -177,6 +181,8 @@ fun SongListScaffold(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FilledTonalIconButton(
+                    // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                    shapes = IconButtonDefaults.shapes(),
                     onClick = {
                         if (selecting) {
                             applySelection(selection.exit())
@@ -226,7 +232,7 @@ fun SongListScaffold(
                         .shrinkHorizontally(
                             animationSpec = motion.defaultSpatialSpec(),
                         ) + fadeOut(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                 ) {
                     CanvasSearchBar(
@@ -564,7 +570,7 @@ fun SongListScaffold(
                 exit = shrinkVertically(
                     animationSpec = motion.defaultSpatialSpec(),
                 ) + fadeOut(
-                    animationSpec = motion.defaultEffectsSpec(),
+                    animationSpec = motion.fastEffectsSpec(),
                 ),
             ) {
                 CanvasSearchBar(

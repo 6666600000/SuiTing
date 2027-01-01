@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批4 设置全集。规格：v14 设置屏（外观深浅 ButtonGroup/动态取色/种子色菜单、
 // 播放与车机）、均衡器屏（预设 Chip、五段竖滑杆偏差保留）、账号管理屏、
 // 存储与缓存屏（真实占用/清理，批2改口径）、关于与更新屏（手动检查、
@@ -5,6 +7,20 @@
 // 口径对原版：启动自动播放+安全确认仅启动弹、播放常亮仅播放中、
 // 方控开关、无磁盘歌曲缓存（缓存页只报封面内存+临时文件）、检查更新仅手动。
 package com.suiting.car.ui
+
+import androidx.compose.ui.semantics.setProgress
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.progressBarRangeInfo
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+
+import androidx.compose.animation.core.animateFloatAsState
+
+import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -305,6 +321,8 @@ private fun SettingsMain(
                 trailing = {
                     if (account != null && account.isLoggedIn) {
                         OutlinedButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = {
                                 openRoute(ContentRoute(RouteKind.Account))
                             },
@@ -319,6 +337,8 @@ private fun SettingsMain(
                         }
                     } else {
                         Button(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = onOpenLogin,
                             modifier = Modifier.height(
                                 Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
@@ -399,6 +419,8 @@ private fun SettingsMain(
                 trailing = {
                     Box {
                         FilledTonalButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = { seedMenu = true },
                             modifier = Modifier.height(
                                 Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -466,6 +488,8 @@ private fun SettingsMain(
                     ) {
                         Box {
                             FilledTonalButton(
+                                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                                shapes = ButtonDefaults.shapes(),
                                 onClick = { styleMenu = true },
                                 modifier = Modifier.height(
                                     Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -547,12 +571,12 @@ private fun SettingsMain(
                                     AnimatedVisibility(
                                         visible = theme.colorSpec == spec,
                                         enter = expandHorizontally(
-                                            animationSpec = chipMotion.defaultSpatialSpec(),
+                                            animationSpec = chipMotion.fastSpatialSpec(),
                                         ) + fadeIn(
                                             animationSpec = chipMotion.fastEffectsSpec(),
                                         ),
                                         exit = shrinkHorizontally(
-                                            animationSpec = chipMotion.defaultSpatialSpec(),
+                                            animationSpec = chipMotion.fastSpatialSpec(),
                                         ) + fadeOut(
                                             animationSpec = chipMotion.fastEffectsSpec(),
                                         ),
@@ -635,6 +659,8 @@ private fun SettingsMain(
                 trailing = {
                     Box {
                         FilledTonalButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = { qualityMenu = true },
                             modifier = Modifier.height(
                                 Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -806,14 +832,14 @@ internal fun EqualizerPage(
                             visible = presetName == preset.name,
                             enter = expandHorizontally(
                                 animationSpec =
-                                    chipMotion.defaultSpatialSpec(),
+                                    chipMotion.fastSpatialSpec(),
                             ) + fadeIn(
                                 animationSpec =
                                     chipMotion.fastEffectsSpec(),
                             ),
                             exit = shrinkHorizontally(
                                 animationSpec =
-                                    chipMotion.defaultSpatialSpec(),
+                                    chipMotion.fastSpatialSpec(),
                             ) + fadeOut(
                                 animationSpec =
                                     chipMotion.fastEffectsSpec(),
@@ -850,14 +876,14 @@ internal fun EqualizerPage(
                                 visible = presetName == "自定义",
                                 enter = expandHorizontally(
                                     animationSpec =
-                                        chipMotion.defaultSpatialSpec(),
+                                        chipMotion.fastSpatialSpec(),
                                 ) + fadeIn(
                                     animationSpec =
                                         chipMotion.fastEffectsSpec(),
                                 ),
                                 exit = shrinkHorizontally(
                                     animationSpec =
-                                        chipMotion.defaultSpatialSpec(),
+                                        chipMotion.fastSpatialSpec(),
                                 ) + fadeOut(
                                     animationSpec =
                                         chipMotion.fastEffectsSpec(),
@@ -964,6 +990,18 @@ private fun EqVerticalSlider(
     modifier: Modifier = Modifier,
 ) {
     val fraction = (levelMillibel + 1200) / 2400f
+    // B30：预设切换填充/拇指 spatial 动画到新值，拖动中直跟手
+    var eqDragging by remember { mutableStateOf(false) }
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = if (eqDragging) {
+            androidx.compose.animation.core.snap()
+        } else {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        },
+        label = "eqFraction",
+    )
+    val displayFraction = if (eqDragging) fraction else animatedFraction
     var heightPx by remember { mutableFloatStateOf(1f) }
     // pointerInput 捕获审计：回调走最新值，拖一档改其他档不旧基线回滚
     val onLevelChangeNow by rememberUpdatedState(onLevelChange)
@@ -977,6 +1015,25 @@ private fun EqVerticalSlider(
                 .width(Contract.TOUCH_TARGET_MIN_DP.dp)
                 .height(trackHeightDp.dp)
                 .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
+                // B30：slider 语义（读屏报值+可调）
+                .semantics {
+                    contentDescription = "$label 均衡器"
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = fraction,
+                        range = 0f..1f,
+                    )
+                    setProgress { target ->
+                        if (enabled) {
+                            onLevelChangeNow(
+                                (target.coerceIn(0f, 1f) * 2400 - 1200)
+                                    .roundToInt(),
+                            )
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures { offset ->
@@ -986,7 +1043,11 @@ private fun EqVerticalSlider(
                 }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
-                    detectVerticalDragGestures { change, _ ->
+                    detectVerticalDragGestures(
+                        onDragStart = { eqDragging = true },
+                        onDragEnd = { eqDragging = false },
+                        onDragCancel = { eqDragging = false },
+                    ) { change, _ ->
                         val f = 1f - (change.position.y / heightPx).coerceIn(0f, 1f)
                         onLevelChangeNow((f * 2400 - 1200).roundToInt())
                     }
@@ -1004,7 +1065,7 @@ private fun EqVerticalSlider(
             Box(
                 Modifier
                     .width(Contract.SLIDER_TRACK_HEIGHT_DP.dp)
-                    .height((trackHeightDp * fraction).dp)
+                    .height((trackHeightDp * displayFraction).dp)
                     .clip(RoundedCornerShape(percent = 50))
                     .background(
                         if (enabled) {
@@ -1022,7 +1083,7 @@ private fun EqVerticalSlider(
                         // （旧实现把 dp 当 px，density≠1 时拇指错位）
                         IntOffset(
                             0,
-                            eqThumbOffsetDp(trackHeightDp, fraction)
+                            eqThumbOffsetDp(trackHeightDp, displayFraction)
                                 .dp.roundToPx(),
                         )
                     }
@@ -1149,6 +1210,8 @@ private fun LyricSettingsPage(
                     .format(offsetSec),
                 trailing = {
                     TextButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = {
                             offsetSec = 0f
                             engine.setLyricOffsetMs(0L)
@@ -1267,6 +1330,8 @@ private fun CachePage(
                 },
                 trailing = {
                     FilledTonalButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = { clearing = true },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                     ) {
@@ -1433,6 +1498,8 @@ private fun AboutPage(
                 subtitle = "手动检查，不自动检测",
                 trailing = {
                     FilledTonalButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = {
                             if (checking) return@FilledTonalButton
                             checking = true

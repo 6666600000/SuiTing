@@ -1,7 +1,11 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批3 内容页共享组件。规格：v14 规格节 06/07（字阶/形状/组件官方尺寸）、
 // 首页/发现/详情/搜索/二级页屏；卡片右下直达播放键 48、播放量进副标题
 // （playlist.dart F 方案）、三柱 EQ 动画为已登记偏差保留。
 package com.suiting.car.ui
+
+import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -22,7 +26,9 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -56,6 +62,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -164,6 +171,8 @@ fun SectionTitle(
         )
         if (actionLabel != null && onAction != null) {
             TextButton(
+                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                shapes = ButtonDefaults.shapes(),
                 onClick = onAction,
                 modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 contentPadding = androidx.compose.foundation.layout
@@ -366,6 +375,8 @@ fun SecondaryHeader(
         horizontalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         FilledTonalIconButton(
+            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+            shapes = IconButtonDefaults.shapes(),
             onClick = onBack,
             modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
         ) {
@@ -506,9 +517,11 @@ fun PlaylistCard(
 fun LazyItemScope.animatedItemModifier(): Modifier {
     val motion = MaterialTheme.motionScheme
     return Modifier.animateItem(
-        fadeInSpec = motion.defaultEffectsSpec(),
+        // B17：入场不叠 fade（整页/四态淡入已承载，alpha 不相乘）；
+        // placement spatial、退场 fade fastEffects 加速
+        fadeInSpec = null,
         placementSpec = motion.defaultSpatialSpec(),
-        fadeOutSpec = motion.defaultEffectsSpec(),
+        fadeOutSpec = motion.fastEffectsSpec(),
     )
 }
 
@@ -517,9 +530,11 @@ fun LazyItemScope.animatedItemModifier(): Modifier {
 fun LazyGridItemScope.animatedGridItemModifier(): Modifier {
     val motion = MaterialTheme.motionScheme
     return Modifier.animateItem(
-        fadeInSpec = motion.defaultEffectsSpec(),
+        // B17：入场不叠 fade（整页/四态淡入已承载，alpha 不相乘）；
+        // placement spatial、退场 fade fastEffects 加速
+        fadeInSpec = null,
         placementSpec = motion.defaultSpatialSpec(),
-        fadeOutSpec = motion.defaultEffectsSpec(),
+        fadeOutSpec = motion.fastEffectsSpec(),
     )
 }
 
@@ -555,8 +570,16 @@ fun AnimatedStateContent(
         targetState = state,
         modifier = modifier,
         transitionSpec = {
-            fadeIn(animationSpec = motion.defaultEffectsSpec()) togetherWith
-                fadeOut(animationSpec = motion.fastEffectsSpec())
+            // B18：退场 fast 先走、入场 default，尺寸 spatial 过渡
+            // 不硬跳（SizeTransform clip=false 防内容裁切）
+            (fadeIn(animationSpec = motion.defaultEffectsSpec())
+                togetherWith
+                fadeOut(animationSpec = motion.fastEffectsSpec()))
+                .using(
+                    SizeTransform(clip = false) { _, _ ->
+                        motion.defaultSpatialSpec<IntSize>()
+                    },
+                )
         },
         label = "fourState",
     ) { current ->
@@ -622,7 +645,9 @@ fun SongRow(
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
-                animationSpec = motion.defaultEffectsSpec(),
+                // B20：主题色已在 Theme 层动画，此处状态切换用
+                // fastEffects 减小双弹簧串联拖尾
+                animationSpec = motion.fastEffectsSpec(),
                 label = "songRowContainer",
             ).value,
         ),
@@ -634,15 +659,16 @@ fun SongRow(
                 // spatial 轨、淡入淡出走 effects 轨，不再硬出现
                 AnimatedVisibility(
                     visible = selecting,
+                    // B19/B09：小件显隐统一 fastSpatial+fastEffects
                     enter = expandHorizontally(
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastSpatialSpec(),
                     ) + fadeIn(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                     exit = shrinkHorizontally(
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastSpatialSpec(),
                     ) + fadeOut(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -698,15 +724,16 @@ fun SongRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedVisibility(
                     visible = isCurrent,
+                    // B19/B09：小件显隐统一 fastSpatial+fastEffects
                     enter = expandHorizontally(
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastSpatialSpec(),
                     ) + fadeIn(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                     exit = shrinkHorizontally(
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastSpatialSpec(),
                     ) + fadeOut(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -723,10 +750,10 @@ fun SongRow(
                     AnimatedVisibility(
                         visible = showMore && !selecting && !unavailable,
                         enter = expandHorizontally(
-                            animationSpec = motion.defaultSpatialSpec(),
+                            animationSpec = motion.fastSpatialSpec(),
                         ),
                         exit = shrinkHorizontally(
-                            animationSpec = motion.defaultSpatialSpec(),
+                            animationSpec = motion.fastSpatialSpec(),
                         ),
                     ) {
                         Spacer(Modifier.width(8.dp))
@@ -734,19 +761,22 @@ fun SongRow(
                 }
                 AnimatedVisibility(
                     visible = showMore && !selecting && !unavailable,
+                    // B19/B09：小件显隐统一 fastSpatial+fastEffects
                     enter = expandHorizontally(
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastSpatialSpec(),
                     ) + fadeIn(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                     exit = shrinkHorizontally(
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastSpatialSpec(),
                     ) + fadeOut(
-                        animationSpec = motion.defaultEffectsSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                 ) {
                     Box {
                         IconButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = IconButtonDefaults.shapes(),
                             onClick = { menuOpen = true },
                             modifier = Modifier.size(
                                 Contract.TOUCH_TARGET_MIN_DP.dp,

@@ -354,9 +354,10 @@ if not re.search(r"\bMaterialExpressiveTheme\s*\(", theme_code):
     fail.append("Theme.kt does not use MaterialExpressiveTheme (动效未纠轨)")
 if not re.search(r"MotionScheme\.expressive\s*\(\s*\)", theme_code) or not re.search(r"motionScheme\s*=", theme_code):
     fail.append("Theme.kt motionScheme is not MotionScheme.expressive()")
+# slowEffects 登记未用不强迫取用（B27：门禁查使用不查凑数）
 for spec in (
     "fastSpatialSpec", "defaultSpatialSpec", "slowSpatialSpec",
-    "fastEffectsSpec", "defaultEffectsSpec", "slowEffectsSpec",
+    "fastEffectsSpec", "defaultEffectsSpec",
 ):
     if not re.search(rf"\b{spec}\s*\(\s*\)", all_code):
         fail.append(f"motion spec {spec} never used (六规格须齐且真取用)")
@@ -449,8 +450,8 @@ OFFICIAL_COMPONENT_SPECS = {
     "bottomSheet": {
         "widthDp": 680,
         "cornerDp": 28,
-        "dragHandleDp": [48, 5],
-        "scrimAlpha": 0.42,
+        "dragHandleDp": [32, 4],
+        "scrimAlpha": 0.32,
     },
     "icon": {"sizeDp": 24, "largeDp": 28},
     "playButtonDp": 80,  # 2027-01-01 更正：v14 首页 CSS 80，88 为误登记
@@ -611,7 +612,7 @@ if "progressAnim" not in home_discover \
 # （lerp 不钳 0..1）+ 圆角随进度插值，钳制回退即红。
 # 0.7.31 标题 B 方案：字号固定不插值，55% 淡入+上移、
 # 副题 65% 跟进；字号插值函数残留即红。
-if "motion.slowSpatialSpec()" not in home_discover \
+if "slowSpatialSpec()" not in home_discover \
         or "fun carouselCornerDp(" not in home_discover \
         or "fun carouselTitleAlpha(" not in home_discover \
         or "fun carouselSubtitleAlpha(" not in home_discover \
@@ -624,7 +625,7 @@ for banned in ("carouselTargetWeight", "carouselSafeWeight",
     if banned in home_discover:
         fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
 player_pane = code_str[root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt"]
-if "coverPagerSlotDp" not in player_pane:
+if "coverPagerDragOffset" not in player_pane:
     fail.append("cover switch must page (B 横向分页), no blank underlay")
 settings_page = code_str[root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt"]
 if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
@@ -633,7 +634,7 @@ if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in se
 
 # 批0功能bug门禁：dp/px单位、队列稳定key、overlay模态、IME inset。
 settings_code = code[root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt"]
-if "eqThumbOffsetDp(trackHeightDp, fraction)" not in settings_code \
+if "eqThumbOffsetDp(trackHeightDp, displayFraction)" not in settings_code \
         or ".dp.roundToPx()" not in settings_code:
     fail.append("EQ thumb offset must convert dp->px via roundToPx (dp当px回归)")
 content_common_code = code[root / "app/src/main/java/com/suiting/car/ui/ContentCommon.kt"]
@@ -719,7 +720,7 @@ for f in kt_files:
     if re.search(r"verticalArrangement\s*=\s*Arrangement\.spacedBy\(20\.dp\)", code[f]):
         fail.append(f"{rel[f]}: vertical spacedBy(20.dp) pane gap自填 (合同16)")
 # rail 选中保持+滑移+语义（高12/裁决C14）
-for token in ("railOwner(", "animateDpAsState", "selectable(", "Role.Tab"):
+for token in ("railOwner(", "indicatorOffsetPx", "selectable(", "Role.Tab"):
     if token not in shell_code:
         fail.append(f"Shell.kt rail missing {token} (选中保持/滑移/语义)")
 if "currentRoute == null" in shell_code and "selected = destination" in shell_code:
@@ -860,8 +861,8 @@ if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()")
 _batch3_expect = {
     "CanvasOverlay.kt": ("detectVerticalDragGestures", "paneTitle", "var visible by mutableStateOf"),
     "SharedComponents.kt": ("fun Modifier.pressScale", "fun Modifier.pressClickable(", "0.94f"),
-    "PlayerPane.kt": ("offsetPx = dragX", "progressBarRangeInfo"),
-    "LyricPage.kt": ("motion.slowSpatialSpec()"),
+    "PlayerPane.kt": ("coverPagerDragOffset", "progressBarRangeInfo", "queueNeighborShiftPx"),
+    "LyricPage.kt": ("motion.defaultSpatialSpec()"),
     "ContentCommon.kt": ("fun LazyItemScope.animatedItemModifier", "animateColorAsState"),
     "CoverImage.kt": ("object CoverLoader",),
     "Shell.kt": ("animateColorAsState"),
@@ -899,11 +900,11 @@ _EXPECTED_REG = {
     "M5_wave48Placeholder": ("48", "44", "4x24"),
     "L10_buttonGroupContainer": ("ConnectedSpaceBetween=2", "40"),
     "A6_homeOnlyPullRefresh": ("PullToRefreshBox", "唯一调用点"),
-    "L1_discoverTabFade": ("defaultEffectsSpec", "fastEffectsSpec", "discoverTab"),
+    "L1_discoverTabFade": ("defaultSpatialSpec", "fastSpatialSpec", "discoverTab"),
     "O1_focusAutofocus": ("autoFocus", "FocusRequester", "onKeyEvent"),
     "L7_reducedMotion": ("MotionScheme.standard", "animatorDurationScale"),
     "L9_haptics": ("performHapticFeedback", "LongPress", "TextHandleMove"),
-    "H10_crossfadeResidual": ("十二处", "defaultEffectsSpec", "12"),
+    "H10_crossfadeResidual": ("八处", "fastEffectsSpec", "8"),
 }
 if set(_reg) != set(_EXPECTED_REG) | {"source"}:
     fail.append(
@@ -1235,14 +1236,14 @@ if _seg.index("BlobBackdrop") > _seg.index(".offset {"):
     fail.append("cover swipe: blob must be fixed before offset image")
 if '"NOW PLAYING"' in _seg:
     fail.append("cover swipe: NOW PLAYING pill removed by user, regressed")
-for _tok in ("coverPagerDecision", "coverPagerSlotDp",
+for _tok in ("coverPagerDecision", "coverPagerDragOffset",
              "coverPagerRotate", "displayUrls",
              "previousCoverUrl", "nextCoverUrl"):
     if _tok not in _seg:
         fail.append(f"cover pager B: missing {_tok}")
 if "color = MaterialTheme.colorScheme.primaryContainer" in _seg:
     fail.append("cover pager: gap background blue regressed")
-if "offsetPx = dragX" not in _seg or "snapTo(dragX)" in _seg:
+if "offsetPx = coverPagerDragOffset(" not in _seg or "snapTo(dragX)" in _seg:
     fail.append("cover pager: direct follow-hand offset missing")
 if "art.url == url" not in _pp:
     fail.append("cover art: stale bitmap ghost guard missing")
@@ -1367,6 +1368,40 @@ _prefs_code = code[prefs_kt]
 for _name in re.findall(r"^\s{4}var (\w+):", _prefs_code, re.M):
     if not re.search(rf"\b{_name}\b", all_code):
         fail.append(f"PlayerPrefs.{_name} has no consumer outside PlayerPrefs.kt")
+
+
+# 批3动画高门禁（B27 查使用不查存在）：官方值/形态/捕获/停表
+_anim_expect = {
+    "Shell.kt": ("if (animating)", "LocalReducedMotion", "topLevel"),
+    "CanvasOverlay.kt": ("0.32f", "width = 32.dp, height = 4.dp",
+                         "ExitTransition.None", "56f * density"),
+    "HomeDiscover.kt": ("carouselGrabProgress", "carouselSettleDirection",
+                        "dragBaseProgress"),
+    "PlayerPane.kt": ("queueDragTargetDelta", "coverPagerDragOffset",
+                      "setProgress"),
+    "SharedComponents.kt": ("pressTargetScale", "ButtonDefaults.shapes()"),
+    "ContentCommon.kt": ("fadeInSpec = null", "SizeTransform"),
+}
+for _name, _tokens in _anim_expect.items():
+    _text = _code(_name)
+    for _tok in _tokens:
+        if _tok not in _text:
+            fail.append(f"batch3-anim {_name} missing {_tok}")
+for _bad in ("0.42f", "sheetHeightPx * 0.3f", "initialScale = 0.92f",
+             "pressedScale: Float = 0.94f"):
+    if _bad in all_code:
+        fail.append(f"batch3-anim banned legacy param {_bad} present")
+# pointerInput 捕获扫描：每处手势文件须有 rememberUpdatedState
+for _f in kt_files:
+    _keys = re.findall(r"pointerInput\(([^)]*)\)", code[_f])
+    if any(k.strip() != "Unit" for k in _keys) and "rememberUpdatedState" not in code[_f]:
+        fail.append(f"{rel[_f]}: pointerInput without rememberUpdatedState (捕获陈旧风险)")
+# 登记一致性：H10 八处与代码计数一致（上方 _crossfade==8），禁旧十二处
+if "十二处" in str(contract):
+    fail.append("contract still registers 十二处 Crossfade (B25 登记未更正)")
+if not motion.get("registeredParams"):
+    fail.append("motion.registeredParams missing (B26 参数登记)")
+
 
 if fail:
     print("CONTRACT GATE FAIL:")

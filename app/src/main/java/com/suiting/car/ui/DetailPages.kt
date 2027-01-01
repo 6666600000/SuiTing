@@ -1,8 +1,12 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批3 详情与二级页。规格：v15 歌单详情屏（pane内 Hero 756×252 + herobar）、
 // 排行榜屏（名次 tertiary 强调前三）、电台屏（私人 FM 宽卡 + 主题电台网格）、
 // 艺人屏（Hero + 热门/专辑）、专辑屏（Hero + 曲目序号）；
 // 定位/排序/多选矩阵照 KuPlay 规则（歌单类三者都有，其余定位+多选）。
 package com.suiting.car.ui
+
+import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -800,6 +804,8 @@ private fun RankListPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FilledTonalIconButton(
+                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                shapes = IconButtonDefaults.shapes(),
                 onClick = onBack,
                 modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
             ) {

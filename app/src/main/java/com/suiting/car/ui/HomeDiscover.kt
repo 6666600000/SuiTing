@@ -1,9 +1,13 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批3 首页/发现。规格：v14 首页屏（三卡轮播 216 + 形状快捷 + 推荐歌曲 glist）、
 // 发现屏（ButtonGroup 四页签歌单/专辑/歌手/电台 + 精选宽卡/FilterChip/网格）；功能口径对 KuPlay
 // home_page.dart 数据装配（每日推荐/推荐歌单/新歌速递/推荐歌曲卡并发、
 // 单组失败不拖垮首屏）与 recommended_playlists_page.dart（标签分组发现）。
 // 偏差保留：形状快捷有机 blob 形状（contract.json deviations）。
 package com.suiting.car.ui
+
+import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -24,7 +28,10 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -289,6 +296,8 @@ fun HomePage(
                     }
                     // 头像 iconbtn tonal large 56（图标 28）
                     FilledTonalIconButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = IconButtonDefaults.shapes(),
                         onClick = {
                             if (account?.isLoggedIn == true) {
                                 openRoute(
@@ -671,6 +680,41 @@ internal fun carouselDragProgress(dragDp: Float, fullDp: Float): Float =
     }
 
 /**
+ * 抓取接管进度（B03 纯函数）：动画中途抓取以当前进度为起点
+ * 叠加拖拽增量，不提交不 snap 瞬跳；超出 ±1 软阻力衰减
+ * （B14 不再硬停），上限 1.15 防槽位外推过远。
+ */
+internal fun carouselGrabProgress(
+    baseProgress: Float,
+    dragDp: Float,
+    fullDp: Float,
+): Float {
+    if (fullDp <= 0f) return baseProgress
+    val raw = baseProgress - dragDp / fullDp
+    val magnitude = kotlin.math.abs(raw)
+    if (magnitude <= 1f) return raw
+    val soft = 1f + (magnitude - 1f) * 0.25f
+    return (if (raw > 0f) soft else -soft).coerceIn(-1.15f, 1.15f)
+}
+
+/**
+ * 松手落位方向（B14 纯函数）：甩速优先（左甩<-350dp/s 下一张、
+ * 右甩>350 上一张，与封面分页同口径），否则按总进度过阈值；
+ * 反向 fling 不再被位移 OR 逻辑无视。
+ */
+internal fun carouselSettleDirection(
+    totalProgress: Float,
+    velocityDpPerSec: Float,
+    thresholdProgress: Float,
+): Int = when {
+    velocityDpPerSec < -350f -> 1
+    velocityDpPerSec > 350f -> -1
+    totalProgress > thresholdProgress -> 1
+    totalProgress < -thresholdProgress -> -1
+    else -> 0
+}
+
+/**
  * 槽位插值（A2 纯函数）：progress 0=from、1=to，x/width 线性。
  * 不钳 0..1（0.7.29）：expressive spatial 弹簧过冲 progress>1
  * 时线性外推，相邻卡 x/width 同步外推 gap 恒 12 不重叠
@@ -714,12 +758,16 @@ internal fun carouselCornerDp(mainProgress: Float): Float =
  */
 internal fun carouselTitleAlpha(mainProgress: Float): Float {
     val start = Contract.CAROUSEL_TITLE_FADE_START_PERCENT / 100f
-    return ((mainProgress - start) / (1f - start)).coerceIn(0f, 1f)
+    // B10：55% 起点为用户 B 方案保留，曲线改 smoothstep
+    // 缓入缓出，淡入不再挤在形变尾段线性压缩
+    val t = ((mainProgress - start) / (1f - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 internal fun carouselSubtitleAlpha(mainProgress: Float): Float {
     val start = Contract.CAROUSEL_SUBTITLE_FADE_START_PERCENT / 100f
-    return ((mainProgress - start) / (1f - start)).coerceIn(0f, 1f)
+    val t = ((mainProgress - start) / (1f - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 /** 标题淡入上移：alpha 0 时下沉 10dp，alpha 1 落位。 */
@@ -850,6 +898,9 @@ private fun HomeCarousel(
     var transitionJob by remember { mutableStateOf<Job?>(null) }
     var dragXPx by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    // B03：抓取接管起点进度（动画中途抓取不瞬跳）
+    var dragBaseProgress by remember { mutableFloatStateOf(0f) }
+    val carouselVelocityTracker = remember { VelocityTracker() }
     // 手动切换后重置自动轮换计时，不刚滑完就被轮走。
     var autoRotateKey by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -863,24 +914,32 @@ private fun HomeCarousel(
     val densityNow by rememberUpdatedState(density)
     val sizeNow by rememberUpdatedState(size)
     val paneWidthNow by rememberUpdatedState(paneWidthDpState)
+    val motionNow by rememberUpdatedState(motion)
 
     fun animateProgressTo(
         target: Float,
         commitDir: Int,
+        initialVelocity: Float = 0f,
+        fast: Boolean = false,
         onDone: () -> Unit = {},
     ) {
         transitionJob?.cancel()
         transitioning = true
         transitionJob = scope.launch {
             // 换页走 slowSpatial（合同动效表：换页 slow，
-            // expressive 200/0.8）；default 380 形变约 250ms
-            // 太快看不见（0.7.28 用户报动画没了）。
+            // expressive 200/0.8）；多步连跳每步 defaultSpatial
+            // 不串行两段 slow（B14）；松手带释放速度动量不断裂
             progressAnim.animateTo(
-                target,
-                motion.slowSpatialSpec(),
+                targetValue = target,
+                animationSpec = if (fast) {
+                    motionNow.defaultSpatialSpec()
+                } else {
+                    motionNow.slowSpatialSpec()
+                },
+                initialVelocity = initialVelocity,
             )
             if (commitDir != 0) {
-                mainIndex = (mainIndex + commitDir + size) % size
+                mainIndex = (mainIndexNow + commitDir + sizeNow) % sizeNow
                 progressAnim.snapTo(0f)
             }
             transitioning = false
@@ -893,7 +952,11 @@ private fun HomeCarousel(
         if (resetTimer) autoRotateKey++
         fun step(remaining: Int) {
             if (remaining <= 0) return
-            animateProgressTo(1f, commitDir = 1) {
+            animateProgressTo(
+                1f,
+                commitDir = 1,
+                fast = steps > 1,
+            ) {
                 step(remaining - 1)
             }
         }
@@ -931,56 +994,58 @@ private fun HomeCarousel(
                     val smallW = carouselSlot(
                         1, sizeNow, paneWidthNow,
                     ).widthDp
-                    val progress = carouselDragProgress(
-                        dragDp = endDragPx / densityNow.density,
-                        fullDp = smallW + 12f,
+                    val fullDp = smallW + 12f
+                    val totalProgress = carouselGrabProgress(
+                        dragBaseProgress,
+                        endDragPx / densityNow.density,
+                        fullDp,
                     )
-                    val target = if (allowSwitch) {
-                        carouselSwipeTarget(
-                            mainIndex = mainIndexNow,
-                            size = sizeNow,
-                            dragPx = endDragPx,
-                            thresholdPx = Contract
-                                .TOUCH_TARGET_MIN_DP.dp.toPx(),
+                    val velocityDp = carouselVelocityTracker
+                        .calculateVelocity().x / densityNow.density
+                    val dir = if (allowSwitch) {
+                        carouselSettleDirection(
+                            totalProgress = totalProgress,
+                            velocityDpPerSec = velocityDp,
+                            thresholdProgress =
+                                Contract.TOUCH_TARGET_MIN_DP / fullDp,
                         )
                     } else {
-                        null
+                        0
                     }
                     scope.launch {
                         // 进度接管拖拽位再清 dragXPx，显示无缝
-                        // 接弹簧，不跳回旧构图。
-                        progressAnim.snapTo(progress)
+                        // 接弹簧，不跳回旧构图；带释放速度
+                        progressAnim.snapTo(totalProgress)
                         dragXPx = 0f
-                        if (target != null) {
+                        dragBaseProgress = 0f
+                        if (dir != 0) {
                             autoRotateKey++
-                            val dir = if (progress > 0f) 1 else -1
                             animateProgressTo(
                                 dir.toFloat(),
                                 commitDir = dir,
+                                initialVelocity =
+                                    -velocityDp / fullDp,
                             )
                         } else {
-                            animateProgressTo(0f, commitDir = 0)
+                            animateProgressTo(
+                                0f,
+                                commitDir = 0,
+                                initialVelocity =
+                                    -velocityDp / fullDp,
+                            )
                         }
                     }
                 }
                 detectHorizontalDragGestures(
                     onDragStart = {
-                        // 动画中途抓取：先瞬间落位到目标构图
-                        // 再跟手，不与弹簧打架。
-                        if (transitioningNow) {
-                            transitionJob?.cancel()
-                            val dir = when {
-                                progressAnim.value > 0.01f -> 1
-                                progressAnim.value < -0.01f -> -1
-                                else -> 0
-                            }
-                            if (dir != 0) {
-                                mainIndex =
-                                    (mainIndexNow + dir + sizeNow) % sizeNow
-                            }
-                            scope.launch { progressAnim.snapTo(0f) }
-                            transitioning = false
-                        }
+                        // B03 抓取接管：停表并以当前进度为拖拽
+                        // 起点，不提交 mainIndex、不 snapTo(0)
+                        // 瞬跳（旧版提交帧与归零帧还多闪一帧）
+                        transitionJob?.cancel()
+                        transitioning = false
+                        dragBaseProgress = progressAnim.value
+                            .coerceIn(-1f, 1f)
+                        carouselVelocityTracker.resetTracking()
                         dragging = true
                         dragXPx = 0f
                     },
@@ -994,6 +1059,10 @@ private fun HomeCarousel(
                     },
                 ) { change, dragAmount ->
                     change.consume()
+                    carouselVelocityTracker.addPosition(
+                        change.uptimeMillis,
+                        change.position,
+                    )
                     dragXPx += dragAmount
                 }
             },
@@ -1011,8 +1080,9 @@ private fun HomeCarousel(
             mainW
         }
         // 显示进度：拖拽中跟手，静止/落位走单一进度动画
-        val displayProgress = if (dragXPx != 0f) {
-            carouselDragProgress(
+        val displayProgress = if (dragging) {
+            carouselGrabProgress(
+                baseProgress = dragBaseProgress,
                 dragDp = dragXPx / density.density,
                 fullDp = smallW + 12f,
             )
@@ -1205,7 +1275,10 @@ private fun HomeCarousel(
                                 // H5：播放钮 clip 正圆再 pressClickable，
                                 // ripple 不溢出方角
                                 .clip(CircleShape)
-                                .pressClickable(enabled = isMain) {
+                                .pressClickable(
+                                    enabled = isMain &&
+                                        !transitioning && !dragging,
+                                ) {
                                     if (item.playlist == null) {
                                         onPlayDaily()
                                     } else {
@@ -1558,13 +1631,19 @@ fun DiscoverPage(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        // 页签切换淡入淡出走 effects 轨（alpha 无过冲）
+        // B11：同级页签 lateral 滑动（Transitions），方向按
+        // 页签序，不用 fade；退场 fastSpatial 加速
         val motion = MaterialTheme.motionScheme
         AnimatedContent(
             targetState = selectedTab,
             transitionSpec = {
-                fadeIn(animationSpec = motion.defaultEffectsSpec()) togetherWith
-                    fadeOut(animationSpec = motion.fastEffectsSpec())
+                val forward = targetState > initialState
+                slideInHorizontally(
+                    animationSpec = motion.defaultSpatialSpec(),
+                ) { full -> if (forward) full / 8 else -full / 8 } togetherWith
+                    slideOutHorizontally(
+                        animationSpec = motion.fastSpatialSpec(),
+                    ) { full -> if (forward) -full / 8 else full / 8 }
             },
             modifier = Modifier.weight(1f).fillMaxWidth(),
             label = "discoverTab",
@@ -1708,14 +1787,14 @@ private fun DiscoverPlaylistsTab(
                                     visible = selected,
                                     enter = expandHorizontally(
                                         animationSpec = chipMotion
-                                            .defaultSpatialSpec(),
+                                            .fastSpatialSpec(),
                                     ) + fadeIn(
                                         animationSpec = chipMotion
                                             .fastEffectsSpec(),
                                     ),
                                     exit = shrinkHorizontally(
                                         animationSpec = chipMotion
-                                            .defaultSpatialSpec(),
+                                            .fastSpatialSpec(),
                                     ) + fadeOut(
                                         animationSpec = chipMotion
                                             .fastEffectsSpec(),

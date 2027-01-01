@@ -1,4 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.suiting.car.ui
+
+import androidx.compose.material3.IconButtonDefaults
+
+import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -137,6 +143,8 @@ fun LoginScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(
+                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                shapes = IconButtonDefaults.shapes(),
                 onClick = onBack,
                 modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
             ) {
@@ -194,6 +202,8 @@ fun LoginScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilledTonalButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = {
                             notice = null
                             if (gateway == null) {
@@ -215,6 +225,8 @@ fun LoginScreen(
                         )
                     }
                     OutlinedButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = {
                             if (gateway == null) {
                                 notice = "登录网络未接入，可先游客跳过"
@@ -241,7 +253,7 @@ fun LoginScreen(
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = onGuestSkip, modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp)) {
+                TextButton(onClick = onGuestSkip, modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp), shapes = ButtonDefaults.shapes()) {
                     Text("游客跳过，先听歌", style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -363,6 +375,8 @@ private fun MobileLoginDialog(
                             shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
                         )
                         FilledTonalButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = {
                                 if (busy || countdown > 0) return@FilledTonalButton
                                 busy = true

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批5 经典半屏歌词页：右内容窗格歌词页，左播放器恒定（v14 经典歌词屏，
 // 全屏已砍、无样式选择）。逐字高亮（已唱 primary、未唱 onSurface，
 // .lyricpane p.cur .sung）、翻译/音译副行（.tr 15sp）、点行跳转、
@@ -11,6 +13,8 @@
 // 当前行字号/字重 defaultSpatial 过渡。用户手动滚动后
 // 暂停自动跟随，点「回到当前行」恢复（经典歌词口径，防抢滚动）。
 package com.suiting.car.ui
+
+import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -27,8 +31,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -63,7 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -91,8 +92,6 @@ import com.suiting.car.player.LyricParser
 import com.suiting.car.player.LyricStatus
 import com.suiting.car.player.PlayerEngine
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun LyricPage(
@@ -116,8 +115,9 @@ fun LyricPage(
         if (state.isPlaying) {
             val basePosition = state.positionMs
             val baseTime = System.currentTimeMillis()
+            // B16：帧同步推进，不再 50ms 轮询 20fps
             while (true) {
-                delay(50)
+                withFrameNanos { }
                 interpolatedMs = basePosition +
                     (System.currentTimeMillis() - baseTime)
             }
@@ -126,7 +126,6 @@ fun LyricPage(
     val adjustedPosition = interpolatedMs + state.lyricOffsetMs
     val currentIndex = LyricParser.indexAt(lines, adjustedPosition)
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val motion = MaterialTheme.motionScheme
     var followCurrent by remember(song?.hash) { mutableStateOf(true) }
     val stopFollowing by rememberUpdatedState({ followCurrent = false })
@@ -143,7 +142,7 @@ fun LyricPage(
                 // 整窗格行推进 slowSpatial（expressive 200/0.8）
                 listState.animateScrollToItemWithSpec(
                     index = (currentIndex - 2).coerceAtLeast(0),
-                    animationSpec = motion.slowSpatialSpec(),
+                    animationSpec = motion.defaultSpatialSpec(),
                 )
             } finally {
                 programmaticScroll = false
@@ -360,28 +359,21 @@ fun LyricPage(
             androidx.compose.animation.AnimatedVisibility(
                 visible = !followCurrent && lines.isNotEmpty(),
                 modifier = Modifier.align(Alignment.BottomEnd),
-                enter = scaleIn(
-                    animationSpec = motion.defaultSpatialSpec(),
-                ) + fadeIn(
+                // B23：fade 显隐，不 scale 从点长出
+                enter = fadeIn(
                     animationSpec = motion.defaultEffectsSpec(),
                 ),
-                exit = scaleOut(
-                    animationSpec = motion.defaultSpatialSpec(),
-                ) + fadeOut(
+                exit = fadeOut(
                     animationSpec = motion.fastEffectsSpec(),
                 ),
             ) {
                 FilledTonalButton(
+                    // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                    shapes = ButtonDefaults.shapes(),
                     onClick = {
+                        // B05：只置 followCurrent 由 effect 单路
+                        // 滚动（旧版双路同目标互斥顿一下）
                         followCurrent = true
-                        scope.launch {
-                            if (currentIndex >= 0) {
-                                listState.animateScrollToItemWithSpec(
-                                    (currentIndex - 2).coerceAtLeast(0),
-                                    motion.slowSpatialSpec(),
-                                )
-                            }
-                        }
                     },
                     modifier = Modifier
                         .height(Contract.TOUCH_TARGET_MIN_DP.dp),
@@ -494,7 +486,7 @@ private fun LyricRow(
     }
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "lyricAlpha",
     )
     // 当前行字号 21→30 / 字重 600→800 走 defaultSpatial 过渡，
@@ -597,10 +589,27 @@ private fun LyricRow(
             !line.romanization.isNullOrEmpty() -> line.romanization
             else -> null
         }
-        if (subLine != null) {
+        // B16：翻译副行展开+淡入，不硬 pop 推挤下行
+        AnimatedVisibility(
+            visible = subLine != null,
+            enter = androidx.compose.animation.expandVertically(
+                animationSpec = MaterialTheme.motionScheme
+                    .defaultSpatialSpec(),
+            ) + fadeIn(
+                animationSpec = MaterialTheme.motionScheme
+                    .defaultEffectsSpec(),
+            ),
+            exit = androidx.compose.animation.shrinkVertically(
+                animationSpec = MaterialTheme.motionScheme
+                    .fastSpatialSpec(),
+            ) + fadeOut(
+                animationSpec = MaterialTheme.motionScheme
+                    .fastEffectsSpec(),
+            ),
+        ) {
             Text(
                 style = MaterialTheme.typography.bodyMedium,
-                text = subLine,
+                text = subLine ?: "",
                 fontSize = (Contract.LYRIC_TRANSLATION_FONT_SP * fontScale).sp,
                 lineHeight = (Contract.LYRIC_TRANSLATION_FONT_SP * fontScale * 1.5f).sp,
                 fontWeight = FontWeight.Medium,

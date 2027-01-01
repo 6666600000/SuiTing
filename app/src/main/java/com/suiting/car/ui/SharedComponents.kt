@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批1 共享件（2027-01-01 反复查证批1）：同组件一处实现全站复用，
 // 旧自绘件删除不留双轨。形态出处 music-md3ex-car-design-v15.html
 // 屏面 CSS（.pane/.set-card/.srow/.acct/.hero/.herobar/.splitbtn/
@@ -9,6 +11,8 @@
 // 批3 按压共享件 pressScale（H5）：自绘可点面 0.94 缩放
 // fastSpatial，本文件内部件已接入，全站自绘面后续同法接入。
 package com.suiting.car.ui
+
+import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -26,7 +30,13 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.QrCode2
 import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
 import io.github.hlcaptain.symbols.material.rounded.vectors.WorkspacePremium
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -69,7 +79,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +91,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -120,30 +134,45 @@ fun paneContentPadding(
 // ---------------------------------------------------------------- 按压
 
 /**
- * 按压缩放共享件（批3 H5，合同动效节「按压回弹 spatial fast」+
- * 0.94 缩放口径）：[interactionSource] 驱动，按下缩到 0.94、松开
- * 回弹，规格只取 MaterialTheme.motionScheme.fastSpatialSpec()，
- * 不自研弹簧。自绘可点面接入法：同一 interactionSource 同时传
- * clickable 与本 modifier——
- * `val src = remember { MutableInteractionSource() }` 后
- * `Modifier.pressScale(src).clip(shape).clickable(src, LocalIndication.current) { … }`。
- * 官方 Button/IconButton/Chip 自带 pressed morph/ripple，不叠加。
+ * 按压目标缩放（批3动画 B08 纯函数）：缩量按宽度分档封顶约
+ * 6dp——48dp 小钮 0.94、443dp 轮播主卡约 0.986，不再全站
+ * 0.94 一刀切致大卡缩 27dp、文字随缩。宽度未知（首帧）回退
+ * 小钮档 0.94。
+ */
+internal fun pressTargetScale(widthDp: Float): Float =
+    if (widthDp <= 0f) {
+        0.94f
+    } else {
+        1f - (6f / widthDp).coerceIn(0.01f, 0.06f)
+    }
+
+/**
+ * 按压缩放共享件（批3 H5 + 动画批 B08 分档）：[interactionSource]
+ * 驱动，按下按 [pressTargetScale] 分档缩、松开回弹，规格只取
+ * MaterialTheme.motionScheme.fastSpatialSpec()（小件 fast 档，
+ * expressive spatial fast 800/0.6），不自研弹簧。graphicsLayer
+ * 阶段缩放不触 layout。自绘可点面接入法：同一 interactionSource
+ * 同时传 clickable 与本 modifier。官方 Button/IconButton 不传
+ * shapes 时无 pressed morph（锁定 1.5.0 实查），共享按钮件
+ * 传 shapes 接入（见 ToolButton 等），不叠加本缩放。
  */
 @Composable
 fun Modifier.pressScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.94f,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
+    val density = LocalDensity.current.density
+    var widthDp by remember { mutableFloatStateOf(0f) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
+        targetValue = if (pressed) pressTargetScale(widthDp) else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "pressScale",
     )
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
+    return onSizeChanged { widthDp = it.width / density }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
 }
 
 /** 自绘可点面一键接入：pressScale + clickable 共用同一 interactionSource。 */
@@ -549,6 +578,8 @@ fun AccountCard(
                     )
                 } else {
                     OutlinedButton(
+                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                        shapes = ButtonDefaults.shapes(),
                         onClick = onAction,
                         modifier = Modifier.height(
                             Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -586,23 +617,36 @@ fun ToolButton(
     unselectedIcon: ImageVector? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // B24：容器/文字色 effects 轨过渡，不再硬切（图标 Crossfade 同轨）
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.secondaryContainer
+        } else {
+            scheme.surfaceContainerHigh
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "toolButtonContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            scheme.onSecondaryContainer
+        } else {
+            scheme.onSurface
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "toolButtonContent",
+    )
     Button(
+        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+        shapes = ButtonDefaults.shapes(),
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
             .height(Contract.TOUCH_TARGET_MIN_DP.dp)
             .semantics { this.selected = selected },
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) {
-                scheme.secondaryContainer
-            } else {
-                scheme.surfaceContainerHigh
-            },
-            contentColor = if (selected) {
-                scheme.onSecondaryContainer
-            } else {
-                scheme.onSurface
-            },
+            containerColor = containerColor,
+            contentColor = contentColor,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
@@ -641,6 +685,8 @@ fun TonalLargeButton(
     modifier: Modifier = Modifier,
 ) {
     FilledTonalButton(
+        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+        shapes = ButtonDefaults.shapes(),
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(Contract.TONAL_LARGE_BUTTON_HEIGHT_DP.dp),
@@ -674,6 +720,8 @@ fun HeroTonalButton(
     enabled: Boolean = true,
 ) {
     FilledTonalButton(
+        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+        shapes = ButtonDefaults.shapes(),
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.height(Contract.SPLIT_BUTTON_HEIGHT_DP.dp),
@@ -703,6 +751,8 @@ fun HeroIconButton(
     onClick: () -> Unit,
 ) {
     FilledTonalIconButton(
+        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+        shapes = IconButtonDefaults.shapes(),
         onClick = onClick,
         modifier = Modifier.size(Contract.ICON_BUTTON_LARGE_DP.dp),
     ) {
@@ -1188,8 +1238,25 @@ fun CanvasMenuItem(
             }
             else -> null
         },
-        trailingIcon = if (selected) {
-            {
+        trailingIcon = {
+            // B24：check 展开+淡入出现，不硬 pop 推挤文案
+            AnimatedVisibility(
+                visible = selected,
+                enter = expandHorizontally(
+                    animationSpec = MaterialTheme.motionScheme
+                        .fastSpatialSpec(),
+                ) + fadeIn(
+                    animationSpec = MaterialTheme.motionScheme
+                        .fastEffectsSpec(),
+                ),
+                exit = shrinkHorizontally(
+                    animationSpec = MaterialTheme.motionScheme
+                        .fastSpatialSpec(),
+                ) + fadeOut(
+                    animationSpec = MaterialTheme.motionScheme
+                        .fastEffectsSpec(),
+                ),
+            ) {
                 Icon(
                     Symbols.Material.Rounded.Filled.Check,
                     contentDescription = "当前项",
@@ -1197,8 +1264,6 @@ fun CanvasMenuItem(
                     modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
                 )
             }
-        } else {
-            null
         },
         enabled = enabled,
     )
@@ -1299,6 +1364,8 @@ fun CanvasDialogScaffold(
                 ) {
                     if (dismissLabel != null) {
                         OutlinedButton(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = onDismiss,
                             modifier = Modifier.height(
                                 Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -1316,6 +1383,8 @@ fun CanvasDialogScaffold(
                             Spacer(Modifier.width(8.dp))
                         }
                         Button(
+                            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                            shapes = ButtonDefaults.shapes(),
                             onClick = onConfirm,
                             enabled = confirmEnabled,
                             modifier = Modifier.height(

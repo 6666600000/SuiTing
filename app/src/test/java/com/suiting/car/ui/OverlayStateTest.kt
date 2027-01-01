@@ -77,13 +77,16 @@ class OverlayStateTest {
 
     @Test
     fun sheetDragCloseThresholds() {
-        // 下拉超过抽屉高 30% 关闭；恰 30% 不关（严格大于）
-        assertTrue(sheetDragShouldClose(301f, 1000f, 0f))
-        assertFalse(sheetDragShouldClose(300f, 1000f, 0f))
+        // 官方阈值 56dp/125dp/s（density=1 默认）：过 56 关闭
+        assertTrue(sheetDragShouldClose(57f, 1000f, 0f))
+        assertFalse(sheetDragShouldClose(56f, 1000f, 0f))
         assertFalse(sheetDragShouldClose(0f, 1000f, 0f))
-        // 下甩速度 >1200px/s 关闭；恰 1200 不关；上甩负速度不关
-        assertTrue(sheetDragShouldClose(0f, 1000f, 1201f))
-        assertFalse(sheetDragShouldClose(0f, 1000f, 1200f))
+        // 下甩 >125dp/s 关闭；恰 125 不关；上甩不关
+        assertTrue(sheetDragShouldClose(0f, 1000f, 126f))
+        assertFalse(sheetDragShouldClose(0f, 1000f, 125f))
         assertFalse(sheetDragShouldClose(0f, 1000f, -3000f))
+        // density=2 时 px 阈值翻倍
+        assertFalse(sheetDragShouldClose(100f, 1000f, 0f, 2f))
+        assertTrue(sheetDragShouldClose(113f, 1000f, 0f, 2f))
     }
 }

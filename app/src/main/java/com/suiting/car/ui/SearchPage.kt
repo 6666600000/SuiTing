@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 批3 搜索补全。规格：v14 搜索屏（SearchBar 56、单曲/歌单/专辑/歌手、
 // 热搜、搜索历史、语音入口）；功能口径对 music_api_search.dart
 // （联想三形态/热搜/歌手从歌曲提取去重）与 search_history_service.dart
@@ -5,6 +7,8 @@
 // 无语音服务时明示，不假装可用。
 // S-16：关键词/结果页签 rememberSaveable。
 package com.suiting.car.ui
+
+import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -51,6 +55,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -286,6 +291,8 @@ fun SearchPage(
                 },
             )
             FilledTonalButton(
+                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                shapes = ButtonDefaults.shapes(),
                 onClick = { doSearch(query) },
                 modifier = Modifier.height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
             ) {
@@ -754,6 +761,8 @@ fun SearchPage(
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(
+                                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                                        shapes = ButtonDefaults.shapes(),
                                         onClick = {
                                             historyStore.clear()
                                             history = emptyList()
@@ -892,6 +901,8 @@ private fun SongSuggestionRow(
         },
         trailingContent = {
             IconButton(
+                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                shapes = IconButtonDefaults.shapes(),
                 onClick = onFill,
                 modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
             ) {

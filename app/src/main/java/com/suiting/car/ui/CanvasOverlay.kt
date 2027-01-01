@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 // 画布内 overlay 宿主（自查 C 段）：弹窗/底抽屉锚定 1280×720 画布，
 // 不再贴物理屏（手机竖屏 letterbox 时不落黑边区）。ModalBottomSheet/
 // AlertDialog 是物理屏窗口，改为画布内 scrim + 居中弹窗（宽 440、
@@ -18,10 +20,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.activity.compose.BackHandler
@@ -48,6 +51,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
@@ -88,6 +92,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -163,13 +168,24 @@ internal fun overlayExitFinished(
 ): Boolean =
     !visible && transitionIdle && !transitionCurrent && !transitionTarget
 
-/** 抽屉柄松手判定：下拉超过抽屉高 30% 或下甩速度 >1200px/s 关闭。 */
+/**
+ * 抽屉柄松手判定（B12 对官方）：锁定 Compose 1.5.0
+ * BottomSheet PositionalThreshold=56dp、VelocityThreshold=
+ * 125dp/s（jar 实查）；下拉过 56dp 或下甩过 125dp/s 关闭。
+ * [sheetHeightPx] 保留参数供调用方/单测口径，不再按比例。
+ */
 internal fun sheetDragShouldClose(
     dragOffsetPx: Float,
     sheetHeightPx: Float,
     velocityPxPerSec: Float,
+    density: Float = 1f,
 ): Boolean =
-    dragOffsetPx > sheetHeightPx * 0.3f || velocityPxPerSec > 1200f
+    dragOffsetPx > 56f * density ||
+        velocityPxPerSec > 125f * density
+
+/** 抽屉上拖阻力（官方 BoundaryDampening 口径）：负位移衰减。 */
+internal fun sheetDragDisplayOffset(rawPx: Float): Float =
+    if (rawPx < 0f) rawPx * 0.3f else rawPx
 
 val LocalCanvasOverlay = compositionLocalOf<CanvasOverlayHostState?> { null }
 
@@ -275,8 +291,10 @@ private fun OverlayEntry(
             runCatching { firstFocusRequester.requestFocus() }
         }
     }
+    // B12：scrim 不透明度官方 32%（m3 elevation 页）；拖拽关闭
+    // 过程按位移比例同步变淡（下方乘 dragFactor，不等退场）
     val scrimAlpha by animateFloatAsState(
-        targetValue = if (entry.visible) 0.42f else 0f,
+        targetValue = if (entry.visible) 0.32f else 0f,
         animationSpec = if (entry.visible) {
             motion.defaultEffectsSpec()
         } else {
@@ -290,8 +308,11 @@ private fun OverlayEntry(
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val velocityTracker = remember { VelocityTracker() }
-    // pointerInput 捕获审计：同 id entry 更新 visible/onDismiss 走最新值
+    // pointerInput 捕获审计：同 id entry 更新 visible/onDismiss 走最新值；
+    // motion/density 同样走最新（主题动效切换不拿旧规格 settle）
     val entryNow by rememberUpdatedState(entry)
+    val motionNow by rememberUpdatedState(motion)
+    val densityNow by rememberUpdatedState(LocalDensity.current.density)
     fun settleDrag(targetPx: Float, velocityPxPerSec: Float, after: () -> Unit = {}) {
         settleJob?.cancel()
         settleJob = scope.launch {
@@ -299,8 +320,9 @@ private fun OverlayEntry(
                 initialValue = dragOffsetPx,
                 targetValue = targetPx,
                 initialVelocity = velocityPxPerSec,
-                animationSpec = motion.defaultSpatialSpec(),
-            ) { value, _ -> dragOffsetPx = value.coerceAtLeast(0f) }
+                animationSpec = motionNow.defaultSpatialSpec(),
+                // B12：settle 不钳负值切过冲（上拖回弹可过冲）
+            ) { value, _ -> dragOffsetPx = value }
             after()
         }
     }
@@ -314,7 +336,17 @@ private fun OverlayEntry(
             Modifier
                 .fillMaxSize()
                 .background(
-                    MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha),
+                    MaterialTheme.colorScheme.scrim.copy(
+                        alpha = scrimAlpha * if (
+                            entry.kind == CanvasOverlayKind.Sheet &&
+                            sheetHeightPx > 0f
+                        ) {
+                            1f - (dragOffsetPx / sheetHeightPx)
+                                .coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        },
+                    ),
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -328,16 +360,22 @@ private fun OverlayEntry(
             CanvasOverlayKind.Sheet -> {
                 AnimatedVisibility(
                     visibleState = transition,
+                    // B04/B12：bottom sheet 不叠 fade（Transitions
+                    // 明文）；拖拽已落位屏外时 exit=None 单段退场，
+                    // 不再二次整高 slideOut 空等约 500ms
                     enter = slideInVertically(
                         animationSpec = motion.defaultSpatialSpec(),
-                    ) { it } + fadeIn(
-                        animationSpec = motion.defaultEffectsSpec(),
-                    ),
-                    exit = slideOutVertically(
-                        animationSpec = motion.defaultSpatialSpec(),
-                    ) { it } + fadeOut(
-                        animationSpec = motion.fastEffectsSpec(),
-                    ),
+                    ) { it },
+                    exit = if (
+                        sheetHeightPx > 0f &&
+                        dragOffsetPx >= sheetHeightPx
+                    ) {
+                        ExitTransition.None
+                    } else {
+                        slideOutVertically(
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ) { it }
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
                     Surface(
@@ -349,7 +387,10 @@ private fun OverlayEntry(
                             .onSizeChanged {
                                 sheetHeightPx = it.height.toFloat()
                             }
-                            .graphicsLayer { translationY = dragOffsetPx }
+                            .graphicsLayer {
+                                translationY =
+                                    sheetDragDisplayOffset(dragOffsetPx)
+                            }
                             .semantics { dialog() }
                             .semantics { paneTitle = entry.paneTitle }
                             .clickable(
@@ -398,6 +439,7 @@ private fun OverlayEntry(
                                                         dragOffsetPx,
                                                         sheetHeightPx,
                                                         velocity,
+                                                        densityNow,
                                                     )
                                                 if (shouldClose &&
                                                     entryNow.visible
@@ -424,25 +466,24 @@ private fun OverlayEntry(
                                                     change.uptimeMillis,
                                                     change.position,
                                                 )
-                                                dragOffsetPx = (
-                                                    dragOffsetPx + dragAmount
-                                                    ).coerceAtLeast(0f)
+                                                // 上拖保留原始负位移，
+                                                // 显示层衰减（阻力感）
+                                                dragOffsetPx += dragAmount
                                             }
                                         }
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
+                                // B12 官方柄：32×4dp onSurfaceVariant
+                                // （锁定 Compose 1.5.0 jar 实查），
+                                // 48dp 柄区触控不变
                                 Box(
                                     Modifier
-                                        .size(
-                                            width = Contract
-                                                .TOUCH_TARGET_MIN_DP.dp,
-                                            height = 5.dp,
-                                        )
+                                        .size(width = 32.dp, height = 4.dp)
                                         .clip(RoundedCornerShape(percent = 50))
                                         .background(
                                             MaterialTheme.colorScheme
-                                                .outlineVariant,
+                                                .onSurfaceVariant,
                                         ),
                                 )
                             }
@@ -467,17 +508,14 @@ private fun OverlayEntry(
             CanvasOverlayKind.Dialog -> {
                 AnimatedVisibility(
                     visibleState = transition,
+                    // B13：dialog 短 fade（Transitions：Android 避
+                    // scale/z）；入出同 fastEffects 与 scrim 同步，
+                    // 层次不断裂
                     enter = fadeIn(
-                        animationSpec = motion.defaultEffectsSpec(),
-                    ) + scaleIn(
-                        initialScale = 0.92f,
-                        animationSpec = motion.defaultSpatialSpec(),
+                        animationSpec = motion.fastEffectsSpec(),
                     ),
                     exit = fadeOut(
                         animationSpec = motion.fastEffectsSpec(),
-                    ) + scaleOut(
-                        targetScale = 0.92f,
-                        animationSpec = motion.defaultSpatialSpec(),
                     ),
                     modifier = Modifier.align(Alignment.Center),
                 ) {
@@ -586,11 +624,13 @@ fun CanvasSearchBar(
                 // 批2 H7：传 onVoiceClick 时内置 mic48 + close48 并列
                 // （搜索页语音收回框内）；不传参形态与旧版一致
                 // （详情内搜/设置搜索只有 close）。
-                trailingIcon = if (onVoiceClick != null || value.isNotEmpty()) {
-                    {
+                // B24：trailing 常驻（空时宽 0），clear 展开动画才有入场
+                trailingIcon = {
                         Row {
                             if (onVoiceClick != null) {
                                 IconButton(
+                                    // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+                                    shapes = IconButtonDefaults.shapes(),
                                     onClick = onVoiceClick,
                                     modifier = Modifier.size(
                                         Contract.TOUCH_TARGET_MIN_DP.dp,
@@ -602,8 +642,26 @@ fun CanvasSearchBar(
                                     )
                                 }
                             }
-                            if (value.isNotEmpty()) {
+                            // B24：clear 展开+淡入，mic 不跳位 48dp
+                            AnimatedVisibility(
+                                visible = value.isNotEmpty(),
+                                enter = expandHorizontally(
+                                    animationSpec = MaterialTheme
+                                        .motionScheme.fastSpatialSpec(),
+                                ) + fadeIn(
+                                    animationSpec = MaterialTheme
+                                        .motionScheme.fastEffectsSpec(),
+                                ),
+                                exit = shrinkHorizontally(
+                                    animationSpec = MaterialTheme
+                                        .motionScheme.fastSpatialSpec(),
+                                ) + fadeOut(
+                                    animationSpec = MaterialTheme
+                                        .motionScheme.fastEffectsSpec(),
+                                ),
+                            ) {
                                 IconButton(
+                                    shapes = IconButtonDefaults.shapes(),
                                     onClick = {
                                         textFieldState
                                             .setTextAndPlaceCursorAtEnd("")
@@ -620,9 +678,6 @@ fun CanvasSearchBar(
                                 }
                             }
                         }
-                    }
-                } else {
-                    null
                 },
             )
         },
