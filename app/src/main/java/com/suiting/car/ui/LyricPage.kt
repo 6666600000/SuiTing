@@ -4,7 +4,7 @@
 // 偏移工具栏 -0.5s/重置/+0.5s（.toolbar toolbtn 48）、翻译开关与
 // 字号/偏移联动批4 设置（PlayerPrefs 同一数据源）；无歌词/加载/错误
 // 走共享状态同构（ContentCommon Empty/Loading/ErrorState）。
-// 动效：行推进 spatial slow 弹簧 stiffness 300/damping 0.9（v14 动效节），
+// 动效：行推进 spatial slow 弹簧 stiffness 200/damping 0.8（v15 expressive，裁决C3），
 // 逐字高亮线性跟随时间轴（LyricParser.sungFraction）；用户手动滚动后
 // 暂停自动跟随，点「回到当前行」恢复（经典歌词口径，防抢滚动）。
 package com.suiting.car.ui

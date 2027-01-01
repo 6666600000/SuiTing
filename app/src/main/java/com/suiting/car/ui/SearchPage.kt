@@ -450,9 +450,10 @@ fun SearchPage(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                     contentPadding = PaddingValues(bottom = 16.dp),
                                 ) {
+                                    val songKeys = stableSongKeys(songs)
                                     itemsIndexed(
                                         songs,
-                                        key = { index, song -> "${song.hash}_$index" },
+                                        key = { index, _ -> songKeys[index] },
                                     ) { index, song ->
                                         SongRow(
                                             groupIndex = index,

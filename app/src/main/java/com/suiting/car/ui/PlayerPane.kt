@@ -875,7 +875,14 @@ private fun QueueSheet(
                 ) {
                     itemsIndexed(
                         state.queue,
-                        key = { index, song -> "${song.hash}_$index" },
+                        key = { index, song ->
+                            queueEntryKey(
+                                song,
+                                state.queueEntryIds.getOrElse(index) {
+                                    -(index + 1).toLong()
+                                },
+                            )
+                        },
                     ) { index, song ->
                         val current = index == state.currentIndex
                         val selected = index in selectedIndices

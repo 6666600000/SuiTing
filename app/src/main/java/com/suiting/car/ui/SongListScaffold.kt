@@ -386,11 +386,10 @@ fun SongListScaffold(
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        val displayedKeys = stableSongKeys(displayed)
                         itemsIndexed(
                             displayed,
-                            key = { index, song ->
-                                "${SongSelectionState.keyOf(song)}_$index"
-                            },
+                            key = { index, _ -> displayedKeys[index] },
                         ) { index, song ->
                             SongRow(
                                 groupIndex = index,

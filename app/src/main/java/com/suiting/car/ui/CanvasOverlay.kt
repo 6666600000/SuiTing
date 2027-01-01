@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.dialog
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.github.hlcaptain.symbols.Symbols
@@ -134,6 +137,11 @@ fun CanvasAlertDialog(
 @Composable
 fun CanvasOverlayHost(state: CanvasOverlayHostState) {
     val motion = MaterialTheme.motionScheme
+    // 模态返回键：有 overlay 时返回只关最上层，不穿透到页面返回
+    // （本宿主后于 Shell BackHandler 注册，dispatcher 先派发到这里）。
+    BackHandler(enabled = state.entries.isNotEmpty()) {
+        state.entries.lastOrNull()?.onDismiss()
+    }
     state.entries.forEach { entry ->
         Box(Modifier.fillMaxSize()) {
             Box(
@@ -166,7 +174,14 @@ fun CanvasOverlayHost(state: CanvasOverlayHostState) {
                         Surface(
                             modifier = Modifier
                                 .width(Contract.SHEET_WIDTH_DP.dp)
-                                .heightIn(max = Contract.CANVAS_HEIGHT_DP.dp - 32.dp),
+                                .heightIn(max = Contract.CANVAS_HEIGHT_DP.dp - 32.dp)
+                                .semantics { dialog() }
+                                .clickable(
+                                    interactionSource = remember {
+                                        MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                ) { /* 拦截空白点击，不穿透 scrim/下层 */ },
                             shape = RoundedCornerShape(
                                 topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
                                 topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
@@ -201,7 +216,15 @@ fun CanvasOverlayHost(state: CanvasOverlayHostState) {
                         modifier = Modifier.align(Alignment.Center),
                     ) {
                         Surface(
-                            modifier = Modifier.width(Contract.DIALOG_WIDTH_DP.dp),
+                            modifier = Modifier
+                                .width(Contract.DIALOG_WIDTH_DP.dp)
+                                .semantics { dialog() }
+                                .clickable(
+                                    interactionSource = remember {
+                                        MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                ) { /* 拦截空白点击，不穿透 scrim/下层 */ },
                             shape = RoundedCornerShape(
                                 Contract.SHAPE_EXTRA_LARGE_DP.dp,
                             ),

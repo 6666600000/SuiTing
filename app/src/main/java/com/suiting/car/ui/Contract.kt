@@ -2,7 +2,7 @@ package com.suiting.car.ui
 
 /**
  * 设计合同常量。数值唯一出处：docs/contract.json
- * （源头 music-md3ex-car-design-v14.html 规格节）。
+ * （源头 music-md3ex-car-design-v15.html 规格节，批0裁决全B）。
  * 常量名与 contract.json constants 完全一致，scripts/check_contract.py 机器校验，
  * 改数值必须先改合同再改这里，否则 CI 红。
  *
@@ -60,7 +60,7 @@ object Contract {
     /** 首页轮播高 216（.carousel height:216）。 */
     const val CAROUSEL_HEIGHT_DP = 216
 
-    /** 详情通栏 Hero 高 252（.hero height:252）。 */
+    /** 详情 Hero 高 252（.hero pane内756宽四角28，裁决C6）。 */
     const val HERO_HEIGHT_DP = 252
 
     /** SearchBar 高 56（规格07）。 */
@@ -79,11 +79,11 @@ object Contract {
     const val CARD_PLAY_BUTTON_DP = 48
 
     // 批4 资料库/设置/队列/弹窗数值（v14 稿面 CSS/规格07，见 docs/contract.json 同名常量）
-    /** 资料库预览磁贴 min-height 112（.tile）。 */
-    const val LIBRARY_TILE_MIN_HEIGHT_DP = 112
+    /** 资料库预览磁贴高 140（.ptile 屏面 16+44+12+52+16，裁决C11）。 */
+    const val LIBRARY_TILE_MIN_HEIGHT_DP = 140
 
-    /** 磁贴图标盒 48（.tile .ic）。 */
-    const val LIBRARY_TILE_ICON_DP = 48
+    /** 磁贴图标盒 44（.ptile .ph .ic，裁决C11）。 */
+    const val LIBRARY_TILE_ICON_DP = 44
 
     /** 底抽屉宽 680（.sheet width:680，队列/加入歌单）。 */
     const val SHEET_WIDTH_DP = 680

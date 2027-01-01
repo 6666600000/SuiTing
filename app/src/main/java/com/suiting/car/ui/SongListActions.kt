@@ -122,6 +122,24 @@ data class SongSelectionState(
     }
 }
 
+/** 队列行稳定 key：歌曲 id + 队列实例唯一标识（不含 index，重排/删除不串位、重复曲不撞 key）。 */
+fun queueEntryKey(song: SongInfo, entryId: Long): String =
+    "${SongSelectionState.keyOf(song)}#$entryId"
+
+/**
+ * 静态歌曲列表稳定 key：歌曲 id + 同 id 第几次出现（不含 index）。
+ * 唯一曲排序/过滤后 key 不变；重复曲靠出现次序区分不撞 key。
+ */
+fun stableSongKeys(songs: List<SongInfo>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return songs.map { song ->
+        val base = SongSelectionState.keyOf(song).ifEmpty { song.name }
+        val occurrence = seen.getOrDefault(base, 0)
+        seen[base] = occurrence + 1
+        "$base#$occurrence"
+    }
+}
+
 /** 定位：当前播放曲在展示列表中的下标（hash 匹配），不在列表返回 -1。 */
 fun locateCurrentIndex(songs: List<SongInfo>, currentHash: String?): Int {
     if (currentHash.isNullOrEmpty()) return -1

@@ -1,5 +1,5 @@
 {
-  "source": "music-md3ex-car-design-v14.html 规格节",
+  "source": "music-md3ex-car-design-v15.html 规格节（批0裁决全B回写 2027-01-01，v14保留历史）",
   "constants": {
     "CANVAS_WIDTH_DP": 1280,
     "CANVAS_HEIGHT_DP": 720,
@@ -28,8 +28,8 @@
     "SONG_ROW_MIN_HEIGHT_DP": 72,
     "PLAYLIST_COVER_HEIGHT_DP": 120,
     "CARD_PLAY_BUTTON_DP": 48,
-    "LIBRARY_TILE_MIN_HEIGHT_DP": 112,
-    "LIBRARY_TILE_ICON_DP": 48,
+    "LIBRARY_TILE_MIN_HEIGHT_DP": 140,
+    "LIBRARY_TILE_ICON_DP": 44,
     "SHEET_WIDTH_DP": 680,
     "EQ_TRACK_HEIGHT_DP": 300,
     "SWITCH_WIDTH_DP": 52,
@@ -104,7 +104,13 @@
   "deviations": [
     "eq-bar now-playing animation (user kept 2026-12-30)",
     "vertical EQ sliders (user kept)",
-    "organic blob shapes (user kept)"
+    "organic blob shapes (user kept)",
+    "NOW PLAYING pill label on cover (裁决C5登记: 半透明深底白字药丸, 封面压字例外)",
+    "checkbox corner 6dp exception (裁决C8登记, 非形状阶梯4/8)",
+    "button 52dp tonal large tier (裁决C9登记: 新建/多选/登录/重试)",
+    "html mockup covers are real album art placeholders, song/lyric text is placeholder (html偏差合并)",
+    "html color swatches/CSS vars are approximations only, seed algorithm output is authoritative (裁决C10)",
+    "html motion is CSS approximation, Compose MotionScheme.expressive() is authoritative (html偏差合并)"
   ],
   "motion": {
     "scheme": "expressive",
@@ -147,14 +153,14 @@
     "cover/Hero text uses inverseOnSurface on scrim gradient (audit C registered exception): constant-light text on artwork; QR card stays white/dark-gray for scan contrast",
     "FM thumb_down is local dislike-and-next (audit C): original core has no FM dislike write API, no fabricated server feedback",
     "cache limit old tiers migrated to 2/5/10GB (audit C): 0=unlimited migrates to 10GB, default 5GB per contract",
-    "IME adjustResize: keyboard shrinks safe area, CarCanvas density-scales to remaining width; search field visibility with keyboard owed on device",
     "fontScale locked 1f: system font scaling does not change contract type scale on car",
     "cleartext global true aligned with original shiyin AndroidManifest usesCleartextTraffic=true: runtime cover/play URLs are http on CDN hosts outside any allowlist; narrowing to two domains in 0.7.x broke playback (0.6.0 ok, 0.7.4 cannot play), gate asserts manifest stays true",
     "density scaling fills width (user 2027-01-01 screenshot fix): layout constant 1280x720dp at any screen width; taller panels centre vertically with surface-colour bands",
-    "play button correction 2027-01-01: v14 home CSS .controls .playbtn is 80x80 icon40; previous contract PLAY_BUTTON_DP=88 was a mis-registered deviation, corrected to 80 (controls total 48+56+80+56+48+4x12=336 = p-title/p-prog/p-tools width)",
+    "play button correction 2027-01-01: v15 home CSS .controls .playbtn is 80x80 icon40; previous contract PLAY_BUTTON_DP=88 was a mis-registered deviation, corrected to 80 (controls total 48+56+80+56+48+4x12=336 = p-title/p-prog/p-tools width)",
     "home subtitle nickname: pane-head subtitle is account displayName (profile nickname) + slogan; screenshot value is the user nickname, kept as nickname + slogan per contract shape",
     "wavy seek thumb: material3 1.5.0 has LinearWavyProgressIndicator but no wavy slider with thumb; official wave kept (stroke5/svg20/container28) plus contract .wthumb pill 6x30 primary with 5dp surface halo overlaid",
-    "quick icon shapes: v14 sh-a/b/c/d organic border-radius blobs mapped to official MaterialShapes (Cookie4Sided/Clover4Leaf/Heart/PuffyDiamond) with contract colour roles secondary/tertiary/error/surfaceContainerHighest containers"
+    "quick icon shapes: v15 sh-a/b/c/d organic border-radius blobs mapped to official MaterialShapes (Cookie4Sided/Clover4Leaf/Heart/PuffyDiamond) with contract colour roles secondary/tertiary/error/surfaceContainerHighest containers",
+    "IME: WindowInsets.ime bottom inset deducted in CarCanvas and canvas density min(width/1280,height/720) so search field is not clipped when keyboard opens (0.7.15 mechanism fix); keyboard-open layout degree owed on device/car"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
@@ -327,6 +333,12 @@
       "value": 74,
       "count": 1,
       "reason": "queue drag row pitch 72+2 gap"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
+      "value": 80,
+      "count": 1,
+      "reason": "HeroScrim gradient startY 80dp (v15 .hero::before transparent 60% approx start)"
     }
   ],
   "shapeFull": "full = CircleShape / RoundedCornerShape(percent=50), official full tier; code must use CircleShape or percent=50, no 999dp literal",
@@ -362,6 +374,8 @@
     "buttonTiersDp": [
       32,
       40,
+      48,
+      52,
       56,
       96,
       136
@@ -412,7 +426,6 @@
     },
     "playButtonDp": 80,
     "sideButtonDp": 56,
-    "eqSheetHeightDp": 640,
     "splash": {
       "blobDp": 120,
       "iconDp": 64
@@ -421,7 +434,59 @@
       2048,
       5120,
       10240
-    ]
+    ],
+    "libraryTile": {
+      "iconDp": 44,
+      "previewCoverDp": 52,
+      "heightDp": 140,
+      "cornerDp": 20,
+      "source": "v15 .ptile 屏面实测 16+44+12+52+16=140（裁决C11，旧.tile死CSS 112/48作废）"
+    },
+    "gridTiers": {
+      "discover": {
+        "columns": 3,
+        "coverHeightDp": 130
+      },
+      "radioAndGuest": {
+        "columns": 3,
+        "coverHeightDp": 140
+      },
+      "collected": {
+        "columns": 3,
+        "coverHeightDp": 150
+      },
+      "defaultBaseline": {
+        "columns": 4,
+        "coverHeightDp": 120
+      },
+      "source": "裁决C12 分档登记"
+    },
+    "semanticHooks": {
+      "qrow": {
+        "minHeightDp": 72,
+        "thumbDp": 48
+      },
+      "emptywrap": {
+        "iconBoxDp": 72,
+        "iconDp": 36
+      },
+      "dic": {
+        "iconDp": 24
+      },
+      "note": "裁决C4：无CSS定义语义钩子，尺寸以此为准；likebtn/playtoggle/tog为JS钩子，mrow/qhead/loadshape/dialog/dacts/foot同为语义钩子"
+    },
+    "hero": {
+      "widthDp": 756,
+      "heightDp": 252,
+      "cornerDp": 28,
+      "source": "裁决C6 pane内756宽四角28（pane 816-28-32=756），非通栏"
+    },
+    "shapeUsage": {
+      "largeCardDp": 28,
+      "tileAndPlaylistCoverDp": 20,
+      "cardDp": 16,
+      "source": "裁决C8 大卡28/磁贴封面20/Card16"
+    }
   },
   "typography": {
     "headlineLarge": [
@@ -452,7 +517,58 @@
       12,
       16
     ],
-    "emphasized": "official *Emphasized tokens replace hand-added Bold/SemiBold; lyric current ExtraBold + lyric sizes 21/30/15 are lyric spec exceptions; pane-head title 32/800 per v14 screen inline style (headlineLargeEmphasized + ExtraBold, shared paneTitleStyle)"
+    "emphasized": "official *Emphasized tokens replace hand-added Bold/SemiBold; lyric current ExtraBold + lyric sizes 21/30/15 are lyric spec exceptions; pane-head title 32/800 per v14 screen inline style (headlineLargeEmphasized + ExtraBold, shared paneTitleStyle)",
+    "sceneType": {
+      "heroTitle": [
+        40,
+        800
+      ],
+      "splashBrand": [
+        36,
+        800
+      ],
+      "lyricCurrent": [
+        30,
+        800
+      ],
+      "carouselTitle": [
+        26,
+        800
+      ],
+      "lyricLine": [
+        21,
+        600
+      ],
+      "carouselSmallTitle": [
+        18,
+        800
+      ],
+      "stateTitle": [
+        20,
+        700
+      ],
+      "quickTitle": [
+        15,
+        700
+      ],
+      "lyricTranslation": [
+        15,
+        500
+      ],
+      "quickSubtitle": [
+        13,
+        400
+      ],
+      "coverLabel": [
+        11,
+        700
+      ],
+      "paneHeadTitle": [
+        32,
+        800
+      ],
+      "note": "裁决C7/C13 场景字阶登记，登记外禁用"
+    }
   },
   "spacing": {
     "playerPaddingDp": {
@@ -463,5 +579,24 @@
     },
     "panePaddingHorizontalDp": 32,
     "panePaddingVerticalDp": 24
+  },
+  "railOwnership": {
+    "rule": "二级页保持所属目的地选中",
+    "library": [
+      "云盘",
+      "收藏",
+      "账号"
+    ],
+    "discoverOrSource": [
+      "排行",
+      "电台",
+      "艺人",
+      "专辑"
+    ],
+    "keepPrevious": [
+      "歌词",
+      "登录"
+    ],
+    "source": "裁决C14"
   }
 }

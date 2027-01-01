@@ -73,6 +73,8 @@ enum class LyricStatus { Idle, Loading, Ready, None, Error }
 
 data class PlayerUiState(
     val queue: List<SongInfo> = emptyList(),
+    /** 与 queue 平行的队列实例唯一标识（同曲重复入队也各异，列表 key 稳定不含 index）。 */
+    val queueEntryIds: List<Long> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
@@ -130,6 +132,10 @@ class PlayerEngine(
     private val libraryStore = LibraryStore(appContext)
     private var equalizer: android.media.audiofx.Equalizer? = null
     private var snapshotTick = 0
+    private var nextQueueEntryId = 1L
+
+    private fun newQueueEntryIds(count: Int): List<Long> =
+        List(count) { nextQueueEntryId++ }
     private var consecutiveErrors = 0
     private var lastMetadataKey: String? = null
     private var lyricJobHash: String? = null
@@ -245,7 +251,9 @@ class PlayerEngine(
         }
         _state.update {
             it.copy(
-                queue = songs, currentIndex = index, error = null,
+                queue = songs,
+                queueEntryIds = newQueueEntryIds(songs.size),
+                currentIndex = index, error = null,
                 lyricLines = emptyList(), lyricStatus = LyricStatus.Idle,
                 lyricError = null,
             )
@@ -278,9 +286,11 @@ class PlayerEngine(
         player.addMediaItems(insertAt, playable.map { mediaItemOf(it) })
         _state.update { state ->
             val queue = state.queue.toMutableList()
+            val entryIds = state.queueEntryIds.toMutableList()
             val at = insertAt.coerceIn(0, queue.size)
             queue.addAll(at, playable)
-            state.copy(queue = queue)
+            entryIds.addAll(at, newQueueEntryIds(playable.size))
+            state.copy(queue = queue, queueEntryIds = entryIds)
         }
         saveQueueSnapshot()
     }
@@ -313,6 +323,7 @@ class PlayerEngine(
         _state.update {
             it.copy(
                 queue = order.map { idx -> state.queue[idx] },
+                queueEntryIds = order.map { idx -> state.queueEntryIds[idx] },
                 currentIndex = order.indexOf(current),
             )
         }
@@ -331,6 +342,9 @@ class PlayerEngine(
         _state.update {
             it.copy(
                 queue = it.queue.filterIndexed { index, _ -> index !in indices },
+                queueEntryIds = it.queueEntryIds.filterIndexed { index, _ ->
+                    index !in indices
+                },
                 currentIndex = it.currentIndex - removedBeforeCurrent,
             )
         }
@@ -350,6 +364,7 @@ class PlayerEngine(
         _state.update {
             it.copy(
                 queue = QueueOrder.move(it.queue, from, to),
+                queueEntryIds = QueueOrder.move(it.queueEntryIds, from, to),
                 currentIndex = QueueOrder.currentIndexAfterMove(
                     it.currentIndex, from, to,
                 ),

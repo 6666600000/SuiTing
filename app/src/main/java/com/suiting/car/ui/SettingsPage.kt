@@ -841,6 +841,10 @@ internal fun EqualizerPage(
     }
 }
 
+/** EQ 拇指纵向偏移（dp）：底对齐拇指中心移到 fraction×轨高处。 */
+internal fun eqThumbOffsetDp(trackHeightDp: Int, fraction: Float): Float =
+    -(trackHeightDp * fraction) + 5f
+
 @Composable
 private fun EqVerticalSlider(
     label: String,
@@ -904,9 +908,12 @@ private fun EqVerticalSlider(
             Box(
                 Modifier
                     .offset {
+                        // IntOffset 是 px：dp 值必须经 Density 换算
+                        // （旧实现把 dp 当 px，density≠1 时拇指错位）
                         IntOffset(
                             0,
-                            (-(trackHeightDp * fraction) + 5).roundToInt(),
+                            eqThumbOffsetDp(trackHeightDp, fraction)
+                                .dp.roundToPx(),
                         )
                     }
                     .width(44.dp)

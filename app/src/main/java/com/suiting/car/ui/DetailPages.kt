@@ -1487,11 +1487,10 @@ private fun ArtistPage(
                     if (hotSongs.isEmpty()) {
                         item { EmptyState("暂无热门歌曲") }
                     } else {
+                        val hotSongKeys = stableSongKeys(hotSongs)
                         itemsIndexed(
                             hotSongs,
-                            key = { index, song ->
-                                "${SongSelectionState.keyOf(song)}_$index"
-                            },
+                            key = { index, _ -> hotSongKeys[index] },
                         ) { index, song ->
                             SongRow(
                                 groupIndex = index,

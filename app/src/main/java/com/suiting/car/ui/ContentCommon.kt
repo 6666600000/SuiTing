@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -674,6 +675,8 @@ fun SongRow(
 @Composable
 fun HeroScrim(modifier: Modifier = Modifier) {
     val scrim = MaterialTheme.colorScheme.scrim
+    // Brush startY 是 px：80dp 须经 density 换算（旧 80f 把 dp 当 px）
+    val startYPx = with(LocalDensity.current) { 80.dp.toPx() }
     Box(
         modifier
             .fillMaxSize()
@@ -683,7 +686,7 @@ fun HeroScrim(modifier: Modifier = Modifier) {
                         Color.Transparent,
                         scrim.copy(alpha = 0.55f),
                     ),
-                    startY = 80f,
+                    startY = startYPx,
                 ),
             ),
     )

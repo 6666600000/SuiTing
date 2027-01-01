@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -204,6 +205,13 @@ fun CarCanvas(content: @Composable () -> Unit) {
     val insetTop = with(baseDensity) { insets.getTop(baseDensity).toDp() }
     val insetEnd = with(baseDensity) { insets.getRight(baseDensity, layoutDirection).toDp() }
     val insetBottom = with(baseDensity) { insets.getBottom(baseDensity).toDp() }
+    // IME 不在 safeDrawing 内：键盘 inset 单独扣（edge-to-edge 下
+    // adjustResize 不缩窗，旧实现键盘盖住/裁切搜索框）。底部取
+    // safeDrawing 与 ime 较大者，下方密度按可用高封顶防裁切。
+    val imeBottom = with(baseDensity) {
+        WindowInsets.ime.getBottom(baseDensity).toDp()
+    }
+    val bottomInset = maxOf(insetBottom, imeBottom)
     // 外层先铺 surface 背景再扣 inset：旧实现 Surface 先 padding
     // 后上色，状态栏/dock inset 区未涂色露出窗口黑底成黑条。
     Box(
@@ -218,13 +226,19 @@ fun CarCanvas(content: @Composable () -> Unit) {
                 start = insetStart,
                 top = insetTop,
                 end = insetEnd,
-                bottom = insetBottom,
+                bottom = bottomInset,
             ),
         color = MaterialTheme.colorScheme.surface,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availWidthPx = with(baseDensity) { maxWidth.toPx() }
-            val canvasDensity = availWidthPx / Contract.CANVAS_WIDTH_DP
+            val availHeightPx = with(baseDensity) { maxHeight.toPx() }
+            // 键盘打开时可用高变小：density 按高封顶，整画布缩进
+            // 键盘上方不裁切（搜索框可见）；无键盘时宽档更小、行为不变。
+            val canvasDensity = minOf(
+                availWidthPx / Contract.CANVAS_WIDTH_DP,
+                availHeightPx / Contract.CANVAS_HEIGHT_DP,
+            )
             CompositionLocalProvider(
                 LocalDensity provides Density(canvasDensity, 1f),
             ) {

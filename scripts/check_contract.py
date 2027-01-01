@@ -357,7 +357,7 @@ OFFICIAL_COMPONENT_SPECS = {
     "filterChip": {"heightDp": 32, "cornerDp": 8, "touchPlaceholderDp": 48},
     "buttonGroup": {"heightDp": 40, "connectedSpaceBetweenDp": 2},
     "splitButton": {"heightDp": 56},
-    "buttonTiersDp": [32, 40, 56, 96, 136],
+    "buttonTiersDp": [32, 40, 48, 52, 56, 96, 136],  # 52=tonal大档(裁决C9)
     "primaryButtonHeightDp": 56,
     "touchTargetMinDp": 48,
     "iconButton": {"touchDp": 48, "largeDp": 56},
@@ -381,9 +381,33 @@ OFFICIAL_COMPONENT_SPECS = {
     "icon": {"sizeDp": 24, "largeDp": 28},
     "playButtonDp": 80,  # 2027-01-01 更正：v14 首页 CSS 80，88 为误登记
     "sideButtonDp": 56,
-    "eqSheetHeightDp": 640,
     "splash": {"blobDp": 120, "iconDp": 64},
     "cacheLimitTiersMb": [2048, 5120, 10240],
+    "libraryTile": {
+        "iconDp": 44, "previewCoverDp": 52, "heightDp": 140, "cornerDp": 20,
+        "source": "v15 .ptile 屏面实测 16+44+12+52+16=140（裁决C11，旧.tile死CSS 112/48作废）",
+    },
+    "gridTiers": {
+        "discover": {"columns": 3, "coverHeightDp": 130},
+        "radioAndGuest": {"columns": 3, "coverHeightDp": 140},
+        "collected": {"columns": 3, "coverHeightDp": 150},
+        "defaultBaseline": {"columns": 4, "coverHeightDp": 120},
+        "source": "裁决C12 分档登记",
+    },
+    "semanticHooks": {
+        "qrow": {"minHeightDp": 72, "thumbDp": 48},
+        "emptywrap": {"iconBoxDp": 72, "iconDp": 36},
+        "dic": {"iconDp": 24},
+        "note": "裁决C4：无CSS定义语义钩子，尺寸以此为准；likebtn/playtoggle/tog为JS钩子，mrow/qhead/loadshape/dialog/dacts/foot同为语义钩子",
+    },
+    "hero": {
+        "widthDp": 756, "heightDp": 252, "cornerDp": 28,
+        "source": "裁决C6 pane内756宽四角28（pane 816-28-32=756），非通栏",
+    },
+    "shapeUsage": {
+        "largeCardDp": 28, "tileAndPlaylistCoverDp": 20, "cardDp": 16,
+        "source": "裁决C8 大卡28/磁贴封面20/Card16",
+    },
 }
 if contract.get("componentSpecs") != OFFICIAL_COMPONENT_SPECS:
     fail.append("componentSpecs != official/contract truth table (C segment)")
@@ -402,6 +426,29 @@ for name, expected in OFFICIAL_TYPOGRAPHY.items():
         fail.append(f"typography.{name} {typo.get(name)} != {expected}")
 if not typo.get("emphasized"):
     fail.append("typography.emphasized registration missing")
+EXPECTED_SCENE_TYPE = {
+    "heroTitle": [40, 800], "splashBrand": [36, 800],
+    "lyricCurrent": [30, 800], "carouselTitle": [26, 800],
+    "lyricLine": [21, 600], "carouselSmallTitle": [18, 800],
+    "stateTitle": [20, 700], "quickTitle": [15, 700],
+    "lyricTranslation": [15, 500], "quickSubtitle": [13, 400],
+    "coverLabel": [11, 700], "paneHeadTitle": [32, 800],
+}
+scene = typo.get("sceneType", {})
+for name, expected in EXPECTED_SCENE_TYPE.items():
+    if scene.get(name) != expected:
+        fail.append(f"typography.sceneType.{name} {scene.get(name)} != {expected} (裁决C7)")
+if contract.get("railOwnership", {}).get("library") != ["云盘", "收藏", "账号"] \
+        or contract.get("railOwnership", {}).get("keepPrevious") != ["歌词", "登录"]:
+    fail.append("railOwnership registration wrong (裁决C14)")
+for token in ("NOW PLAYING pill", "checkbox corner 6", "52dp tonal"):
+    if not any(token in d for d in contract.get("deviations", [])):
+        fail.append(f"deviations missing merged entry '{token}' (裁决C5/C8/C9)")
+if "eqSheetHeightDp" in contract.get("componentSpecs", {}):
+    fail.append("eqSheetHeightDp must be deleted (裁决C11, 无代码对应)")
+if contract["constants"].get("LIBRARY_TILE_MIN_HEIGHT_DP") != 140 \
+        or contract["constants"].get("LIBRARY_TILE_ICON_DP") != 44:
+    fail.append("library tile constants must be ptile 140/44 (裁决C11)")
 spacing = contract.get("spacing", {})
 if spacing.get("playerPaddingDp") != {
     "top": 28, "end": 4, "bottom": 24, "start": 24,
@@ -453,6 +500,34 @@ settings_page = (root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt").
 if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
     fail.append("equalizer sheet must use compact layout with EQ_SHEET_TRACK_HEIGHT_DP")
 
+
+# 批0功能bug门禁：dp/px单位、队列稳定key、overlay模态、IME inset。
+settings_code = code[root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt"]
+if "eqThumbOffsetDp(trackHeightDp, fraction)" not in settings_code \
+        or ".dp.roundToPx()" not in settings_code:
+    fail.append("EQ thumb offset must convert dp->px via roundToPx (dp当px回归)")
+content_common_code = code[root / "app/src/main/java/com/suiting/car/ui/ContentCommon.kt"]
+if "startY = 80f" in content_common_code or "80.dp.toPx()" not in content_common_code:
+    fail.append("HeroScrim startY must be 80.dp.toPx() (dp当px回归)")
+for f in kt_files:
+    if "_$index" in code_str[f] and "key" in code_str[f]:
+        fail.append(f"{rel[f]}: list key contains index (_$index), use stable key")
+player_pane_code = code[root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt"]
+if "queueEntryKey(" not in player_pane_code or "queueEntryIds" not in player_pane_code:
+    fail.append("queue list must key by queueEntryKey(song, queueEntryIds)")
+engine_code = code[root / "app/src/main/java/com/suiting/car/player/PlayerEngine.kt"]
+if engine_code.count("queueEntryIds") < 6:
+    fail.append("PlayerEngine must maintain queueEntryIds at every queue mutation")
+overlay_code = code[root / "app/src/main/java/com/suiting/car/ui/CanvasOverlay.kt"]
+if "BackHandler(enabled = state.entries.isNotEmpty())" not in overlay_code:
+    fail.append("overlay host must BackHandler-close top entry")
+if overlay_code.count("semantics { dialog() }") < 2:
+    fail.append("overlay sheet+dialog must carry dialog() modal semantics")
+if raw[root / "app/src/main/java/com/suiting/car/ui/CanvasOverlay.kt"].count("拦截空白点击") < 2:
+    fail.append("overlay content must consume blank clicks (no scrim/underlay passthrough)")
+shell_code = code[shell_kt]
+if "WindowInsets.ime" not in shell_code or "availHeightPx / Contract.CANVAS_HEIGHT_DP" not in shell_code:
+    fail.append("CarCanvas must deduct IME inset and cap density by height (IME裁切回归)")
 
 if fail:
     print("CONTRACT GATE FAIL:")
