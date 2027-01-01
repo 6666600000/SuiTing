@@ -200,8 +200,20 @@ class Batch4DTest {
         assertEquals(20f, carouselCornerDp(0f), 0.001f)
         assertEquals(28f, carouselCornerDp(1f), 0.001f)
         assertEquals(24f, carouselCornerDp(0.5f), 0.001f)
-        assertEquals(18f, carouselTitleFontSp(0f), 0.001f)
-        assertEquals(26f, carouselTitleFontSp(1f), 0.001f)
-        assertEquals(22f, carouselTitleFontSp(0.5f), 0.001f)
+        // B方案：标题 55% 前不可见、副题 65% 前不可见，
+        // 终点全显，过冲不超 1，退出反向淡出同曲线
+        assertEquals(0f, carouselTitleAlpha(0f), 0.001f)
+        assertEquals(0f, carouselTitleAlpha(0.55f), 0.001f)
+        assertEquals(0f, carouselTitleAlpha(0.5f), 0.001f)
+        assertEquals(1f, carouselTitleAlpha(1f), 0.001f)
+        assertEquals(1f, carouselTitleAlpha(1.2f), 0.001f)
+        assertTrue(carouselTitleAlpha(0.8f) in 0.5f..0.6f)
+        assertEquals(0f, carouselSubtitleAlpha(0.65f), 0.001f)
+        assertEquals(0f, carouselSubtitleAlpha(0.6f), 0.001f)
+        assertEquals(1f, carouselSubtitleAlpha(1f), 0.001f)
+        assertTrue(carouselSubtitleAlpha(0.8f) < carouselTitleAlpha(0.8f))
+        assertEquals(10f, carouselTitleRiseDp(0f), 0.001f)
+        assertEquals(0f, carouselTitleRiseDp(1f), 0.001f)
+        assertEquals(5f, carouselTitleRiseDp(0.5f), 0.001f)
     }
 }

@@ -687,12 +687,25 @@ internal fun carouselMainProgress(
 internal fun carouselCornerDp(mainProgress: Float): Float =
     (20f + (28f - 20f) * mainProgress).coerceIn(16f, 32f)
 
-/** 标题字号随主卡进度插值：small 18→主 26，过冲同步外推。 */
-internal fun carouselTitleFontSp(mainProgress: Float): Float =
-    (Contract.CAROUSEL_SMALL_TITLE_FONT_SP +
-        (Contract.CAROUSEL_TITLE_FONT_SP -
-            Contract.CAROUSEL_SMALL_TITLE_FONT_SP) * mainProgress)
-        .coerceIn(16f, 28f)
+/**
+ * 标题 B 方案（用户选定）：字号固定最终档不随形变插值，
+ * 形变进度过 55% 才淡入（小卡不显示标题），退出主卡反向
+ * 淡出；副题 65% 后跟进。旧字号插值致省略号截断点逐帧
+ * 跳、文字拉伸感（0.7.30 实机视频逐帧实证）。
+ */
+internal fun carouselTitleAlpha(mainProgress: Float): Float {
+    val start = Contract.CAROUSEL_TITLE_FADE_START_PERCENT / 100f
+    return ((mainProgress - start) / (1f - start)).coerceIn(0f, 1f)
+}
+
+internal fun carouselSubtitleAlpha(mainProgress: Float): Float {
+    val start = Contract.CAROUSEL_SUBTITLE_FADE_START_PERCENT / 100f
+    return ((mainProgress - start) / (1f - start)).coerceIn(0f, 1f)
+}
+
+/** 标题淡入上移：alpha 0 时下沉 10dp，alpha 1 落位。 */
+internal fun carouselTitleRiseDp(alpha: Float): Float =
+    Contract.CAROUSEL_TITLE_RISE_DP * (1f - alpha.coerceIn(0f, 1f))
 
 /**
  * 拖拽中单卡槽位（A2 纯函数单测覆盖）：[progress] 带符号
@@ -1003,6 +1016,8 @@ private fun HomeCarousel(
                     carouselMainProgress(cardWidthDp, smallW, mainW)
                 }
                 val mainAlpha = mainProgress.coerceIn(0f, 1f)
+                val titleAlpha = carouselTitleAlpha(mainProgress)
+                val subtitleAlpha = carouselSubtitleAlpha(mainProgress)
                 val cardSource = remember {
                     MutableInteractionSource()
                 }
@@ -1065,14 +1080,14 @@ private fun HomeCarousel(
                                 .padding(start = 24.dp, top = 18.dp)
                                 .height(16.dp)
                                 .then(
-                                    if (mainProgress <= 0.01f) {
+                                    if (titleAlpha <= 0.01f) {
                                         Modifier
                                             .clearAndSetSemantics { }
                                     } else {
                                         Modifier
                                     },
                                 )
-                                .graphicsLayer { alpha = mainAlpha },
+                                .graphicsLayer { alpha = titleAlpha },
                         )
                         Column(
                             Modifier
@@ -1090,16 +1105,33 @@ private fun HomeCarousel(
                                 item.title,
                                 style = MaterialTheme.typography
                                     .headlineSmallEmphasized.copy(
-                                        fontSize = carouselTitleFontSp(
-                                            mainProgress,
-                                        ).sp,
+                                        // B方案：固定最终字号，
+                                        // 不随形变插值
+                                        fontSize = Contract
+                                            .CAROUSEL_TITLE_FONT_SP.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                     ),
                                 color = coverTextColor(),
-                                // N3：maxLines 恒 1（旧 2↔1 在进度
-                                // 0.5 跳变），标题高恒定
+                                // N3：maxLines 恒 1，标题高恒定；
+                                // B方案 alpha/上移随 55% 后进度
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .then(
+                                        if (titleAlpha <= 0.01f) {
+                                            Modifier
+                                                .clearAndSetSemantics { }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .graphicsLayer {
+                                        alpha = titleAlpha
+                                        translationY =
+                                            carouselTitleRiseDp(
+                                                titleAlpha,
+                                            ) * density.density
+                                    },
                             )
                             // N3：副题常驻定高 20（bodyMedium 行高）
                             // alpha 显隐，small 卡占位不推标题
@@ -1112,7 +1144,7 @@ private fun HomeCarousel(
                                 modifier = Modifier
                                     .height(20.dp)
                                     .then(
-                                        if (mainProgress <= 0.01f) {
+                                        if (subtitleAlpha <= 0.01f) {
                                             Modifier
                                                 .clearAndSetSemantics { }
                                         } else {
@@ -1120,7 +1152,11 @@ private fun HomeCarousel(
                                         },
                                     )
                                     .graphicsLayer {
-                                        alpha = mainAlpha
+                                        alpha = subtitleAlpha
+                                        translationY =
+                                            carouselTitleRiseDp(
+                                                subtitleAlpha,
+                                            ) * density.density
                                     },
                             )
                         }
@@ -1132,14 +1168,14 @@ private fun HomeCarousel(
                                 .padding(end = 16.dp, bottom = 16.dp)
                                 .size(Contract.SIDE_BUTTON_DP.dp)
                                 .then(
-                                    if (mainProgress <= 0.01f) {
+                                    if (subtitleAlpha <= 0.01f) {
                                         Modifier
                                             .clearAndSetSemantics { }
                                     } else {
                                         Modifier
                                     },
                                 )
-                                .graphicsLayer { alpha = mainAlpha }
+                                .graphicsLayer { alpha = subtitleAlpha }
                                 // H5：播放钮 clip 正圆再 pressClickable，
                                 // ripple 不溢出方角
                                 .clip(CircleShape)

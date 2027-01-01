@@ -186,10 +186,14 @@ object Contract {
     /** pane-head 标题 32/800（v14 首页/发现/设置等屏内联 font-size:32px;font-weight:800）。 */
     const val PANE_TITLE_FONT_SP = 32
 
-    /** 轮播主卡标题 26/800、small 卡 18/800、左上标签 12 ls.14em（.car-item .ct/.cs）。 */
+    /** 轮播标题 26/800 固定字号（B方案：不随形变插值）、左上标签 12 ls.14em。 */
     const val CAROUSEL_TITLE_FONT_SP = 26
-    const val CAROUSEL_SMALL_TITLE_FONT_SP = 18
     const val CAROUSEL_LABEL_FONT_SP = 12
+
+    /** 轮播标题 B 方案：形变进度过 55% 淡入+上移 10dp，副题 65% 跟进。 */
+    const val CAROUSEL_TITLE_FADE_START_PERCENT = 55
+    const val CAROUSEL_SUBTITLE_FADE_START_PERCENT = 65
+    const val CAROUSEL_TITLE_RISE_DP = 10
 
     /** 封面 NOW PLAYING 标签 11/700 ls.14em（.cov .cs，.p-cover .cs left20 top16）。 */
     const val COVER_LABEL_FONT_SP = 11
