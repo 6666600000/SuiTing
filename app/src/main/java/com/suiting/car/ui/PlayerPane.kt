@@ -796,6 +796,9 @@ private fun CoverWithSwipe(
         mutableStateOf(Triple(previousCoverUrl, coverUrl, nextCoverUrl))
     }
     var settling by remember { mutableStateOf(false) }
+    val latestUrls by rememberUpdatedState(
+        Triple(previousCoverUrl, coverUrl, nextCoverUrl),
+    )
     LaunchedEffect(previousCoverUrl, coverUrl, nextCoverUrl) {
         if (!settling) {
             displayUrls = Triple(previousCoverUrl, coverUrl, nextCoverUrl)
@@ -847,6 +850,9 @@ private fun CoverWithSwipe(
                             if (decision == 1) swipeNext() else swipePrevious()
                         }
                         settling = false
+                        // settling 期间引擎更新被跳过，落位后补同步
+                        // 权威三元组（邻位补齐，中心同图不闪）
+                        displayUrls = latestUrls
                     }
                 },
                 onDragCancel = {
@@ -883,18 +889,11 @@ private fun CoverWithSwipe(
                     // 框内裁切，滑动时露出上一首/下一首封面。
                     arts.forEachIndexed { index, art ->
                         val page = index - 1
+                        // offset 必须在 background/clip 之前：顺序反了
+                        // 灰底/裁切画在未偏移的中心位，下一首灰底
+                        // 盖住当前封面（实机整块灰空白根因）
                         Box(
                             Modifier
-                                .size(Contract.COVER_SIZE_DP.dp)
-                                .background(
-                                    MaterialTheme.colorScheme
-                                        .surfaceContainerHigh,
-                                )
-                                .clip(
-                                    RoundedCornerShape(
-                                        Contract.COVER_CORNER_DP.dp,
-                                    ),
-                                )
                                 .offset {
                                     IntOffset(
                                         coverPagerSlotDp(
@@ -904,7 +903,17 @@ private fun CoverWithSwipe(
                                         ).dp.roundToPx(),
                                         0,
                                     )
-                                },
+                                }
+                                .size(Contract.COVER_SIZE_DP.dp)
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .surfaceContainerHigh,
+                                )
+                                .clip(
+                                    RoundedCornerShape(
+                                        Contract.COVER_CORNER_DP.dp,
+                                    ),
+                                ),
                         ) {
                             val coverBitmap = art.bitmap
                             if (coverBitmap != null) {
@@ -992,7 +1001,7 @@ private fun rememberCoverArt(url: String): CoverArt {
 /**
  * 波浪进度 C 方案（2027-01-01 用户选）：官方波浪默认参数
  * （高10/线宽4/波长40/间隙4/stop点4）+ 官方 Slider thumb
- * 4×44 间隙6 按压变2宽；material3 无带 thumb wavy slider，
+ * 4×44 间隙6；material3 无带 thumb wavy slider，
  * 两官方形态拼合，登记 contract.json registeredGaps）。
  * 触控区 48 高（合同 touch target），波浪区居中 28。
  * 进度本地 50ms 插值（引擎 ticker 250ms 一跳，参照歌词页口径，
@@ -1030,16 +1039,7 @@ private fun WavySeekBar(
         } else {
             0f
         }
-    // C 方案：官方 Slider thumb 按压变 2 宽（fastSpatial）
-    val thumbWidthDp by animateFloatAsState(
-        targetValue = if (dragFraction != null) {
-            Contract.WAVE_THUMB_PRESSED_WIDTH_DP.toFloat()
-        } else {
-            Contract.WAVE_THUMB_WIDTH_DP.toFloat()
-        },
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "waveThumbWidth",
-    )
+    // 竖条拖动保持 4 宽（用户定版，取消按压变 2）
     val density = LocalDensity.current
     val thumbWidthPx = with(density) {
         Contract.WAVE_THUMB_WIDTH_DP.dp.toPx()
@@ -1114,7 +1114,7 @@ private fun WavySeekBar(
                 stopSize = 0.dp,
             )
             // Slider thumb 竖线 4×24（用户定版），无白色光环背景，
-            // 波浪轨道在竖条后连续通过，按压变 2 宽
+            // 波浪轨道在竖条后连续通过，拖动保持 4 宽
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
@@ -1132,7 +1132,7 @@ private fun WavySeekBar(
             ) {
                 Surface(
                     modifier = Modifier.size(
-                        width = thumbWidthDp.dp,
+                        width = Contract.WAVE_THUMB_WIDTH_DP.dp,
                         height = Contract.WAVE_THUMB_HEIGHT_DP.dp,
                     ),
                     shape = RoundedCornerShape(percent = 50),

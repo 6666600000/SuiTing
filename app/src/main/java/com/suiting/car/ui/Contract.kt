@@ -50,12 +50,11 @@ object Contract {
     const val WAVE_CONTAINER_HEIGHT_DP = 44
     const val WAVE_SVG_HEIGHT_DP = 10
 
-    /** Slider 竖线 thumb 4×24（用户定版，官方 44 登记偏差）、无光环、按压变 2 宽。 */
+    /** Slider 竖线 thumb 4×24（用户定版，官方 44 登记偏差）、无光环、拖动保持 4 宽。 */
     const val WAVE_THUMB_WIDTH_DP = 4
     const val WAVE_THUMB_HEIGHT_DP = 24
     const val SNACKBAR_MIN_WIDTH_DP = 288
     const val SNACKBAR_MAX_WIDTH_DP = 568
-    const val WAVE_THUMB_PRESSED_WIDTH_DP = 2
 
     /** 蓝牙标题歌词提前量 400ms（AVRCP 链路延迟补偿，player_controller.lyrics.dart）。 */
     const val BLUETOOTH_LYRIC_LEAD_MS = 400

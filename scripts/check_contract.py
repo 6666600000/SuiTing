@@ -1187,9 +1187,17 @@ if "haloWidthPx" in _player:
     fail.append("wave thumb: white halo background regressed")
 if "stroke = Stroke" in _player or "trackStroke = Stroke" in _player:
     fail.append("wave C: stroke override present, official defaults required")
-for _c in ("WAVE_THUMB_PRESSED_WIDTH_DP", "WAVE_THUMB_HEIGHT_DP"):
+for _c in ("WAVE_THUMB_WIDTH_DP", "WAVE_THUMB_HEIGHT_DP"):
     if _c not in _player:
         fail.append(f"wave C: {_c} not used in PlayerPane")
+
+# 封面槽位 Modifier 顺序：offset 必须在 background/clip 之前，
+# 否则邻位灰底画中心盖住当前封面（整块灰空白回归）
+_slot = _player.split("arts.forEachIndexed", 1)[-1][:1200]
+if not (0 <= _slot.find(".offset") < _slot.find(".background")):
+    fail.append("cover pager: slot offset must precede background/clip")
+if "WAVE_THUMB_PRESSED" in _player:
+    fail.append("wave thumb: pressed-width narrowing regressed")
 
 if fail:
     print("CONTRACT GATE FAIL:")
