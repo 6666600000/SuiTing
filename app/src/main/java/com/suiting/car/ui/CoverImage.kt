@@ -53,10 +53,34 @@ internal fun coverRequestUrl(url: String): String =
  */
 object CoverLoader {
     private const val MAX_ENTRIES = 96
-    private val cache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, ImageBitmap>?,
-        ): Boolean = size > MAX_ENTRIES
+
+    /** 字节上限 32MB：96 条不限字节时大图可达数百 MB（C-H10）。 */
+    internal const val MAX_CACHE_BYTES = 32 * 1024 * 1024
+    private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
+    private val cache = LinkedHashMap<String, ImageBitmap>(64, 0.75f, true)
+    private var cacheBytes = 0L
+
+    @Synchronized
+    private fun putCache(key: String, bitmap: ImageBitmap) {
+        val bytes = coverBitmapBytes(bitmap.width, bitmap.height)
+        cache.remove(key)?.let {
+            cacheBytes -= coverBitmapBytes(it.width, it.height)
+        }
+        if (bytes > MAX_CACHE_BYTES) return
+        cache[key] = bitmap
+        cacheBytes += bytes
+        // LRU 淘汰至条数与字节双上限内
+        val iterator = cache.entries.iterator()
+        while ((cache.size > MAX_ENTRIES ||
+                cacheBytes > MAX_CACHE_BYTES) && iterator.hasNext()
+        ) {
+            val eldest = iterator.next()
+            if (eldest.key == key && cache.size == 1) break
+            cacheBytes -= coverBitmapBytes(
+                eldest.value.width, eldest.value.height,
+            )
+            iterator.remove()
+        }
     }
     private val inFlight = mutableMapOf<String, Deferred<ImageBitmap?>>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -68,6 +92,7 @@ object CoverLoader {
     @Synchronized
     fun clear() {
         cache.clear()
+        cacheBytes = 0L
     }
 
     suspend fun load(url: String): ImageBitmap? {
@@ -98,25 +123,75 @@ object CoverLoader {
                 connection.setRequestProperty(
                     "User-Agent", "Mozilla/5.0 (Linux; Android)",
                 )
-                val bytes = connection.inputStream.use { it.readBytes() }
+                check(connection.responseCode in 200..299) {
+                    "cover http ${connection.responseCode}"
+                }
+                if (connection.contentLengthLong > MAX_DOWNLOAD_BYTES) {
+                    error("cover too large")
+                }
+                val bytes = connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    val out = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        check(out.size() <= MAX_DOWNLOAD_BYTES) {
+                            "cover too large"
+                        }
+                    }
+                    out.toByteArray()
+                }
                 val bounds = BitmapFactory.Options()
                     .apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= 640) sample *= 2
+                val sample = coverSampleSize(bounds.outWidth, bounds.outHeight)
                 BitmapFactory.decodeByteArray(
                     bytes, 0, bytes.size,
                     BitmapFactory.Options().apply { inSampleSize = sample },
                 )?.asImageBitmap()
             }.getOrNull()
             if (loaded != null) {
-                synchronized(this) { cache[key] = loaded }
+                putCache(key, loaded)
                 return loaded
             }
             if (attempt == 0) delay(400)
         }
         return null
     }
+}
+
+/** 位图字节估算 ARGB_8888（纯函数单测）。 */
+internal fun coverBitmapBytes(width: Int, height: Int): Long =
+    width.coerceAtLeast(0).toLong() * height.coerceAtLeast(0) * 4L
+
+/**
+ * 降采样：宽高双维都压到 ≤1279（旧版只看宽，窄而高图
+ * 高度不限、1279 宽图 sample=1 单张约 6.5MB）。
+ */
+internal fun coverSampleSize(width: Int, height: Int): Int {
+    if (width <= 0 || height <= 0) return 1
+    var sample = 1
+    while (width / (sample * 2) >= 640 ||
+        height / (sample * 2) >= 640
+    ) {
+        sample *= 2
+    }
+    return sample
+}
+
+/** 字节 LRU 淘汰数：从最旧起淘汰至上限内（纯函数单测）。 */
+internal fun coverCacheEvictions(
+    entryBytesOldestFirst: List<Long>,
+    maxBytes: Long,
+): Int {
+    var total = entryBytesOldestFirst.sum()
+    var evict = 0
+    while (total > maxBytes && evict < entryBytesOldestFirst.size) {
+        total -= entryBytesOldestFirst[evict]
+        evict++
+    }
+    return evict
 }
 
 /** 设置「清理缓存」同步清封面内存缓存。 */

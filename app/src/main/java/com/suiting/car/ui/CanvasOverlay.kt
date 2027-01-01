@@ -66,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -289,6 +290,8 @@ private fun OverlayEntry(
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val velocityTracker = remember { VelocityTracker() }
+    // pointerInput 捕获审计：同 id entry 更新 visible/onDismiss 走最新值
+    val entryNow by rememberUpdatedState(entry)
     fun settleDrag(targetPx: Float, velocityPxPerSec: Float, after: () -> Unit = {}) {
         settleJob?.cancel()
         settleJob = scope.launch {
@@ -397,7 +400,7 @@ private fun OverlayEntry(
                                                         velocity,
                                                     )
                                                 if (shouldClose &&
-                                                    entry.visible
+                                                    entryNow.visible
                                                 ) {
                                                     settleDrag(
                                                         targetPx = sheetHeightPx
@@ -406,7 +409,7 @@ private fun OverlayEntry(
                                                             ),
                                                         velocityPxPerSec =
                                                             velocity,
-                                                    ) { entry.onDismiss() }
+                                                    ) { entryNow.onDismiss() }
                                                 } else {
                                                     settleDrag(0f, velocity)
                                                 }
@@ -415,7 +418,7 @@ private fun OverlayEntry(
                                                 settleDrag(0f, 0f)
                                             },
                                         ) { change, dragAmount ->
-                                            if (entry.visible) {
+                                            if (entryNow.visible) {
                                                 change.consume()
                                                 velocityTracker.addPosition(
                                                     change.uptimeMillis,

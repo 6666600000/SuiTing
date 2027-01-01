@@ -88,6 +88,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -922,6 +923,8 @@ private fun EqVerticalSlider(
 ) {
     val fraction = (levelMillibel + 1200) / 2400f
     var heightPx by remember { mutableFloatStateOf(1f) }
+    // pointerInput 捕获审计：回调走最新值，拖一档改其他档不旧基线回滚
+    val onLevelChangeNow by rememberUpdatedState(onLevelChange)
     // M14：无 +x.x 数值行（合同 eqbar 只有轨+频段标签）
     Column(
         modifier = modifier,
@@ -936,14 +939,14 @@ private fun EqVerticalSlider(
                     if (!enabled) return@pointerInput
                     detectTapGestures { offset ->
                         val f = 1f - (offset.y / heightPx).coerceIn(0f, 1f)
-                        onLevelChange((f * 2400 - 1200).roundToInt())
+                        onLevelChangeNow((f * 2400 - 1200).roundToInt())
                     }
                 }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectVerticalDragGestures { change, _ ->
                         val f = 1f - (change.position.y / heightPx).coerceIn(0f, 1f)
-                        onLevelChange((f * 2400 - 1200).roundToInt())
+                        onLevelChangeNow((f * 2400 - 1200).roundToInt())
                     }
                 },
             contentAlignment = Alignment.BottomCenter,

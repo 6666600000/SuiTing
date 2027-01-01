@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -128,6 +129,7 @@ fun LyricPage(
     val scope = rememberCoroutineScope()
     val motion = MaterialTheme.motionScheme
     var followCurrent by remember(song?.hash) { mutableStateOf(true) }
+    val stopFollowing by rememberUpdatedState({ followCurrent = false })
     var programmaticScroll by remember { mutableStateOf(false) }
 
     // 行推进：当前行保持在窗格中部。根因修复：旧实现用
@@ -316,7 +318,7 @@ fun LyricPage(
                                                     change.position.y - downY,
                                                 ) > viewConfiguration.touchSlop
                                             ) {
-                                                followCurrent = false
+                                                stopFollowing()
                                                 tracking = false
                                             }
                                         }

@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
 import android.os.SystemClock
+import java.util.concurrent.Executors
 
 /** 播放引擎回调（主线程执行）。 */
 interface EasControlHandler {
@@ -56,6 +57,20 @@ object CarBridge {
 
     private var initStarted = false
     private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * EAS 同步 transact/connectAndWait 全部走单线程后台：
+     * register/pushState/ticker 不冻主线程（svc 活、transport
+     * 断竞态下 connectAndWait 最长等 3s×2）。
+     */
+    private val io = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "suiting-eas-io").apply { isDaemon = true }
+    }
+    @Volatile private var pendingRequestPlay = false
+
+    private fun registerAsync() {
+        io.execute { register() }
+    }
 
     @Volatile private var tickerRunning = false
     @Volatile private var registerRetryAttempt = 0
@@ -98,7 +113,7 @@ object CarBridge {
                 return@Thread
             }
             svc = MediaCenterSvc(binder)
-            main.post { register() }
+            registerAsync()
         }, "suiting-mediacenter-init").start()
     }
 
@@ -112,7 +127,7 @@ object CarBridge {
             shutdown()
         } else if (!ready && usable()) {
             registerRetryAttempt = 0
-            main.post { register() }
+            registerAsync()
         } else if (!usable()) {
             registerRetryAttempt = 0
             refreshSvcAsync("setEnabled", force = true)
@@ -126,7 +141,8 @@ object CarBridge {
         ready = false
         token = null
         if (tok != null && usable()) {
-            runCatching { svc?.unregister(tok) }
+            val service = svc
+            io.execute { runCatching { service?.unregister(tok) } }
         }
     }
 
@@ -157,7 +173,7 @@ object CarBridge {
         val runnable = Runnable {
             registerRetryRunnable = null
             if (!enabled || ready) return@Runnable
-            if (usable()) register() else refreshSvcAsync("retry", force = true)
+            if (usable()) registerAsync() else refreshSvcAsync("retry", force = true)
         }
         registerRetryRunnable = runnable
         main.postDelayed(runnable, delay)
@@ -180,7 +196,7 @@ object CarBridge {
                 return@Thread
             }
             svc = MediaCenterSvc(binder)
-            main.post { register() }
+            registerAsync()
         }, "suiting-mediacenter-refresh").start()
     }
 
@@ -216,6 +232,10 @@ object CarBridge {
             s.setRecoveryCallback(tok, RecoveryListenerBinder)
             ready = true
             cancelRegisterRetry()
+            if (pendingRequestPlay) {
+                pendingRequestPlay = false
+                runCatching { s.requestPlay(tok) }
+            }
             startTicker()
             pushState(forceLyric = true)
             longArrayOf(800L, 2500L).forEach { delay ->
@@ -235,6 +255,10 @@ object CarBridge {
         }
     }
 
+    private fun reRegisterAsync(reason: String) {
+        io.execute { reRegister(reason) }
+    }
+
     @Synchronized
     private fun reRegister(reason: String) {
         val now = System.currentTimeMillis()
@@ -251,11 +275,9 @@ object CarBridge {
             refreshSvcAsync("recoverRegistration")
             return
         }
-        reRegister(reason)
-        if (!ready || token == null) return
-        runCatching { svc?.requestPlay(token!!) }
+        pendingRequestPlay = true
+        reRegisterAsync(reason)
         startTicker()
-        pushState(forceLyric = true)
         longArrayOf(600L, 1600L, 3200L, 6000L).forEach { delay ->
             main.postDelayed({
                 if (ready && token != null) pushState(forceLyric = true)
@@ -316,6 +338,7 @@ object CarBridge {
 
     /** 引擎状态上行入口（主线程）：更新快照 + 推状态。 */
     fun updateNowPlaying(
+        trackKey: String,
         title: String,
         artist: String,
         album: String,
@@ -326,19 +349,25 @@ object CarBridge {
         lyric: String?,
         lyricLine: String?,
     ) {
-        val songChanged = title != EasNowPlaying.title || artist != EasNowPlaying.artist
+        val songChanged = easSongChanged(
+            EasNowPlaying.trackKey, trackKey,
+            EasNowPlaying.title, title,
+            EasNowPlaying.artist, artist,
+        )
         val wasPlaying = EasNowPlaying.playing
         if (songChanged || (!wasPlaying && playing)) forceLyricNextPush = true
-        if (lyric != null) {
-            currentLyricHash = (lyric.hashCode().toLong() shl 32) or lyric.length.toLong()
+        // 无歌词传 null 必须清旧歌词，不得残留上首整篇重推
+        currentLyricHash = lyric?.let {
+            (it.hashCode().toLong() shl 32) or it.length.toLong()
         }
+        EasNowPlaying.trackKey = trackKey
         EasNowPlaying.title = title
         EasNowPlaying.artist = artist
         EasNowPlaying.album = album
         EasNowPlaying.artwork = artwork
         EasNowPlaying.durationMs = durationMs
         EasNowPlaying.playing = playing
-        if (lyric != null) EasNowPlaying.lyric = lyric
+        EasNowPlaying.lyric = lyric
         EasNowPlaying.lyricLine = lyricLine
         posAnchorMs = positionMs
         posAnchorTs = SystemClock.elapsedRealtime()
@@ -347,39 +376,47 @@ object CarBridge {
         pushState()
     }
 
-    /** 真实开播：补注册 + requestPlay 抢方控焦点。 */
+    /** 真实开播：补注册 + requestPlay 抢方控焦点（后台执行）。 */
     fun notifyPlayStarted() {
         if (!enabled) return
-        main.post {
-            if (!usable()) {
-                if (registerRetryRunnable == null) registerRetryAttempt = 0
-                refreshSvcAsync("onPlayStarted", force = true)
-                return@post
-            }
-            if (!ready || token == null) {
-                ready = false
-                token = null
-                register()
-            }
-            val tok = token ?: return@post
-            runCatching { svc?.requestPlay(tok) }
-            startTicker()
-            pushState(forceLyric = true)
+        if (!usable()) {
+            if (registerRetryRunnable == null) registerRetryAttempt = 0
+            refreshSvcAsync("onPlayStarted", force = true)
+            return
         }
+        if (!ready || token == null) {
+            ready = false
+            token = null
+            pendingRequestPlay = true
+            registerAsync()
+            startTicker()
+            return
+        }
+        val tok = token ?: return
+        io.execute { runCatching { svc?.requestPlay(tok) } }
+        startTicker()
+        pushState(forceLyric = true)
     }
 
-    /** 暂停：推状态 + 补焦（暂停后车机停派键）。 */
+    /** 暂停：推状态 + 补焦（暂停后车机停派键），后台执行。 */
     fun notifyPaused() {
         if (!enabled || !ready || token == null) return
-        main.post {
-            pushState()
+        io.execute {
+            doPushState()
             if (!foreignFocusRecently() && focusIsSelf()) {
-                runCatching { svc?.requestPlay(token!!) }
+                token?.let { tok ->
+                    runCatching { svc?.requestPlay(tok) }
+                }
             }
         }
     }
 
     fun pushState(forceLyric: Boolean = false) {
+        io.execute { doPushState(forceLyric) }
+    }
+
+    @Synchronized
+    private fun doPushState(forceLyric: Boolean = false) {
         if (!enabled || !ready || !usable() || token == null) return
         val tok = token ?: return
         runCatching {
@@ -399,6 +436,12 @@ object CarBridge {
                     forceLyricNextPush = false
                 }
             } else {
+                // 旧歌词已清：向媒体中心推空串清残留（只推一次/强制时）
+                if (forceLyric || forceLyricNextPush ||
+                    lastPushedLyricHash != null
+                ) {
+                    svc?.updateCurrentLyric(tok, "")
+                }
                 lastPushedLyricHash = null
                 forceLyricNextPush = false
             }
@@ -432,7 +475,13 @@ object CarBridge {
                         return
                     }
                     if (ready && token != null) {
-                        svc?.updateCurrentProgress(token!!, currentProgressMs())
+                        val tok = token!!
+                        val progress = currentProgressMs()
+                        io.execute {
+                            runCatching {
+                                svc?.updateCurrentProgress(tok, progress)
+                            }
+                        }
                     }
                 }
                 if (tickerRunning) main.postDelayed(this, 1000L)
@@ -481,4 +530,18 @@ object CarBridge {
             return true
         }
     }
+}
+
+/** EAS 切歌身份（单测覆盖）：trackKey 优先，同名同歌手换版本也算切歌。 */
+internal fun easSongChanged(
+    previousKey: String,
+    newKey: String,
+    previousTitle: String,
+    newTitle: String,
+    previousArtist: String,
+    newArtist: String,
+): Boolean = if (newKey.isNotEmpty() || previousKey.isNotEmpty()) {
+    previousKey != newKey
+} else {
+    previousTitle != newTitle || previousArtist != newArtist
 }

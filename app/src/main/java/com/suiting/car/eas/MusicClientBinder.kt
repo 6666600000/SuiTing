@@ -13,6 +13,7 @@ import android.os.Parcelable
 
 /** 正在播放快照（Binder 线程读、主线程写，volatile 整体近似一致即可）。 */
 internal object EasNowPlaying {
+    @Volatile var trackKey: String = ""
     @Volatile var title: String = ""
     @Volatile var artist: String = ""
     @Volatile var album: String = ""
@@ -29,7 +30,10 @@ internal object EasNowPlaying {
     fun uuid(): String {
         val t = title
         if (t.isEmpty()) return "suiting-empty"
-        return Integer.toHexString((t + '|' + artist + '|' + album).hashCode())
+        // trackKey（hash）入 uuid：同名同歌手不同版本也变
+        return Integer.toHexString(
+            (trackKey + '|' + t + '|' + artist + '|' + album).hashCode(),
+        )
     }
 
     fun artworkUri(): Uri? = artwork?.takeIf { it.isNotEmpty() }

@@ -77,6 +77,10 @@ data class PlayerUiState(
     /** 与 queue 平行的队列实例唯一标识（同曲重复入队也各异，列表 key 稳定不含 index）。 */
     val queueEntryIds: List<Long> = emptyList(),
     val currentIndex: Int = -1,
+    /** 引擎真实邻位（随机预抽/列表循环绕回/单曲手动移动），-1=无。 */
+    val previousIndex: Int = -1,
+    val nextIndex: Int = -1,
+    /** 播放意向（playWhenReady 且未播完）：buffering 不当暂停。 */
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
@@ -127,8 +131,13 @@ class PlayerEngine(
     /** hash+quality -> (url, 时间戳)，取流地址短缓存防重复请求。 */
     private val urlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
+    /** 取流失败回报带 hash 身份，预加载串歌不污染当前曲文案。 */
     @Volatile
-    private var lastResolveError: String? = null
+    private var lastResolveError: Pair<String, String>? = null
+
+    /** hash -> 实际命中音质（预加载先于切歌 resolve 时切歌后恢复标签）。 */
+    private val resolvedQualityByHash =
+        ConcurrentHashMap<String, AudioQuality>()
 
     private val libraryStore = LibraryStore(appContext)
     private var equalizer: android.media.audiofx.Equalizer? = null
@@ -138,6 +147,8 @@ class PlayerEngine(
     private fun newQueueEntryIds(count: Int): List<Long> =
         List(count) { nextQueueEntryId++ }
     private var consecutiveErrors = 0
+    private var playingSinceMs = 0L
+    private var lastHandledEntryId: Long? = null
     private var lastMetadataKey: String? = null
     private var lyricJobHash: String? = null
 
@@ -146,42 +157,102 @@ class PlayerEngine(
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(isPlaying = isPlaying) }
+            // buffering 时 isPlaying=false 但意向仍在：只在真开播/真暂停
+            // （playWhenReady=false）通知 EAS，buffering 不闪暂停。
+            // 熔断不清零：短暂起播再报错不得无限跳（持续播放由 ticker 清）。
             if (isPlaying) {
-                consecutiveErrors = 0
+                if (playingSinceMs == 0L) {
+                    playingSinceMs = System.currentTimeMillis()
+                }
                 CarBridge.notifyPlayStarted()
             } else {
-                CarBridge.notifyPaused()
+                playingSinceMs = 0L
+                if (!player.playWhenReady) CarBridge.notifyPaused()
             }
+            refreshPlayIntent()
             syncMetadata(force = true)
             pushEasState()
+        }
+
+        override fun onPlayWhenReadyChanged(
+            playWhenReady: Boolean,
+            reason: Int,
+        ) {
+            refreshPlayIntent()
+            if (!playWhenReady) CarBridge.notifyPaused()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             _state.update {
                 it.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
             }
+            refreshPlayIntent()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             _state.update { it.copy(currentIndex = player.currentMediaItemIndex) }
+            refreshNeighborIndices()
+            // 与 loadQueue 手动一路去双份：同 entryId 只处理一次
             onTrackChanged()
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val message = lastResolveError ?: "播放失败：${error.errorCodeName}"
-            lastResolveError = null
+            val failedHash = player.currentMediaItem?.mediaId
+            val message = lastResolveError
+                ?.takeIf { it.first == failedHash }?.second
+                ?: "播放失败：${error.errorCodeName}"
+            if (lastResolveError?.first == failedHash) lastResolveError = null
+            // 报错失效该曲取流缓存，跳回/重试不拿死链
+            if (failedHash != null) evictUrlCache(failedHash)
+            playingSinceMs = 0L
             consecutiveErrors++
-            val queueSize = player.mediaItemCount
-            if (queueSize > 1 && consecutiveErrors < queueSize && player.hasNextMediaItem()) {
+            val skip = errorSkipDecision(
+                playWhenReady = player.playWhenReady,
+                consecutiveErrors = consecutiveErrors,
+                queueSize = player.mediaItemCount,
+                hasNext = player.hasNextMediaItem(),
+            )
+            if (skip) {
                 _state.update { it.copy(error = "$message，已跳下一首") }
                 player.seekToNextMediaItem()
                 player.prepare()
-                player.play()
+                // 保留 playWhenReady 意向，不无条件抢播
+                if (player.playWhenReady) player.play()
             } else {
+                player.pause()
                 _state.update { it.copy(error = message, isPlaying = false) }
+                CarBridge.notifyPaused()
             }
         }
+    }
+
+    /** isPlaying=播放意向：playWhenReady 且未播完（buffering 仍为播放态）。 */
+    private fun refreshPlayIntent() {
+        val intent = player.playWhenReady &&
+            player.playbackState != Player.STATE_ENDED &&
+            player.mediaItemCount > 0
+        if (_state.value.isPlaying != intent) {
+            _state.update { it.copy(isPlaying = intent) }
+        }
+    }
+
+    private fun refreshNeighborIndices() {
+        val state = _state.value
+        val (prev, next) = neighborIndices(
+            mode = state.mode,
+            currentIndex = player.currentMediaItemIndex,
+            queueSize = state.queue.size,
+            playerPrevious = player.previousMediaItemIndex,
+            playerNext = player.nextMediaItemIndex,
+        )
+        if (state.previousIndex != prev || state.nextIndex != next) {
+            _state.update { it.copy(previousIndex = prev, nextIndex = next) }
+        }
+    }
+
+    private fun evictUrlCache(hash: String) {
+        urlCache.keys.removeAll { it.startsWith("$hash|") }
+        resolvedQualityByHash.remove(hash)
     }
 
 
@@ -242,25 +313,37 @@ class PlayerEngine(
         songs.forEach { registry[it.hash] = it }
         val items = songs.map { mediaItemOf(it) }
         consecutiveErrors = 0
+        playingSinceMs = 0L
         lastMetadataKey = null
         val index = startIndex.coerceIn(0, songs.lastIndex)
+        val entryIds = newQueueEntryIds(songs.size)
+        // 状态先行+进度/时长重置：transition 回调读到新队列，
+        // 不显旧曲进度（ticker 纠正前 ≤250ms 错位消除）
+        _state.update {
+            it.copy(
+                queue = songs,
+                queueEntryIds = entryIds,
+                currentIndex = index, error = null,
+                positionMs = positionMs.coerceAtLeast(0L),
+                durationMs = songs[index].duration * 1000,
+                actualQuality = resolvedQualityByHash[songs[index].hash],
+                isPlaying = startPlaying,
+                isBuffering = false,
+                lyricLines = emptyList(), lyricStatus = LyricStatus.Idle,
+                lyricError = null,
+            )
+        }
         player.setMediaItems(items, index, positionMs.coerceAtLeast(0L))
         player.prepare()
         if (startPlaying) {
             player.play()
             ensureServiceStarted()
+        } else {
+            player.pause()
         }
-        _state.update {
-            it.copy(
-                queue = songs,
-                queueEntryIds = newQueueEntryIds(songs.size),
-                currentIndex = index, error = null,
-                lyricLines = emptyList(), lyricStatus = LyricStatus.Idle,
-                lyricError = null,
-            )
-        }
-        saveQueueSnapshot(positionMs)
-        onTrackChanged()
+        refreshNeighborIndices()
+        // 手动一路处理；随后 PLAYLIST_CHANGED 回调同 entryId 去重跳过
+        onTrackChanged(snapshotPositionMs = positionMs.coerceAtLeast(0L))
     }
 
     private fun saveQueueSnapshot(positionMs: Long = player.currentPosition) {
@@ -293,6 +376,7 @@ class PlayerEngine(
             entryIds.addAll(at, newQueueEntryIds(playable.size))
             state.copy(queue = queue, queueEntryIds = entryIds)
         }
+        refreshNeighborIndices()
         saveQueueSnapshot()
     }
 
@@ -328,6 +412,7 @@ class PlayerEngine(
                 currentIndex = order.indexOf(current),
             )
         }
+        refreshNeighborIndices()
         saveQueueSnapshot()
     }
 
@@ -340,15 +425,19 @@ class PlayerEngine(
         if (removable.isEmpty()) return 0
         removable.forEach { player.removeMediaItem(it) }
         val removedBeforeCurrent = removable.count { it < state.currentIndex }
+        // 状态过滤用 removable（已剔当前曲）而非原始 indices，
+        // 否则当前曲被状态删、player 还在播，队列脱节
+        val removableSet = removable.toSet()
         _state.update {
             it.copy(
-                queue = it.queue.filterIndexed { index, _ -> index !in indices },
-                queueEntryIds = it.queueEntryIds.filterIndexed { index, _ ->
-                    index !in indices
-                },
+                queue = QueueOrder.removeIndices(it.queue, removableSet),
+                queueEntryIds = QueueOrder.removeIndices(
+                    it.queueEntryIds, removableSet,
+                ),
                 currentIndex = it.currentIndex - removedBeforeCurrent,
             )
         }
+        refreshNeighborIndices()
         saveQueueSnapshot()
         return removable.size
     }
@@ -371,12 +460,16 @@ class PlayerEngine(
                 ),
             )
         }
+        refreshNeighborIndices()
         saveQueueSnapshot()
     }
 
     fun togglePlay() {
         if (player.mediaItemCount == 0) return
-        if (player.isPlaying) {
+        // 以 playWhenReady 判意向：buffering 中按暂停真能停
+        if (player.playWhenReady &&
+            player.playbackState != Player.STATE_ENDED
+        ) {
             player.pause()
         } else {
             if (player.playbackState == Player.STATE_ENDED) {
@@ -385,37 +478,53 @@ class PlayerEngine(
             player.play()
             ensureServiceStarted()
         }
+        refreshPlayIntent()
     }
 
     fun play() {
         if (player.mediaItemCount == 0) return
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.play()
         ensureServiceStarted()
+        refreshPlayIntent()
     }
 
-    fun pause() = player.pause()
+    fun pause() {
+        player.pause()
+        refreshPlayIntent()
+    }
 
     fun next(): Boolean {
         if (!player.hasNextMediaItem()) return false
         player.seekToNextMediaItem()
         player.play()
+        refreshPlayIntent()
         return true
     }
 
     fun previous(): Boolean {
         if (player.currentPosition > 3000L) {
             player.seekTo(0)
+            _state.update { it.copy(positionMs = 0L) }
             return true
         }
+        return previousTrack()
+    }
+
+    /** 封面滑动上一首专用：强制真换曲，不走 >3s 回开头（封面已轮转）。 */
+    fun previousTrack(): Boolean {
         if (!player.hasPreviousMediaItem()) return false
         player.seekToPreviousMediaItem()
         player.play()
+        refreshPlayIntent()
         return true
     }
 
     fun seekTo(positionMs: Long) {
         if (player.mediaItemCount == 0) return
-        player.seekTo(positionMs.coerceAtLeast(0))
+        val target = positionMs.coerceAtLeast(0)
+        player.seekTo(target)
+        _state.update { it.copy(positionMs = target) }
         syncMetadata(force = true)
         pushEasState()
     }
@@ -433,6 +542,7 @@ class PlayerEngine(
         prefs.playMode = mode
         applyMode(mode)
         _state.update { it.copy(mode = mode) }
+        refreshNeighborIndices()
         pushEasState()
     }
 
@@ -479,7 +589,7 @@ class PlayerEngine(
         if (player.mediaItemCount > 0) {
             val index = player.currentMediaItemIndex
             val position = player.currentPosition
-            val wasPlaying = player.isPlaying
+            val wasPlaying = player.playWhenReady
             player.setMediaItems(
                 _state.value.queue.map { mediaItemOf(it) },
                 index,
@@ -488,6 +598,11 @@ class PlayerEngine(
             player.prepare()
             if (wasPlaying) player.play()
             lastMetadataKey = null
+            // 整队重装 transition 同 entryId 去重，不双记/双拉歌词；
+            // 元数据/EAS 在此显式刷新
+            refreshNeighborIndices()
+            syncMetadata(force = true)
+            pushEasState()
         }
     }
 
@@ -582,10 +697,12 @@ class PlayerEngine(
             if (playUrl != null && playUrl.urls.isNotEmpty()) {
                 val url = playUrl.urls.first()
                 urlCache[cacheKey] = url to System.currentTimeMillis()
+                onResolvedQuality(hash, null)
                 return dataSpec.buildUpon().setUri(Uri.parse(url)).setKey(null).build()
             }
-            lastResolveError = describeResolveFailure(result.getOrNull(), playUrl)
-            throw IOException(lastResolveError)
+            val failure = describeResolveFailure(result.getOrNull(), playUrl)
+            lastResolveError = hash to failure
+            throw IOException(failure)
         }
         var quality: AudioQuality? = qualityStartFor(
             auto = _state.value.qualityAuto,
@@ -596,7 +713,7 @@ class PlayerEngine(
             val cacheKey = "$hash|${quality.apiValue}"
             val cached = urlCache[cacheKey]
             if (cached != null && System.currentTimeMillis() - cached.second < 5 * 60_000L) {
-                onResolvedQuality(quality)
+                onResolvedQuality(hash, quality)
                 return dataSpec.buildUpon().setUri(Uri.parse(cached.first)).setKey(null).build()
             }
             val result = runBlocking {
@@ -606,14 +723,15 @@ class PlayerEngine(
             if (playUrl != null && playUrl.urls.isNotEmpty()) {
                 val url = playUrl.urls.first()
                 urlCache[cacheKey] = url to System.currentTimeMillis()
-                onResolvedQuality(quality)
+                onResolvedQuality(hash, quality)
                 return dataSpec.buildUpon().setUri(Uri.parse(url)).setKey(null).build()
             }
             lastFailure = describeResolveFailure(result.getOrNull(), playUrl)
             quality = quality.nextLower()
         }
-        lastResolveError = lastFailure ?: "取流失败"
-        throw IOException(lastResolveError)
+        val failure = lastFailure ?: "取流失败"
+        lastResolveError = hash to failure
+        throw IOException(failure)
     }
 
     private fun describeResolveFailure(
@@ -627,8 +745,21 @@ class PlayerEngine(
         else -> "取流失败，请稍后重试"
     }
 
-    private fun onResolvedQuality(quality: AudioQuality) {
-        if (_state.value.actualQuality != quality) {
+    /**
+     * 取流回报带 hash：预加载邻位 resolve 不写当前曲标签；
+     * 成功清同 hash 旧失败文案。quality=null（云盘无档位口径）
+     * 只清当前曲标签不串档。
+     */
+    private fun onResolvedQuality(hash: String, quality: AudioQuality?) {
+        if (lastResolveError?.first == hash) lastResolveError = null
+        if (quality != null) {
+            resolvedQualityByHash[hash] = quality
+        } else {
+            resolvedQualityByHash.remove(hash)
+        }
+        if (_state.value.current?.hash == hash &&
+            _state.value.actualQuality != quality
+        ) {
             _state.update { it.copy(actualQuality = quality) }
         }
     }
@@ -650,20 +781,37 @@ class PlayerEngine(
 
     // ---------------------------------------------------------------- 监听/同步
 
-    private fun onTrackChanged() {
-        val song = _state.value.current ?: run {
+    /**
+     * 切歌副作用单路：loadQueue 手动与 transition 回调同 entryId
+     * 只跑一次（双份 recordPlayed/歌词拉取/EAS 推送消除）；
+     * 单曲循环同 entry 回转不重拉歌词。snapshotPositionMs 供
+     * loadQueue 恢复进度不被 prepare 前 currentPosition 覆盖。
+     */
+    private fun onTrackChanged(snapshotPositionMs: Long? = null) {
+        val state = _state.value
+        val song = state.current ?: run {
             val index = player.currentMediaItemIndex
             _state.update { it.copy(currentIndex = index) }
+            refreshNeighborIndices()
             _state.value.current
         } ?: return
+        val entryId = _state.value.queueEntryIds
+            .getOrNull(_state.value.currentIndex)
+        if (entryId != null && entryId == lastHandledEntryId) return
+        lastHandledEntryId = entryId
         _state.update {
             it.copy(
-                lyricLines = emptyList(), actualQuality = null,
+                lyricLines = emptyList(),
+                actualQuality = resolvedQualityByHash[song.hash],
                 lyricStatus = LyricStatus.Loading, lyricError = null,
             )
         }
         libraryStore.recordPlayed(song)
-        saveQueueSnapshot()
+        if (snapshotPositionMs != null) {
+            saveQueueSnapshot(snapshotPositionMs)
+        } else {
+            saveQueueSnapshot()
+        }
         applyEqualizer()
         lastMetadataKey = null
         syncMetadata(force = true)
@@ -740,6 +888,7 @@ class PlayerEngine(
         val song = _state.value.current ?: return
         val lines = _state.value.lyricLines
         CarBridge.updateNowPlaying(
+            trackKey = song.hash,
             title = song.name,
             artist = song.singer,
             album = song.albumName,
@@ -747,7 +896,7 @@ class PlayerEngine(
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
                 ?: song.duration * 1000,
             positionMs = player.currentPosition,
-            playing = player.isPlaying,
+            playing = _state.value.isPlaying,
             lyric = lines.takeIf { it.isNotEmpty() }?.let { LyricParser.toLrc(it) },
             lyricLine = if (_state.value.hudLyrics) {
                 LyricParser.lineAt(
@@ -768,14 +917,25 @@ class PlayerEngine(
                 if (player.mediaItemCount == 0) continue
                 val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
                     ?: (_state.value.current?.duration ?: 0) * 1000
+                val intent = player.playWhenReady &&
+                    player.playbackState != Player.STATE_ENDED
+                // 持续真播放满 10s 才清熔断：短暂起播再报错不重置
+                if (player.isPlaying && playingSinceMs > 0L &&
+                    System.currentTimeMillis() - playingSinceMs >= 10_000L
+                ) {
+                    consecutiveErrors = 0
+                }
                 _state.update {
                     it.copy(
                         positionMs = player.currentPosition,
                         durationMs = duration,
-                        isPlaying = player.isPlaying,
+                        isPlaying = intent,
+                        isBuffering = player.playbackState ==
+                            Player.STATE_BUFFERING,
                         currentIndex = player.currentMediaItemIndex,
                     )
                 }
+                refreshNeighborIndices()
                 if (player.isPlaying) {
                     syncMetadata()
                     if (++easTick % 4 == 0) pushEasState()
@@ -813,6 +973,48 @@ class PlayerEngine(
 internal fun qualityStartFor(auto: Boolean, manual: AudioQuality): AudioQuality =
     if (auto) AudioQuality.Lossless else manual
 
+/**
+ * 真实邻位（单测覆盖）：随机用 player 预抽序（与落位一致）；
+ * 列表循环首尾绕回（单曲绕回自身）；顺序/单曲循环手动
+ * Previous/Next 按 Media3 语义移动到相邻曲、首尾无邻位。
+ */
+internal fun neighborIndices(
+    mode: PlayMode,
+    currentIndex: Int,
+    queueSize: Int,
+    playerPrevious: Int,
+    playerNext: Int,
+): Pair<Int, Int> {
+    if (queueSize <= 0 || currentIndex !in 0 until queueSize) return -1 to -1
+    return when (mode) {
+        PlayMode.Shuffle -> playerPrevious to playerNext
+        PlayMode.RepeatAll ->
+            ((currentIndex - 1 + queueSize) % queueSize) to
+                ((currentIndex + 1) % queueSize)
+        PlayMode.Sequence, PlayMode.RepeatOne -> {
+            val prev = if (currentIndex > 0) currentIndex - 1 else -1
+            val next = if (currentIndex < queueSize - 1) {
+                currentIndex + 1
+            } else {
+                -1
+            }
+            prev to next
+        }
+    }
+}
+
+/**
+ * 错误跳歌决策（单测覆盖）：暂停/预载报错不抢播不跳；
+ * 连续失败达队列规模熔断（随机/列表循环 hasNext 恒真也不无限跳）。
+ */
+internal fun errorSkipDecision(
+    playWhenReady: Boolean,
+    consecutiveErrors: Int,
+    queueSize: Int,
+    hasNext: Boolean,
+): Boolean = playWhenReady && hasNext && queueSize > 1 &&
+    consecutiveErrors < queueSize
+
 /** 队列拖拽重排纯逻辑（单测覆盖）。 */
 internal object QueueOrder {
     fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
@@ -823,6 +1025,9 @@ internal object QueueOrder {
         out.add(to, out.removeAt(from))
         return out
     }
+
+    fun <T> removeIndices(list: List<T>, indices: Set<Int>): List<T> =
+        list.filterIndexed { index, _ -> index !in indices }
 
     fun currentIndexAfterMove(current: Int, from: Int, to: Int): Int = when {
         current == from -> to

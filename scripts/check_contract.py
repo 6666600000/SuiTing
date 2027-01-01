@@ -1200,6 +1200,45 @@ if not (0 <= _slot.find(".offset") < _slot.find(".background")):
 if "WAVE_THUMB_PRESSED" in _player:
     fail.append("wave thumb: pressed-width narrowing regressed")
 
+# 批1 播放止血门禁（C高12+N1/N2）：剥注释版断言，注释 token 不算数
+_eng = code[root / "app/src/main/java/com/suiting/car/player/PlayerEngine.kt"]
+_bridge = code[root / "app/src/main/java/com/suiting/car/eas/CarBridge.kt"]
+_pane_code = _code("PlayerPane.kt")
+for _tok in ("previousIndex", "nextIndex", "neighborIndices",
+             "previousTrack", "errorSkipDecision", "lastHandledEntryId",
+             "resolvedQualityByHash", "onPlayWhenReadyChanged",
+             "evictUrlCache"):
+    if _tok not in _eng:
+        fail.append(f"playback batch1: PlayerEngine missing {_tok}")
+for _bad in ("it.queue.filterIndexed", "consecutiveErrors = 0\n                CarBridge"):
+    if _bad in _eng:
+        fail.append(f"playback batch1: PlayerEngine regressed {_bad!r}")
+if "staleEntryId" not in _pane_code or "staleCenter" in _pane_code:
+    fail.append("playback batch1: cover guard identity must be entryId")
+for _tok in ("hasNextNow", "hasPreviousNow", "entryIdNow",
+             "enabledNow", "durationNow", "indexNow", "lastIndexNow"):
+    if _tok not in _pane_code:
+        fail.append(f"playback batch1: pointerInput stale capture {_tok}")
+for _name, _tok in (("SettingsPage.kt", "onLevelChangeNow"),
+                    ("HomeDiscover.kt", "mainIndexNow"),
+                    ("CanvasOverlay.kt", "entryNow"),
+                    ("LyricPage.kt", "stopFollowing")):
+    if _tok not in _code(_name):
+        fail.append(f"playback batch1: {_name} pointerInput capture {_tok}")
+_ci_code = _code("CoverImage.kt")
+for _tok in ("MAX_CACHE_BYTES", "coverSampleSize", "coverBitmapBytes",
+             "MAX_DOWNLOAD_BYTES", "responseCode"):
+    if _tok not in _ci_code:
+        fail.append(f"playback batch1: CoverImage missing {_tok}")
+for _tok in ("registerAsync", "easSongChanged", "trackKey",
+             "pendingRequestPlay", "doPushState"):
+    if _tok not in _bridge:
+        fail.append(f"playback batch1: CarBridge missing {_tok}")
+if "if (lyric != null) EasNowPlaying.lyric" in _bridge:
+    fail.append("playback batch1: EAS stale lyric clear regressed")
+if "main.post { register() }" in _bridge:
+    fail.append("playback batch1: EAS register back on main thread")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:

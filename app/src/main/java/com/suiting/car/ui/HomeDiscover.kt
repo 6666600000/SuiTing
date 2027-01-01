@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -851,6 +852,13 @@ private fun HomeCarousel(
     val motion = MaterialTheme.motionScheme
     val density = LocalDensity.current
     var paneWidthDpState by remember { mutableFloatStateOf(756f) }
+    // pointerInput 捕获审计：轮播手势读最新 mainIndex/transitioning/
+    // density/size/窗宽，自动轮换后不拿旧下标 settle
+    val mainIndexNow by rememberUpdatedState(mainIndex)
+    val transitioningNow by rememberUpdatedState(transitioning)
+    val densityNow by rememberUpdatedState(density)
+    val sizeNow by rememberUpdatedState(size)
+    val paneWidthNow by rememberUpdatedState(paneWidthDpState)
 
     fun animateProgressTo(
         target: Float,
@@ -912,21 +920,21 @@ private fun HomeCarousel(
             .clipToBounds()
             // 横向拖拽在此消费，纵向下拉仍归官方
             // PullToRefreshBox，互不抢。
-            .pointerInput(size, paneWidthDpState) {
-                if (size <= 1) return@pointerInput
+            .pointerInput(size > 1) {
+                if (sizeNow <= 1) return@pointerInput
                 fun settle(allowSwitch: Boolean) {
                     val endDragPx = dragXPx
                     val smallW = carouselSlot(
-                        1, size, paneWidthDpState,
+                        1, sizeNow, paneWidthNow,
                     ).widthDp
                     val progress = carouselDragProgress(
-                        dragDp = endDragPx / density.density,
+                        dragDp = endDragPx / densityNow.density,
                         fullDp = smallW + 12f,
                     )
                     val target = if (allowSwitch) {
                         carouselSwipeTarget(
-                            mainIndex = mainIndex,
-                            size = size,
+                            mainIndex = mainIndexNow,
+                            size = sizeNow,
                             dragPx = endDragPx,
                             thresholdPx = Contract
                                 .TOUCH_TARGET_MIN_DP.dp.toPx(),
@@ -955,7 +963,7 @@ private fun HomeCarousel(
                     onDragStart = {
                         // 动画中途抓取：先瞬间落位到目标构图
                         // 再跟手，不与弹簧打架。
-                        if (transitioning) {
+                        if (transitioningNow) {
                             transitionJob?.cancel()
                             val dir = when {
                                 progressAnim.value > 0.01f -> 1
@@ -964,7 +972,7 @@ private fun HomeCarousel(
                             }
                             if (dir != 0) {
                                 mainIndex =
-                                    (mainIndex + dir + size) % size
+                                    (mainIndexNow + dir + sizeNow) % sizeNow
                             }
                             scope.launch { progressAnim.snapTo(0f) }
                             transitioning = false

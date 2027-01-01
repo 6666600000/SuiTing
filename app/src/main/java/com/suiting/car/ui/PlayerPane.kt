@@ -213,29 +213,38 @@ fun PlayerPane(
                 bottom = Contract.PLAYER_PADDING_BOTTOM_DP.dp,
             ),
         ) {
+            // 邻位用引擎真实 prev/next（随机预抽/列表循环绕回），
+            // 预览与落位一致；守卫身份用 entryId 不用封面 URL
             CoverWithSwipe(
                 coverUrl = song?.cover().orEmpty(),
                 previousCoverUrl = state.queue
-                    .getOrNull(state.currentIndex - 1)?.cover().orEmpty(),
+                    .getOrNull(state.previousIndex)?.cover().orEmpty(),
                 nextCoverUrl = state.queue
-                    .getOrNull(state.currentIndex + 1)?.cover().orEmpty(),
-                hasPrevious = state.currentIndex > 0,
-                hasNext = state.currentIndex in 0 until state.queue.lastIndex,
+                    .getOrNull(state.nextIndex)?.cover().orEmpty(),
+                centerEntryId = state.queueEntryIds
+                    .getOrNull(state.currentIndex),
+                hasPrevious = state.previousIndex >= 0,
+                hasNext = state.nextIndex >= 0,
                 isPlaying = state.isPlaying,
                 hasSong = song != null,
                 onSwipeNext = {
-                    if (engine.next()) {
+                    val moved = engine.next()
+                    if (moved) {
                         keyHaptic(KeyHapticAction.Skip)
                     } else {
                         onNotice("已经是最后一首")
                     }
+                    moved
                 },
                 onSwipePrevious = {
-                    if (engine.previous()) {
+                    // 滑动强制真换曲：>3s 不回开头，封面轮转不脱节
+                    val moved = engine.previousTrack()
+                    if (moved) {
                         keyHaptic(KeyHapticAction.Skip)
                     } else {
                         onNotice("已经是第一首")
                     }
+                    moved
                 },
             )
             // .p-title：margin-top20、宽336、gap8；b24/700 + span14；
@@ -276,12 +285,17 @@ fun PlayerPane(
                             keyHaptic(KeyHapticAction.Favorite)
                             favoriteBusy = true
                             scope.launch {
-                                val message = account?.toggleFavorite(current)
-                                    ?: "登录后才能收藏，点右上账号扫码登录"
-                                isFavorite = account?.likedSongs
-                                    ?.any { it.hash == current.hash } ?: isFavorite
-                                onNotice(message)
-                                favoriteBusy = false
+                                try {
+                                    val message = account
+                                        ?.toggleFavorite(current)
+                                        ?: "登录后才能收藏，点右上账号扫码登录"
+                                    isFavorite = account?.likedSongs
+                                        ?.any { it.hash == current.hash }
+                                        ?: isFavorite
+                                    onNotice(message)
+                                } finally {
+                                    favoriteBusy = false
+                                }
                             }
                         }
                     },
@@ -322,7 +336,7 @@ fun PlayerPane(
             WavySeekBar(
                 positionMs = state.positionMs,
                 durationMs = state.durationMs,
-                isPlaying = state.isPlaying,
+                isPlaying = state.isPlaying && !state.isBuffering,
                 enabled = song != null,
                 onSeek = { engine.seekTo(it) },
             )
@@ -752,23 +766,22 @@ internal fun coverPagerRotate(
 }
 
 /**
- * 落位守卫：只挡落位后引擎未动的短窗口——引擎中心仍是
- * 滑动前旧图（staleCenter）时用轮转结果，旧三元组不得把
- * 中心写回旧图（回退闪）；引擎中心一变（顺序落到轮转图、
- * 随机落到别图、自动下一首）立即释放派生权威三元组。
- * 旧守卫以「轮转中心 != 引擎中心」判挡且永不清除，引擎
- * 切走后恒成立，封面卡死同一张（0.7.45 实机）。
+ * 落位守卫：身份用 queueEntryId 世代号不用封面 URL——同专辑
+ * 连播中心 URL 相同、空封面 URL 为空时旧守卫压邻位满 1s；
+ * entryId 一变（真换曲）立即释放权威三元组，切歌无响应
+ * 1s 超时兜底。
  */
 internal data class CoverPagerGuard(
     val rotated: Triple<String, String, String>,
-    val staleCenter: String,
+    val staleEntryId: Long?,
 )
 
 internal fun coverPagerEffectiveUrls(
     guard: CoverPagerGuard?,
     latest: Triple<String, String, String>,
+    latestEntryId: Long?,
 ): Triple<String, String, String> =
-    if (guard != null && latest.second == guard.staleCenter) {
+    if (guard != null && latestEntryId == guard.staleEntryId) {
         guard.rotated
     } else {
         latest
@@ -790,23 +803,31 @@ private fun CoverWithSwipe(
     coverUrl: String,
     previousCoverUrl: String,
     nextCoverUrl: String,
+    centerEntryId: Long?,
     hasPrevious: Boolean,
     hasNext: Boolean,
     isPlaying: Boolean,
     hasSong: Boolean,
-    onSwipeNext: () -> Unit,
-    onSwipePrevious: () -> Unit,
+    onSwipeNext: () -> Boolean,
+    onSwipePrevious: () -> Boolean,
 ) {
     var offsetPx by remember { mutableFloatStateOf(0f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     val velocityTracker = remember { VelocityTracker() }
     val scope = rememberCoroutineScope()
+    // pointerInput 捕获审计（N2）：手势闭包只读 rememberUpdatedState
+    // 最新值，hasNext/hasPrevious/density/页宽/entryId 不冻结首帧
     val motion by rememberUpdatedState(MaterialTheme.motionScheme)
     val swipeNext by rememberUpdatedState(onSwipeNext)
-    val currentCoverUrl by rememberUpdatedState(coverUrl)
     val swipePrevious by rememberUpdatedState(onSwipePrevious)
+    val hasNextNow by rememberUpdatedState(hasNext)
+    val hasPreviousNow by rememberUpdatedState(hasPrevious)
+    val entryIdNow by rememberUpdatedState(centerEntryId)
+    val densityNow by rememberUpdatedState(LocalDensity.current)
     val density = LocalDensity.current
     val pagePx = with(density) { (Contract.COVER_SIZE_DP + 16).dp.toPx() }
+    val pagePxNow by rememberUpdatedState(pagePx)
+    var dragStartEntryId by remember { mutableStateOf<Long?>(null) }
     // 本地三封面：落位先轮转再归零再切歌，同帧像素不变；
     // 引擎状态随后到达时以权威三元组同步（中心不变不闪）。
     // 直接派生：非落位时封面与标题同帧读参数，不经
@@ -820,14 +841,15 @@ private fun CoverWithSwipe(
         coverPagerEffectiveUrls(
             coverGuard,
             Triple(previousCoverUrl, coverUrl, nextCoverUrl),
+            centerEntryId,
         ),
     )
     val displayUrls = displayUrlsState.value
-    // 守卫释放：引擎中心已变（切歌落地）即清，不留残留压
+    // 守卫释放：entryId 已变（切歌落地）即清，不留残留压
     // 后续切歌；切歌无响应时 1s 超时兜底清，封面回权威值
-    LaunchedEffect(coverGuard, coverUrl) {
+    LaunchedEffect(coverGuard, centerEntryId) {
         val guard = coverGuard ?: return@LaunchedEffect
-        if (coverUrl != guard.staleCenter) {
+        if (centerEntryId != guard.staleEntryId) {
             coverGuard = null
         } else {
             delay(1000)
@@ -853,6 +875,7 @@ private fun CoverWithSwipe(
             detectHorizontalDragGestures(
                 onDragStart = {
                     if (settling) return@detectHorizontalDragGestures
+                    dragStartEntryId = entryIdNow
                     dragX = offsetPx
                     velocityTracker.resetTracking()
                 },
@@ -860,33 +883,51 @@ private fun CoverWithSwipe(
                     if (settling) return@detectHorizontalDragGestures
                     val velocity = velocityTracker.calculateVelocity().x
                     val decision = coverPagerDecision(
-                        dragX / density.density,
-                        velocity / density.density,
+                        dragX / densityNow.density,
+                        velocity / densityNow.density,
                     )
-                    val target = when (decision) {
-                        1 -> if (hasNext) -pagePx else 0f
-                        -1 -> if (hasPrevious) pagePx else 0f
+                    // 拖动途中已自动切歌：松手不再叠加切一次
+                    val trackChangedMidDrag =
+                        entryIdNow != dragStartEntryId
+                    val target = when {
+                        trackChangedMidDrag -> 0f
+                        decision == 1 && hasNextNow -> -pagePxNow
+                        decision == -1 && hasPreviousNow -> pagePxNow
                         else -> 0f
                     }
                     dragX = 0f
                     settling = true
                     scope.launch {
-                        Animatable(offsetPx).animateTo(
-                            targetValue = target,
-                            animationSpec = motion.defaultSpatialSpec(),
-                            initialVelocity = velocity,
-                        ) { offsetPx = value }
-                        if (target != 0f) {
-                            coverGuard = CoverPagerGuard(
-                                rotated = coverPagerRotate(
-                                    displayUrlsState.value, decision,
-                                ),
-                                staleCenter = currentCoverUrl,
-                            )
-                            offsetPx = 0f
-                            if (decision == 1) swipeNext() else swipePrevious()
+                        try {
+                            Animatable(offsetPx).animateTo(
+                                targetValue = target,
+                                animationSpec = motion.defaultSpatialSpec(),
+                                initialVelocity = velocity,
+                            ) { offsetPx = value }
+                            // 落位动画期间切歌：守卫/再切都取消，
+                            // 权威三元组直接接管
+                            if (target != 0f &&
+                                entryIdNow == dragStartEntryId
+                            ) {
+                                coverGuard = CoverPagerGuard(
+                                    rotated = coverPagerRotate(
+                                        displayUrlsState.value, decision,
+                                    ),
+                                    staleEntryId = entryIdNow,
+                                )
+                                offsetPx = 0f
+                                val moved = if (decision == 1) {
+                                    swipeNext()
+                                } else {
+                                    swipePrevious()
+                                }
+                                if (!moved) coverGuard = null
+                            } else if (target != 0f) {
+                                offsetPx = 0f
+                            }
+                        } finally {
+                            settling = false
                         }
-                        settling = false
                     }
                 },
                 onDragCancel = {
@@ -894,11 +935,14 @@ private fun CoverWithSwipe(
                     dragX = 0f
                     settling = true
                     scope.launch {
-                        Animatable(offsetPx).animateTo(
-                            targetValue = 0f,
-                            animationSpec = motion.defaultSpatialSpec(),
-                        ) { offsetPx = value }
-                        settling = false
+                        try {
+                            Animatable(offsetPx).animateTo(
+                                targetValue = 0f,
+                                animationSpec = motion.defaultSpatialSpec(),
+                            ) { offsetPx = value }
+                        } finally {
+                            settling = false
+                        }
                     }
                 },
             ) { change, dragAmount ->
@@ -906,7 +950,8 @@ private fun CoverWithSwipe(
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
                 // 直跟手：同步写 offset，不经协程 snap（旧写法每帧
                 // launch 排队，手感发涩难滑）
-                dragX = (dragX + dragAmount).coerceIn(-pagePx, pagePx)
+                dragX = (dragX + dragAmount)
+                    .coerceIn(-pagePxNow, pagePxNow)
                 offsetPx = dragX
             }
         },
@@ -1071,6 +1116,11 @@ private fun WavySeekBar(
             }
         }
     }
+    // pointerInput 捕获审计：duration 变化不重启手势，
+    // enabled/duration/onSeek 走最新值，取消也复位 dragFraction
+    val enabledNow by rememberUpdatedState(enabled)
+    val durationNow by rememberUpdatedState(durationMs)
+    val onSeekNow by rememberUpdatedState(onSeek)
     val fraction = dragFraction
         ?: if (durationMs > 0) {
             (interpolatedMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -1094,35 +1144,45 @@ private fun WavySeekBar(
                     range = 0f..1f,
                 )
             }
-            .pointerInput(enabled, durationMs) {
-                if (!enabled || durationMs <= 0) return@pointerInput
+            .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!enabledNow || durationNow <= 0) continue
                         var dragged = false
                         var lastX = down.position.x
-                        val completed = drag(down.id) { change ->
-                            if (!dragged &&
-                                abs(change.position.x - down.position.x) >
-                                viewConfiguration.touchSlop
+                        try {
+                            val completed = drag(down.id) { change ->
+                                if (!dragged &&
+                                    abs(change.position.x - down.position.x) >
+                                    viewConfiguration.touchSlop
+                                ) {
+                                    dragged = true
+                                }
+                                if (dragged) {
+                                    change.consume()
+                                    lastX = change.position.x
+                                    dragFraction = (lastX / widthPx)
+                                        .coerceIn(0f, 1f)
+                                }
+                            }
+                            if (completed && enabledNow &&
+                                durationNow > 0
                             ) {
-                                dragged = true
+                                val targetX = if (dragged) {
+                                    lastX
+                                } else {
+                                    down.position.x
+                                }
+                                onSeekNow(
+                                    (targetX / widthPx * durationNow)
+                                        .toLong()
+                                        .coerceIn(0, durationNow),
+                                )
                             }
-                            if (dragged) {
-                                change.consume()
-                                lastX = change.position.x
-                                dragFraction = (lastX / widthPx)
-                                    .coerceIn(0f, 1f)
-                            }
+                        } finally {
+                            dragFraction = null
                         }
-                        if (completed) {
-                            val targetX = if (dragged) lastX else down.position.x
-                            onSeek(
-                                (targetX / widthPx * durationMs).toLong()
-                                    .coerceIn(0, durationMs),
-                            )
-                        }
-                        dragFraction = null
                     }
                 }
             },
@@ -1274,11 +1334,19 @@ private fun QueueSheet(
                     ) { index, song ->
                         val current = index == state.currentIndex
                         val selected = index in selectedIndices
-                        var dragOffsetY by remember(index, song.hash) {
+                        val entryId = state.queueEntryIds
+                            .getOrElse(index) { -(index + 1).toLong() }
+                        var dragOffsetY by remember(entryId) {
                             mutableFloatStateOf(0f)
                         }
+                        val indexNow by rememberUpdatedState(index)
+                        val lastIndexNow by rememberUpdatedState(
+                            state.queue.lastIndex,
+                        )
+                        val onNoticeNow by rememberUpdatedState(onNotice)
                         val density = LocalDensity.current
                         val rowHeightPx = with(density) { 74.dp.toPx() }
+                        val rowHeightNow by rememberUpdatedState(rowHeightPx)
                         Surface(
                             modifier = animatedItemModifier()
                                 .fillMaxWidth()
@@ -1462,28 +1530,28 @@ private fun QueueSheet(
                                                             .roundToInt(),
                                                     )
                                                 }
-                                                .pointerInput(index) {
+                                                .pointerInput(entryId) {
                                                     detectVerticalDragGestures(
                                                         onDragEnd = {
                                                             val delta = (
                                                                 dragOffsetY /
-                                                                    rowHeightPx
+                                                                    rowHeightNow
                                                                 ).toInt()
+                                                            val from = indexNow
                                                             val target = (
-                                                                index + delta
+                                                                from + delta
                                                                 ).coerceIn(
                                                                     0,
-                                                                    state.queue
-                                                                        .lastIndex,
+                                                                    lastIndexNow,
                                                                 )
                                                             dragOffsetY = 0f
-                                                            if (target != index) {
+                                                            if (target != from) {
                                                                 engine
                                                                     .moveQueueItem(
-                                                                        index,
+                                                                        from,
                                                                         target,
                                                                     )
-                                                                onNotice(
+                                                                onNoticeNow(
                                                                     "已移动到第" +
                                                                         "${target + 1}首",
                                                                 )
