@@ -1170,6 +1170,9 @@ if 'label = "playerTitle"' not in _pp:
 
 # 波浪 C 方案断言：官方默认不传 stroke 覆盖 + Slider thumb 常量
 _player = pathlib.Path("app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
+if "SNACKBAR_MAX_WIDTH_DP" not in pathlib.Path(
+        "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text():
+    fail.append("snackbar: official max width 568 missing")
 if "stroke = Stroke" in _player or "trackStroke = Stroke" in _player:
     fail.append("wave C: stroke override present, official defaults required")
 for _c in ("WAVE_THUMB_PRESSED_WIDTH_DP", "WAVE_THUMB_GAP_DP"):

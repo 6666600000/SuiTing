@@ -54,11 +54,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-/** 播放模式：顺序/随机/单曲循环。 */
+/** 播放模式：顺序/随机/单曲循环/列表循环（末位追加保 EAS code）。 */
 enum class PlayMode(val label: String) {
     Sequence("顺序播放"),
     Shuffle("随机播放"),
     RepeatOne("单曲循环"),
+    RepeatAll("列表循环"),
     ;
 
     fun next(): PlayMode = entries[(ordinal + 1) % entries.size]
@@ -437,10 +438,13 @@ class PlayerEngine(
 
     private fun applyMode(mode: PlayMode) {
         player.shuffleModeEnabled = mode == PlayMode.Shuffle
-        player.repeatMode = if (mode == PlayMode.RepeatOne) {
-            Player.REPEAT_MODE_ONE
-        } else {
-            Player.REPEAT_MODE_ALL
+        player.repeatMode = when (mode) {
+            PlayMode.RepeatOne -> Player.REPEAT_MODE_ONE
+            // 列表循环/随机：播完列表从头
+            PlayMode.RepeatAll, PlayMode.Shuffle ->
+                Player.REPEAT_MODE_ALL
+            // 顺序播放：播完列表停止
+            PlayMode.Sequence -> Player.REPEAT_MODE_OFF
         }
     }
 

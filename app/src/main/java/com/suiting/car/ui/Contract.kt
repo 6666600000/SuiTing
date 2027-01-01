@@ -53,6 +53,8 @@ object Contract {
     /** 官方 Slider 竖线 thumb 4×44、间隙 6、按压变 2 宽。 */
     const val WAVE_THUMB_WIDTH_DP = 4
     const val WAVE_THUMB_HEIGHT_DP = 28
+    const val SNACKBAR_MIN_WIDTH_DP = 288
+    const val SNACKBAR_MAX_WIDTH_DP = 568
     const val WAVE_THUMB_PRESSED_WIDTH_DP = 2
     const val WAVE_THUMB_GAP_DP = 6
 

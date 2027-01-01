@@ -471,13 +471,15 @@ fun PlayerPane(
                     } else {
                         Symbols.Material.Rounded.Repeat
                     },
-                    label = PlayMode.RepeatOne.label,
-                    selected = state.mode == PlayMode.RepeatOne,
+                    label = state.mode.label,
+                    selected = state.mode == PlayMode.RepeatOne ||
+                        state.mode == PlayMode.RepeatAll,
                     onClick = {
-                        val next = if (state.mode == PlayMode.RepeatOne) {
-                            PlayMode.Sequence
-                        } else {
-                            PlayMode.RepeatOne
+                        // 顺序→列表循环→单曲循环→顺序
+                        val next = when (state.mode) {
+                            PlayMode.RepeatAll -> PlayMode.RepeatOne
+                            PlayMode.RepeatOne -> PlayMode.Sequence
+                            else -> PlayMode.RepeatAll
                         }
                         engine.setMode(next)
                         keyHaptic(KeyHapticAction.Mode)

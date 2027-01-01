@@ -189,7 +189,9 @@ class LyricTest {
     fun playModeCycle() {
         assertEquals(PlayMode.Shuffle, PlayMode.Sequence.next())
         assertEquals(PlayMode.RepeatOne, PlayMode.Shuffle.next())
-        assertEquals(PlayMode.Sequence, PlayMode.RepeatOne.next())
+        assertEquals(PlayMode.RepeatAll, PlayMode.RepeatOne.next())
+        assertEquals(PlayMode.Sequence, PlayMode.RepeatAll.next())
+        assertEquals("列表循环", PlayMode.RepeatAll.label)
         assertEquals(PlayMode.Sequence, PlayMode.fromName(null))
         assertEquals(PlayMode.Shuffle, PlayMode.fromName("Shuffle"))
     }

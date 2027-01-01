@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -735,12 +736,17 @@ private fun ShellContent(
             }
         }
     }
-    // 通知条：官方 Snackbar（自查 C 段替自绘条），锚定画布内底部。
+    // 通知条：官方 Snackbar 规格（宽 288–568、圆角 4、边距 16），
+    // 底部抬高避开工具行；旧版 host 拉满整宽（用户截图太长）。
     SnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(horizontal = 32.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp)
+            .widthIn(
+                min = Contract.SNACKBAR_MIN_WIDTH_DP.dp,
+                max = Contract.SNACKBAR_MAX_WIDTH_DP.dp,
+            ),
     ) { data ->
         Snackbar(
             snackbarData = data,
