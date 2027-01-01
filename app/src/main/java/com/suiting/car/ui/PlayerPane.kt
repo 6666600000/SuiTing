@@ -14,6 +14,7 @@ package com.suiting.car.ui
 
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
+import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
 import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
 import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
 import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
@@ -802,6 +803,12 @@ private fun CoverWithSwipe(
             displayUrls = Triple(previousCoverUrl, coverUrl, nextCoverUrl)
         }
     }
+    // 邻位预加载：上下首提前进缓存，切歌同步显图不空白
+    LaunchedEffect(previousCoverUrl, nextCoverUrl) {
+        listOf(previousCoverUrl, nextCoverUrl)
+            .filter { it.isNotEmpty() }
+            .forEach { loadCoverBitmap(it) }
+    }
     val arts = listOf(
         rememberCoverArt(displayUrls.first),
         rememberCoverArt(displayUrls.second),
@@ -908,6 +915,20 @@ private fun CoverWithSwipe(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
+                            } else if (page != 0) {
+                                // 邻位加载中占位：音符不空白
+                                Box(
+                                    Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        MusicNote,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
+                                        tint = MaterialTheme.colorScheme
+                                            .onSurfaceVariant,
+                                    )
+                                }
                             } else if (page == 0) {
                                 Box(
                                     Modifier.fillMaxSize(),
@@ -954,6 +975,32 @@ private data class CoverArt(val url: String, val bitmap: ImageBitmap?)
  */
 private val coverBitmapCache = mutableMapOf<String, ImageBitmap>()
 
+/** 封面下载+降采样解码（目标 640px，防全尺寸慢解码空白），入缓存。 */
+private suspend fun loadCoverBitmap(url: String): ImageBitmap? {
+    coverBitmapCache[url]?.let { return it }
+    val loaded = withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = java.net.URL(url).openStream().use { it.readBytes() }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 640) sample *= 2
+            BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )?.asImageBitmap()
+        }.getOrNull()
+    }
+    if (loaded != null) {
+        // LRU 式淘汰最旧，不全清（全清致邻位预加载白做、切歌空白）
+        while (coverBitmapCache.size >= 60) {
+            coverBitmapCache.remove(coverBitmapCache.keys.first())
+        }
+        coverBitmapCache[url] = loaded
+    }
+    return loaded
+}
+
 @Composable
 private fun rememberCoverArt(url: String): CoverArt {
     var art by remember {
@@ -974,18 +1021,7 @@ private fun rememberCoverArt(url: String): CoverArt {
         art = if (url.isEmpty()) {
             CoverArt(url, null)
         } else {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    java.net.URL(url).openStream().use { input ->
-                        BitmapFactory.decodeStream(input)?.asImageBitmap()
-                    }
-                }.getOrNull()
-            }
-            if (loaded != null) {
-                if (coverBitmapCache.size > 60) coverBitmapCache.clear()
-                coverBitmapCache[url] = loaded
-            }
-            CoverArt(url, loaded)
+            CoverArt(url, loadCoverBitmap(url))
         }
     }
     return shown
@@ -1043,9 +1079,8 @@ private fun WavySeekBar(
         label = "waveThumbWidth",
     )
     val density = LocalDensity.current
-    val haloWidthPx = with(density) {
-        (Contract.WAVE_THUMB_WIDTH_DP + 2 * Contract.WAVE_THUMB_GAP_DP)
-            .dp.toPx()
+    val thumbWidthPx = with(density) {
+        Contract.WAVE_THUMB_WIDTH_DP.dp.toPx()
     }
     Box(
         modifier = Modifier
@@ -1107,31 +1142,26 @@ private fun WavySeekBar(
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.secondaryContainer,
                 // C 方案官方默认：高10/线宽4/波长40/间隙4/stop点4，
-                // 不传 stroke/trackStroke 覆盖
+                // 不传 stroke/trackStroke/amplitude 覆盖；
+                // 近 0%/100% 振幅压平为官方默认行为，用户拍板不改
             )
-            // C 方案 Slider thumb 竖线 4×28（44 太高降，登记）+ 间隙 6
-            // （surface 光环宽 16），按压变 2 宽
+            // Slider thumb 竖线 4×24（用户定版），无白色光环背景，
+            // 波浪轨道在竖条后连续通过，按压变 2 宽
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
                     .offset {
                         IntOffset(
-                            (fraction * widthPx - haloWidthPx / 2).roundToInt(),
+                            (fraction * widthPx - thumbWidthPx / 2).roundToInt(),
                             0,
                         )
                     }
                     .size(
-                        width = (Contract.WAVE_THUMB_WIDTH_DP +
-                            2 * Contract.WAVE_THUMB_GAP_DP).dp,
+                        width = Contract.WAVE_THUMB_WIDTH_DP.dp,
                         height = Contract.WAVE_THUMB_HEIGHT_DP.dp,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(percent = 50),
-                    color = MaterialTheme.colorScheme.surface,
-                ) {}
                 Surface(
                     modifier = Modifier.size(
                         width = thumbWidthDp.dp,

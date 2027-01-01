@@ -816,7 +816,7 @@ _EXPECTED_REG = {
     "N18_inputField": ("OutlinedTextField", "CanvasSearchBar", "56"),
     "O2_updateDialog": ("稍后", "下载更新", "320"),
     "M4_blobBackdrop": ("tertiaryContainer", "0.52w", "320"),
-    "M5_wave48Placeholder": ("48", "44", "4x28"),
+    "M5_wave48Placeholder": ("48", "44", "4x24"),
     "L10_buttonGroupContainer": ("ConnectedSpaceBetween=2", "40"),
     "A6_homeOnlyPullRefresh": ("PullToRefreshBox", "唯一调用点"),
     "L1_discoverTabFade": ("defaultEffectsSpec", "fastEffectsSpec", "discoverTab"),
@@ -1173,9 +1173,11 @@ _player = pathlib.Path("app/src/main/java/com/suiting/car/ui/PlayerPane.kt").rea
 if "SNACKBAR_MAX_WIDTH_DP" not in pathlib.Path(
         "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text():
     fail.append("snackbar: official max width 568 missing")
+if "haloWidthPx" in _player:
+    fail.append("wave thumb: white halo background regressed")
 if "stroke = Stroke" in _player or "trackStroke = Stroke" in _player:
     fail.append("wave C: stroke override present, official defaults required")
-for _c in ("WAVE_THUMB_PRESSED_WIDTH_DP", "WAVE_THUMB_GAP_DP"):
+for _c in ("WAVE_THUMB_PRESSED_WIDTH_DP", "WAVE_THUMB_HEIGHT_DP"):
     if _c not in _player:
         fail.append(f"wave C: {_c} not used in PlayerPane")
 
