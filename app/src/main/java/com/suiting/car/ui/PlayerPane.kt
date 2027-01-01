@@ -752,15 +752,27 @@ internal fun coverPagerRotate(
 }
 
 /**
- * 落位守卫：引擎三元组未更新（中心仍旧图）时用轮转结果，
- * 旧三元组不得把中心写回旧图（落位回退闪根因）；
- * 引擎中心与轮转中心一致后直接派生权威三元组补邻位。
+ * 落位守卫：只挡落位后引擎未动的短窗口——引擎中心仍是
+ * 滑动前旧图（staleCenter）时用轮转结果，旧三元组不得把
+ * 中心写回旧图（回退闪）；引擎中心一变（顺序落到轮转图、
+ * 随机落到别图、自动下一首）立即释放派生权威三元组。
+ * 旧守卫以「轮转中心 != 引擎中心」判挡且永不清除，引擎
+ * 切走后恒成立，封面卡死同一张（0.7.45 实机）。
  */
+internal data class CoverPagerGuard(
+    val rotated: Triple<String, String, String>,
+    val staleCenter: String,
+)
+
 internal fun coverPagerEffectiveUrls(
-    rotated: Triple<String, String, String>?,
+    guard: CoverPagerGuard?,
     latest: Triple<String, String, String>,
 ): Triple<String, String, String> =
-    if (rotated != null && rotated.second != latest.second) rotated else latest
+    if (guard != null && latest.second == guard.staleCenter) {
+        guard.rotated
+    } else {
+        latest
+    }
 
 /** 三封面槽位：上一首 -1 页、当前 0、下一首 +1 页，整行同 offset。 */
 internal fun coverPagerSlotDp(page: Int, dragDp: Float, pageDp: Float): Float =
@@ -791,6 +803,7 @@ private fun CoverWithSwipe(
     val scope = rememberCoroutineScope()
     val motion by rememberUpdatedState(MaterialTheme.motionScheme)
     val swipeNext by rememberUpdatedState(onSwipeNext)
+    val currentCoverUrl by rememberUpdatedState(coverUrl)
     val swipePrevious by rememberUpdatedState(onSwipePrevious)
     val density = LocalDensity.current
     val pagePx = with(density) { (Contract.COVER_SIZE_DP + 16).dp.toPx() }
@@ -799,14 +812,28 @@ private fun CoverWithSwipe(
     // 直接派生：非落位时封面与标题同帧读参数，不经
     // LaunchedEffect 中转（旧写法慢一帧标题封面错位）；
     // 落位轮转结果作守卫，引擎旧三元组不回退中心。
-    var rotatedUrls by remember {
-        mutableStateOf<Triple<String, String, String>?>(null)
+    var coverGuard by remember {
+        mutableStateOf<CoverPagerGuard?>(null)
     }
     var settling by remember { mutableStateOf(false) }
-    val displayUrls = coverPagerEffectiveUrls(
-        rotatedUrls,
-        Triple(previousCoverUrl, coverUrl, nextCoverUrl),
+    val displayUrlsState = rememberUpdatedState(
+        coverPagerEffectiveUrls(
+            coverGuard,
+            Triple(previousCoverUrl, coverUrl, nextCoverUrl),
+        ),
     )
+    val displayUrls = displayUrlsState.value
+    // 守卫释放：引擎中心已变（切歌落地）即清，不留残留压
+    // 后续切歌；切歌无响应时 1s 超时兜底清，封面回权威值
+    LaunchedEffect(coverGuard, coverUrl) {
+        val guard = coverGuard ?: return@LaunchedEffect
+        if (coverUrl != guard.staleCenter) {
+            coverGuard = null
+        } else {
+            delay(1000)
+            if (coverGuard == guard) coverGuard = null
+        }
+    }
     // 邻位预加载：上下首并行进统一缓存（旧版串行+独立缓存，
     // 下一首被上一首堵住、列表已加载图也复用不到）
     LaunchedEffect(previousCoverUrl, nextCoverUrl) {
@@ -850,7 +877,12 @@ private fun CoverWithSwipe(
                             initialVelocity = velocity,
                         ) { offsetPx = value }
                         if (target != 0f) {
-                            rotatedUrls = coverPagerRotate(displayUrls, decision)
+                            coverGuard = CoverPagerGuard(
+                                rotated = coverPagerRotate(
+                                    displayUrlsState.value, decision,
+                                ),
+                                staleCenter = currentCoverUrl,
+                            )
                             offsetPx = 0f
                             if (decision == 1) swipeNext() else swipePrevious()
                         }
