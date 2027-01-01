@@ -127,28 +127,8 @@ fun LibraryPage(
             .panePadding(),
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "资料库",
-                style = paneTitleStyle(),
-                modifier = Modifier.weight(1f),
-            )
-            if (account != null && account.isLoggedIn) {
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            account.refreshAll(manual = true)
-                            recentCount = store.recentCount()
-                            onNotice(account.error ?: "歌单与收藏已同步")
-                        }
-                    },
-                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(Symbols.Material.Rounded.Filled.Refresh, contentDescription = "同步")
-                }
-            }
-        }
-
+        // N9：资料库无 pane-head，首元素即 acct（合同资料库/
+        // 游客屏）；同步钮移账号管理页「立即同步」
         // 账号卡共享件（M11：acct c-low/28/ava64/vip描边chip/btn-out48）
         AccountCard(
             name = account?.displayName ?: "游客模式",
@@ -217,7 +197,7 @@ fun LibraryPage(
                             ),
                         )
                     } else {
-                        onNotice("未找到「我喜欢」歌单，点右上同步重试")
+                        onNotice("未找到「我喜欢」歌单，在账号管理点立即同步重试")
                     }
                 },
             ),
@@ -278,6 +258,29 @@ fun LibraryPage(
                 onClick = { openRoute(ContentRoute(RouteKind.Recent)) },
             ),
         )
+        if (isGuest) {
+            // M12 游客构图（v15 游客屏）：acct + quick 2列
+            // （我喜欢/云盘）+ 游客也能听 3列140，不挂
+            // 登录态 ptile 磁贴组
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuickEntryCard(
+                    title = "我喜欢",
+                    subtitle = "登录后同步",
+                    icon = Symbols.Material.Rounded.Filled.Favorite,
+                    shape = QuickShape.C,
+                    onClick = { guestGate("我喜欢") },
+                    modifier = Modifier.weight(1f),
+                )
+                QuickEntryCard(
+                    title = "云盘",
+                    subtitle = "登录后可用",
+                    icon = Symbols.Material.Rounded.Filled.Cloud,
+                    shape = QuickShape.B,
+                    onClick = { guestGate("云盘") },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
         tiles.chunked(2).forEach { rowTiles ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 rowTiles.forEach { tile ->
@@ -326,14 +329,26 @@ fun LibraryPage(
                 modifier = Modifier.weight(1f),
             )
         }
-        // 游客整屏（v14 游客屏，自查 C 段）：游客也能听推荐歌单真数据
+        }
+        // 游客整屏（v15 游客屏）：游客也能听推荐歌单真数据
         if (isGuest) {
             SectionTitle("游客也能听", showActionIcon = false)
-            when {
-                guestLoading -> LoadingState("正在准备推荐歌单…")
-                guestPlaylists.isEmpty() ->
+            // 四态残留补（批4包D）：游客推荐加载/空/内容淡入淡出
+            AnimatedStateContent(
+                state = fourStateKey(
+                    loading = guestLoading,
+                    error = false,
+                    empty = guestPlaylists.isEmpty(),
+                ),
+            ) { guestState ->
+            when (guestState) {
+                "loading" -> LoadingState("正在准备推荐歌单…")
+                "empty" ->
                     EmptyState("暂无推荐歌单", subtitle = "检查网络后重试")
-                else -> guestPlaylists.take(9).chunked(3).forEach { row ->
+                else -> Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    guestPlaylists.take(9).chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         row.forEach { playlist ->
                             PlaylistCard(
@@ -353,7 +368,9 @@ fun LibraryPage(
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    }
                 }
+            }
             }
         }
     }
@@ -531,24 +548,37 @@ private fun CollectedPlaylistsPage(
                 onClick = { creating = true },
             )
         }
-        when {
-            account == null || !account.isLoggedIn ->
-                EmptyState("登录后同步收藏歌单", modifier = Modifier.weight(1f))
-            account.loading && created.isEmpty() && collected.isEmpty() ->
-                LoadingState("正在同步歌单…", Modifier.weight(1f))
-            account.error != null && created.isEmpty() && collected.isEmpty() ->
-                ErrorState(account.error!!, Modifier.weight(1f)) {
-                    scope.launch { account.refreshAll(manual = true) }
+        AnimatedStateContent(
+            state = when {
+                account == null || !account.isLoggedIn -> "guest"
+                account.loading && created.isEmpty() &&
+                    collected.isEmpty() -> "loading"
+                account.error != null && created.isEmpty() &&
+                    collected.isEmpty() -> "error"
+                created.isEmpty() && collected.isEmpty() &&
+                    !account.prefs.syncPlaylists -> "syncOff"
+                created.isEmpty() && collected.isEmpty() -> "empty"
+                else -> "content"
+            },
+            modifier = Modifier.weight(1f),
+        ) { current ->
+        when (current) {
+            "guest" ->
+                EmptyState("登录后同步收藏歌单", modifier = Modifier.fillMaxSize())
+            "loading" ->
+                LoadingState("正在同步歌单…", Modifier.fillMaxSize())
+            "error" ->
+                ErrorState(account?.error ?: "同步失败", Modifier.fillMaxSize()) {
+                    scope.launch { account?.refreshAll(manual = true) }
                 }
-            created.isEmpty() && collected.isEmpty() &&
-                !account.prefs.syncPlaylists ->
+            "syncOff" ->
                 EmptyState(
                     "自动同步已关闭",
-                    "开启「同步歌单与收藏」或在资料库点同步键手动同步",
-                    Modifier.weight(1f),
+                    "开启「同步歌单与收藏」或在账号管理点立即同步",
+                    Modifier.fillMaxSize(),
                 )
-            created.isEmpty() && collected.isEmpty() ->
-                EmptyState("暂无歌单，点右上新建", modifier = Modifier.weight(1f))
+            "empty" ->
+                EmptyState("暂无歌单，点右上新建", modifier = Modifier.fillMaxSize())
             else -> {
                 // 单网格合并自建+收藏（批2 H9）：3 列封面150，
                 // 副标题区分自建/已收藏，删 secrow 两段。
@@ -560,8 +590,17 @@ private fun CollectedPlaylistsPage(
                     ),
                     contentPadding = PaddingValues(bottom = 32.dp),
                 ) {
-                    items(merged.chunked(3)) { rowPlaylists ->
+                    items(
+                        merged.chunked(3),
+                        key = { row ->
+                            row.joinToString("-") { (playlist, created) ->
+                                playlist.id.ifEmpty { playlist.title } +
+                                    if (created) "-c" else "-s"
+                            }
+                        },
+                    ) { rowPlaylists ->
                         Row(
+                            modifier = animatedItemModifier(),
                             horizontalArrangement =
                                 Arrangement.spacedBy(16.dp),
                         ) {
@@ -624,6 +663,7 @@ private fun CollectedPlaylistsPage(
                 }
             }
         }
+        }
     }
     if (creating) {
         CreatePlaylistDialog(
@@ -676,22 +716,34 @@ private fun CollectedAlbumsPage(
             title = "收藏专辑",
             onBack = onBack,
         )
-        when {
-            account == null || !account.isLoggedIn ->
-                EmptyState("登录后同步收藏专辑", modifier = Modifier.weight(1f))
-            account.loading && albums.isEmpty() ->
-                LoadingState("正在同步…", Modifier.weight(1f))
-            account.error != null && albums.isEmpty() ->
-                ErrorState(account.error!!, Modifier.weight(1f)) {
-                    scope.launch { account.refreshAll(manual = true) }
+        AnimatedStateContent(
+            state = when {
+                account == null || !account.isLoggedIn -> "guest"
+                account.loading && albums.isEmpty() -> "loading"
+                account.error != null && albums.isEmpty() -> "error"
+                albums.isEmpty() &&
+                    !account.prefs.syncPlaylists -> "syncOff"
+                albums.isEmpty() -> "empty"
+                else -> "content"
+            },
+            modifier = Modifier.weight(1f),
+        ) { current ->
+        when (current) {
+            "guest" ->
+                EmptyState("登录后同步收藏专辑", modifier = Modifier.fillMaxSize())
+            "loading" ->
+                LoadingState("正在同步…", Modifier.fillMaxSize())
+            "error" ->
+                ErrorState(account?.error ?: "同步失败", Modifier.fillMaxSize()) {
+                    scope.launch { account?.refreshAll(manual = true) }
                 }
-            albums.isEmpty() && !account.prefs.syncPlaylists -> EmptyState(
+            "syncOff" -> EmptyState(
                 "自动同步已关闭",
-                "开启「同步歌单与收藏」或在资料库点同步键手动同步",
-                Modifier.weight(1f),
+                "开启「同步歌单与收藏」或在账号管理点立即同步",
+                Modifier.fillMaxSize(),
             )
-            albums.isEmpty() ->
-                EmptyState("暂无收藏专辑", modifier = Modifier.weight(1f))
+            "empty" ->
+                EmptyState("暂无收藏专辑", modifier = Modifier.fillMaxSize())
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -700,6 +752,7 @@ private fun CollectedAlbumsPage(
             ) {
                 items(albums, key = { it.id }) { album ->
                     PlaylistCard(
+                        modifier = animatedGridItemModifier(),
                         playlist = album,
                         onOpen = {
                             val albumId = album.albumId
@@ -744,6 +797,7 @@ private fun CollectedAlbumsPage(
                     )
                 }
             }
+        }
         }
     }
     deleting?.let { album ->
@@ -898,22 +952,34 @@ private fun FollowsPage(
             title = "关注歌手",
             onBack = onBack,
         )
-        when {
-            account == null || !account.isLoggedIn ->
-                EmptyState("登录后同步关注歌手", modifier = Modifier.weight(1f))
-            account.loading && follows.isEmpty() ->
-                LoadingState("正在同步…", Modifier.weight(1f))
-            account.error != null && follows.isEmpty() ->
-                ErrorState(account.error!!, Modifier.weight(1f)) {
-                    scope.launch { account.refreshAll(manual = true) }
+        AnimatedStateContent(
+            state = when {
+                account == null || !account.isLoggedIn -> "guest"
+                account.loading && follows.isEmpty() -> "loading"
+                account.error != null && follows.isEmpty() -> "error"
+                follows.isEmpty() &&
+                    !account.prefs.syncPlaylists -> "syncOff"
+                follows.isEmpty() -> "empty"
+                else -> "content"
+            },
+            modifier = Modifier.weight(1f),
+        ) { current ->
+        when (current) {
+            "guest" ->
+                EmptyState("登录后同步关注歌手", modifier = Modifier.fillMaxSize())
+            "loading" ->
+                LoadingState("正在同步…", Modifier.fillMaxSize())
+            "error" ->
+                ErrorState(account?.error ?: "同步失败", Modifier.fillMaxSize()) {
+                    scope.launch { account?.refreshAll(manual = true) }
                 }
-            follows.isEmpty() && !account.prefs.syncPlaylists -> EmptyState(
+            "syncOff" -> EmptyState(
                 "自动同步已关闭",
-                "开启「同步歌单与收藏」或在资料库点同步键手动同步",
-                Modifier.weight(1f),
+                "开启「同步歌单与收藏」或在账号管理点立即同步",
+                Modifier.fillMaxSize(),
             )
-            follows.isEmpty() ->
-                EmptyState("暂无关注歌手", modifier = Modifier.weight(1f))
+            "empty" ->
+                EmptyState("暂无关注歌手", modifier = Modifier.fillMaxSize())
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -922,7 +988,8 @@ private fun FollowsPage(
             ) {
                 items(follows, key = { it.id.ifEmpty { it.name } }) { artist ->
                     Surface(
-                        modifier = Modifier.pressClickable {
+                        modifier = animatedGridItemModifier()
+                            .pressClickable {
                             if (artist.id.isEmpty()) {
                                 onNotice("该歌手缺少 id，无法打开")
                             } else {
@@ -959,6 +1026,7 @@ private fun FollowsPage(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1013,7 +1081,7 @@ private fun AccountPage(
                     icon = Symbols.Material.Rounded.Filled.Sync,
                     title = "同步歌单与收藏",
                     subtitle = if (!syncEnabled) {
-                        "已关闭自动同步，资料库同步键仍可手动同步"
+                        "已关闭自动同步，下方立即同步仍可手动同步"
                     } else {
                         account.lastSyncMs?.let {
                             "上次同步 ${java.text.SimpleDateFormat("HH:mm").format(it)}"
@@ -1031,13 +1099,40 @@ private fun AccountPage(
                         }
                     },
                 )
+                // N9：资料库页头同步钮移入账号管理
+                SettingsRow(
+                    icon = Symbols.Material.Rounded.Filled.Refresh,
+                    title = "立即同步",
+                    subtitle = "手动同步歌单、收藏与关注",
+                    trailing = {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    account.refreshAll(manual = true)
+                                    onNotice(
+                                        account.error
+                                            ?: "歌单与收藏已同步",
+                                    )
+                                }
+                            },
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
+                        ) {
+                            Text(
+                                "同步",
+                                style = MaterialTheme.typography
+                                    .labelLarge,
+                            )
+                        }
+                    },
+                )
                 SettingsNavRow(
                     icon = Symbols.Material.Rounded.Filled.Cloud,
                     title = "云盘",
                     subtitle = account.cloudCount?.let {
                         "$it 首 · ${formatBytes(account.cloudInfo?.usedBytes)}"
                     } ?: "云端歌曲",
-                    value = "查看",
                     onClick = { openRoute(ContentRoute(RouteKind.Cloud)) },
                 )
                 SettingsRow(

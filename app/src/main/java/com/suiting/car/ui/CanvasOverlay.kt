@@ -27,6 +27,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -67,11 +68,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -145,6 +148,28 @@ class CanvasOverlayHostState {
     }
 }
 
+/** 返回键目标：最上层可见条目；全在退场时 null（拦截但 no-op）。 */
+internal fun topVisibleOverlay(
+    entries: List<CanvasOverlayEntry>,
+): CanvasOverlayEntry? = entries.lastOrNull { it.visible }
+
+/** 退场完成判定：不可见且 transition idle 且 current/target 皆 false。 */
+internal fun overlayExitFinished(
+    visible: Boolean,
+    transitionIdle: Boolean,
+    transitionCurrent: Boolean,
+    transitionTarget: Boolean,
+): Boolean =
+    !visible && transitionIdle && !transitionCurrent && !transitionTarget
+
+/** 抽屉柄松手判定：下拉超过抽屉高 30% 或下甩速度 >1200px/s 关闭。 */
+internal fun sheetDragShouldClose(
+    dragOffsetPx: Float,
+    sheetHeightPx: Float,
+    velocityPxPerSec: Float,
+): Boolean =
+    dragOffsetPx > sheetHeightPx * 0.3f || velocityPxPerSec > 1200f
+
 val LocalCanvasOverlay = compositionLocalOf<CanvasOverlayHostState?> { null }
 
 private var nextOverlayId = 1
@@ -199,7 +224,7 @@ fun CanvasOverlayHost(state: CanvasOverlayHostState) {
     // （本宿主后于 Shell BackHandler 注册，dispatcher 先派发到这里）。
     // 退场中仍拦截返回但无可见条目时 no-op（已在关闭路上）。
     BackHandler(enabled = state.entries.isNotEmpty()) {
-        state.entries.lastOrNull { it.visible }?.onDismiss()
+        topVisibleOverlay(state.entries)?.onDismiss()
     }
     state.entries.forEach { entry ->
         key(entry.id) {
@@ -227,9 +252,27 @@ private fun OverlayEntry(
     LaunchedEffect(entry.visible) { transition.targetState = entry.visible }
     LaunchedEffect(entry.id) {
         snapshotFlow {
-            !entry.visible && transition.isIdle &&
-                !transition.currentState && !transition.targetState
+            overlayExitFinished(
+                visible = entry.visible,
+                transitionIdle = transition.isIdle,
+                transitionCurrent = transition.currentState,
+                transitionTarget = transition.targetState,
+            )
         }.collect { finished -> if (finished) onExitFinished() }
+    }
+    // O1 overlay 打开首焦点：入场即把焦点请求到 overlay 容器
+    // （FocusRequester.requestFocus + focusable，Compose UI 官方
+    // 焦点 API），键盘/读屏遍历从 overlay 内开始、不落在被遮
+    // 背景；exit=Cancel 隔离保留。容器获焦不弹 IME（非文本框），
+    // 关闭后焦点回落为系统默认（登记残留，不自创恢复栈）。
+    val firstFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(entry.visible) {
+        if (entry.visible) {
+            // 等一帧：AnimatedVisibility 入场内容首帧后才挂载，
+            // 焦点节点未挂载时 requestFocus 会抛异常被吞掉
+            withFrameNanos { }
+            runCatching { firstFocusRequester.requestFocus() }
+        }
     }
     val scrimAlpha by animateFloatAsState(
         targetValue = if (entry.visible) 0.42f else 0f,
@@ -297,6 +340,8 @@ private fun OverlayEntry(
                     Surface(
                         modifier = Modifier
                             .width(Contract.SHEET_WIDTH_DP.dp)
+                            .focusRequester(firstFocusRequester)
+                            .focusable()
                             .heightIn(max = Contract.CANVAS_HEIGHT_DP.dp - 32.dp)
                             .onSizeChanged {
                                 sheetHeightPx = it.height.toFloat()
@@ -346,9 +391,11 @@ private fun OverlayEntry(
                                                 val velocity = velocityTracker
                                                     .calculateVelocity().y
                                                 val shouldClose =
-                                                    dragOffsetPx >
-                                                        sheetHeightPx * 0.3f ||
-                                                        velocity > 1200f
+                                                    sheetDragShouldClose(
+                                                        dragOffsetPx,
+                                                        sheetHeightPx,
+                                                        velocity,
+                                                    )
                                                 if (shouldClose &&
                                                     entry.visible
                                                 ) {
@@ -396,7 +443,20 @@ private fun OverlayEntry(
                                         ),
                                 )
                             }
-                            entry.content()
+                            // N16 抽屉内边距统一（v15 .sheet
+                            // padding:16px 28px 28px）：横28/底28 由
+                            // 宿主统一给，调用方不再自带 padding；
+                            // 顶部 16 由柄区承载（柄区高48触控、
+                            // 柄5居中，柄下距≈21，登记包C）。
+                            Box(
+                                Modifier.padding(
+                                    start = 28.dp,
+                                    end = 28.dp,
+                                    bottom = 28.dp,
+                                ),
+                            ) {
+                                entry.content()
+                            }
                         }
                     }
                 }
@@ -421,6 +481,8 @@ private fun OverlayEntry(
                     Surface(
                         modifier = Modifier
                             .width(Contract.DIALOG_WIDTH_DP.dp)
+                            .focusRequester(firstFocusRequester)
+                            .focusable()
                             .semantics { dialog() }
                             .semantics { paneTitle = entry.paneTitle }
                             .clickable(
@@ -466,6 +528,9 @@ fun CanvasDropdownMenu(
 /**
  * 官方 SearchBar（高 56、full 圆角）：搜索页/详情内搜/设置搜索共用。
  * 外部 value 与 TextFieldState 双向同步（历史/联想点选回填）。
+ * [autoFocus] 仅搜索页传 true（批4包D O1）：进入搜索页即
+ * FocusRequester.requestFocus 落输入框并弹 IME；详情内搜/
+ * 设置搜索不抢焦点（默认 false）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -476,9 +541,16 @@ fun CanvasSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier,
     onVoiceClick: (() -> Unit)? = null,
+    autoFocus: Boolean = false,
 ) {
     val searchBarState = rememberSearchBarState()
     val textFieldState = rememberTextFieldState(value)
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
     LaunchedEffect(textFieldState) {
         snapshotFlow { textFieldState.text.toString() }
             .distinctUntilChanged()
@@ -551,7 +623,9 @@ fun CanvasSearchBar(
                 },
             )
         },
-        modifier = modifier.height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
+        modifier = modifier
+            .height(Contract.SEARCH_BAR_HEIGHT_DP.dp)
+            .focusRequester(focusRequester),
     )
 }
 

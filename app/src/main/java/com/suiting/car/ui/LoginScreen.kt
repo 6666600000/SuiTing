@@ -31,6 +31,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,7 +53,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -143,10 +146,10 @@ fun LoginScreen(
                     modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
             Text("登录", style = paneTitleStyle())
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(40.dp),
@@ -157,10 +160,21 @@ fun LoginScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("酷狗扫码登录", style = MaterialTheme.typography.headlineSmallEmphasized)
+                Text(
+                    "酷狗扫码登录",
+                    // M19 标题 26/800
+                    style = MaterialTheme.typography
+                        .headlineSmallEmphasized.copy(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                )
                 Text(
                     "用酷狗音乐 App 扫码\n同步歌单、收藏与云盘\n游客模式可直接听推荐与歌单",
-                    style = MaterialTheme.typography.bodyMedium,
+                    // M19 正文行高 1.7（14×1.7≈23.8sp）
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        lineHeight = 23.8.sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
@@ -178,7 +192,7 @@ fun LoginScreen(
                 notice?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilledTonalButton(
                         onClick = {
                             notice = null
@@ -188,11 +202,17 @@ fun LoginScreen(
                                 scope.launch { dispatch(machine.refresh()) }
                             }
                         },
-                        modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
+                        modifier = Modifier.height(
+                            Contract.TONAL_LARGE_BUTTON_HEIGHT_DP.dp,
+                        ),
                     ) {
                         Icon(Symbols.Material.Rounded.Filled.Refresh, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("刷新二维码", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "刷新二维码",
+                            style = MaterialTheme.typography.labelLarge
+                                .copy(fontWeight = FontWeight.Bold),
+                        )
                     }
                     OutlinedButton(
                         onClick = {
@@ -202,14 +222,23 @@ fun LoginScreen(
                                 showMobileLogin = true
                             }
                         },
-                        modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
+                        modifier = Modifier.height(
+                            Contract.TONAL_LARGE_BUTTON_HEIGHT_DP.dp,
+                        ),
                     ) {
-                        Text("手机号登录", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "手机号登录",
+                            style = MaterialTheme.typography.labelLarge
+                                .copy(fontWeight = FontWeight.Bold),
+                        )
                     }
                 }
                 Text(
                     "二维码 30 秒未扫自动刷新 · 扫码后在手机确认",
-                    style = MaterialTheme.typography.bodyMedium,
+                    // M19 脚注 13
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = onGuestSkip, modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp)) {
@@ -361,10 +390,14 @@ private fun MobileLoginDialog(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             ListItem(
+                                colors = ListItemDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                ),
                                 headlineContent = { Text(account.displayName, style = MaterialTheme.typography.titleMedium) },
                                 supportingContent = {
                                     Text(
-                                        style = MaterialTheme.typography.titleMedium,
+                                        // L13 supporting bodyMedium 14
+                                        style = MaterialTheme.typography.bodyMedium,
                                         text = listOfNotNull(
                                             account.username,
                                             account.appId?.takeIf { it != 0L }
@@ -445,7 +478,7 @@ private fun QrWhiteCard(state: LoginState, gatewayMissing: Boolean) {
         color = Color.White,
         shadowElevation = 1.dp,
     ) {
-        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             when {
                 gatewayMissing -> Text(
                     "登录暂不可用\n请稍后重试",

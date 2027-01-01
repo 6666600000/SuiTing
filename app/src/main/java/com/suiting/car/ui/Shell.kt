@@ -12,6 +12,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Search
 import io.github.hlcaptain.symbols.material.rounded.vectors.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -27,6 +28,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -56,6 +58,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +84,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.heightIn
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
@@ -116,6 +120,7 @@ fun SuiTingShell(
                 seedColorArgb = prefs.seedColorArgb,
                 paletteStyle = prefs.paletteStyle,
                 colorSpec = prefs.colorSpec,
+                contrastLevel = prefs.contrastLevel,
             ),
         )
     }
@@ -165,6 +170,7 @@ fun SuiTingShell(
         paletteStyleName = theme.paletteStyle,
         colorSpecName = theme.colorSpec,
         dynamicColor = theme.dynamicColor,
+        contrastLevel = theme.contrastLevel,
     ) {
         Box(Modifier.fillMaxSize()) {
         CarCanvas {
@@ -181,6 +187,7 @@ fun SuiTingShell(
                     prefs.seedColorArgb = next.seedColorArgb
                     prefs.paletteStyle = next.paletteStyle
                     prefs.colorSpec = next.colorSpec
+                    prefs.contrastLevel = next.contrastLevel
                 },
                 onLoginSuccess = onLoginSuccess,
             )
@@ -280,12 +287,43 @@ fun CarCanvas(content: @Composable () -> Unit) {
     }
 }
 
-internal enum class Destination(val label: String, val icon: ImageVector) {
-    Home("首页", Symbols.Material.Rounded.Filled.Home),
-    Discover("发现", Symbols.Material.Rounded.Filled.Explore),
-    Search("搜索", Symbols.Material.Rounded.Filled.Search),
-    Library("资料库", Symbols.Material.Rounded.Filled.LibraryMusic),
-    Settings("设置", Symbols.Material.Rounded.Filled.Settings),
+/**
+ * rail 五目的地图标对（批4 M1）：未选描边（FILL=0 普通 getter）、
+ * 选中实心（.Filled FILL=1）。图标库 symbols-material-vectors-rounded
+ * 2.2.0 官方文档：ordinary getters select unfilled icons，.Filled
+ * selects filled appearance——Rounded 包内无 .Outlined 段，
+ * 描边变体即无后缀 getter（同 vectors import）。
+ */
+internal enum class Destination(
+    val label: String,
+    val iconFilled: ImageVector,
+    val iconOutlined: ImageVector,
+) {
+    Home(
+        "首页",
+        Symbols.Material.Rounded.Filled.Home,
+        Symbols.Material.Rounded.Home,
+    ),
+    Discover(
+        "发现",
+        Symbols.Material.Rounded.Filled.Explore,
+        Symbols.Material.Rounded.Explore,
+    ),
+    Search(
+        "搜索",
+        Symbols.Material.Rounded.Filled.Search,
+        Symbols.Material.Rounded.Search,
+    ),
+    Library(
+        "资料库",
+        Symbols.Material.Rounded.Filled.LibraryMusic,
+        Symbols.Material.Rounded.LibraryMusic,
+    ),
+    Settings(
+        "设置",
+        Symbols.Material.Rounded.Filled.Settings,
+        Symbols.Material.Rounded.Settings,
+    ),
 }
 
 /**
@@ -319,6 +357,9 @@ internal fun railOwner(
  * 不读当前状态，避免 AnimatedContent 退场期串成新页内容。
  * depth 定滑动方向（进深向右入、返回向左入），同深按目的地序。
  */
+/** 通知条消息（A5：seq 区分同文案重触发）。 */
+private data class Notice(val text: String, val seq: Int)
+
 private data class ShellPageState(
     val showLyrics: Boolean,
     val showLogin: Boolean,
@@ -347,16 +388,24 @@ private fun ShellContent(
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var routeStack by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     val snackbarHostState = remember { SnackbarHostState() }
-    var notice by remember { mutableStateOf<String?>(null) }
+    // A5：notice 带自增 seq——同文案连续触发（连点收藏/偏移）
+    // 也重启动画重弹，旧 String? 等值赋值不触发 LaunchedEffect。
+    var notice by remember { mutableStateOf<Notice?>(null) }
+    var noticeSeq by remember { mutableStateOf(0) }
+    fun postNotice(message: String) {
+        noticeSeq += 1
+        notice = Notice(message, noticeSeq)
+    }
     LaunchedEffect(notice) {
-        val msg = notice ?: return@LaunchedEffect
+        val current = notice ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
-            message = msg,
+            message = current.text,
             actionLabel = "知道了",
             duration = SnackbarDuration.Short,
         )
-        if (result == SnackbarResult.ActionPerformed ||
-            result == SnackbarResult.Dismissed
+        if ((result == SnackbarResult.ActionPerformed ||
+                result == SnackbarResult.Dismissed) &&
+            notice?.seq == current.seq
         ) {
             notice = null
         }
@@ -422,7 +471,7 @@ private fun ShellContent(
 
     CompositionLocalProvider(
         LocalAccount provides account,
-        LocalNotice provides { notice = it },
+        LocalNotice provides { postNotice(it) },
         LocalOpenLogin provides { showLogin = true },
         LocalCanvasOverlay provides overlayState,
     ) {
@@ -486,18 +535,23 @@ private fun ShellContent(
             ) {
                 Destination.entries.forEach { dest ->
                     val selected = railSelected == dest
+                    val railSource = remember { MutableInteractionSource() }
                     Column(
                         Modifier
                             .width(Contract.RAIL_ITEM_WIDTH_DP.dp)
                             .heightIn(
                                 min = Contract.RAIL_ITEM_MIN_HEIGHT_DP.dp,
                             )
+                            // H5 残留：rail 按压回弹与全站自绘面同口径
+                            .pressScale(railSource)
                             .clip(
                                 RoundedCornerShape(
                                     Contract.SHAPE_LARGE_DP.dp,
                                 ),
                             )
                             .selectable(
+                                interactionSource = railSource,
+                                indication = LocalIndication.current,
                                 selected = selected,
                                 role = Role.Tab,
                             ) {
@@ -517,8 +571,20 @@ private fun ShellContent(
                             ),
                             contentAlignment = Alignment.Center,
                         ) {
+                            // M1+A8：未选描边/选中实心 Crossfade，
+                            // tint 同步 effects 轨动画
+                            Crossfade(
+                                targetState = selected,
+                                animationSpec = railMotion
+                                    .fastEffectsSpec(),
+                                label = "railIcon",
+                            ) { isSelected ->
                             Icon(
-                                dest.icon,
+                                if (isSelected) {
+                                    dest.iconFilled
+                                } else {
+                                    dest.iconOutlined
+                                },
                                 contentDescription = dest.label,
                                 tint = animateColorAsState(
                                     targetValue = if (selected) {
@@ -536,6 +602,7 @@ private fun ShellContent(
                                     Contract.ICON_SIZE_DP.dp,
                                 ),
                             )
+                            }
                         }
                         Text(
                             dest.label,
@@ -560,7 +627,7 @@ private fun ShellContent(
 
         PlayerPane(
             engine = engine,
-            onNotice = { notice = it },
+            onNotice = { postNotice(it) },
             onOpenLyrics = { showLyrics = true },
         )
 
@@ -603,18 +670,18 @@ private fun ShellContent(
                         page.showLyrics -> LyricPage(
                             engine = engine,
                             onBack = { showLyrics = false },
-                            onNotice = { notice = it },
+                            onNotice = { postNotice(it) },
                         )
                         page.showLogin -> LoginScreen(
                             gateway = gateway,
                             onBack = { showLogin = false },
                             onGuestSkip = {
                                 showLogin = false
-                                notice = "已进入游客模式，推荐与歌单可直接听"
+                                postNotice("已进入游客模式，推荐与歌单可直接听")
                             },
                             onLoginSuccess = { poll ->
                                 showLogin = false
-                                notice = "登录成功${poll.nickname?.let { "，$it" } ?: ""}"
+                                postNotice("登录成功${poll.nickname?.let { "，$it" } ?: ""}")
                                 onLoginSuccess(poll)
                                 scope.launch { account.refreshAll() }
                             },
@@ -622,7 +689,7 @@ private fun ShellContent(
                         page.route != null -> ContentRoutePage(
                             route = page.route,
                             engine = engine,
-                            onNotice = { notice = it },
+                            onNotice = { postNotice(it) },
                             onBack = { goBack() },
                             openRoute = { openRoute(it) },
                         )
@@ -633,22 +700,22 @@ private fun ShellContent(
                             Destination.Home -> HomePage(
                                 accountLabel = account.displayName,
                                 engine = engine,
-                                onNotice = { notice = it },
+                                onNotice = { postNotice(it) },
                                 openRoute = { openRoute(it) },
                             )
                             Destination.Discover -> DiscoverPage(
                                 engine = engine,
-                                onNotice = { notice = it },
+                                onNotice = { postNotice(it) },
                                 openRoute = { openRoute(it) },
                             )
                             Destination.Search -> SearchPage(
                                 engine = engine,
-                                onNotice = { notice = it },
+                                onNotice = { postNotice(it) },
                                 openRoute = { openRoute(it) },
                             )
                             Destination.Library -> LibraryPage(
                                 engine = engine,
-                                onNotice = { notice = it },
+                                onNotice = { postNotice(it) },
                                 onOpenLogin = { showLogin = true },
                                 openRoute = { openRoute(it) },
                             )
@@ -657,7 +724,7 @@ private fun ShellContent(
                                 prefs = prefs,
                                 theme = theme,
                                 onThemeChange = onThemeChange,
-                                onNotice = { notice = it },
+                                onNotice = { postNotice(it) },
                                 onOpenLogin = { showLogin = true },
                                 openRoute = { openRoute(it) },
                             )
@@ -677,7 +744,7 @@ private fun ShellContent(
     ) { data ->
         Snackbar(
             snackbarData = data,
-            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+            shape = RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp),
         )
     }
     CanvasOverlayHost(overlayState)
@@ -777,7 +844,9 @@ private fun SplashScreen() {
         ) {
             Surface(
                 modifier = Modifier.size(Contract.SPLASH_BLOB_DP.dp),
-                shape = CircleShape,
+                // L2：有机 blob 形（与播放键 morph 同一 BlobCircleShape
+                // 0 档），非正圆
+                shape = BlobCircleShape(circleProgress = 0f),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
@@ -789,7 +858,7 @@ private fun SplashScreen() {
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
                 "随听",
                 style = MaterialTheme.typography.displaySmallEmphasized,
@@ -797,8 +866,12 @@ private fun SplashScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "夜航有星，好歌有伴",
-                style = MaterialTheme.typography.titleLarge,
+                Contract.SLOGAN,
+                // L2：slogan 22/700（titleLarge 22/28 + Bold）
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
                 color = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(8.dp))
@@ -821,6 +894,16 @@ fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
     )
     val transition = rememberInfiniteTransition(label = "eq")
     val phases = listOf(0, 180, 360)
+    // L3：三柱宽 3.5/2.5/2dp 递减；暂停高度走 effects 轨过渡
+    // 到静止高，不硬跳（旧版 isPlaying 直切 6dp）
+    val barWidths = listOf(3.5.dp, 2.5.dp, 2.dp)
+    val playFraction by androidx.compose.animation.core
+        .animateFloatAsState(
+            targetValue = if (isPlaying) 1f else 0f,
+            animationSpec = MaterialTheme.motionScheme
+                .defaultEffectsSpec(),
+            label = "eqPlayFraction",
+        )
     Row(
         modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -836,10 +919,10 @@ fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
                 ),
                 label = "eqBar$index",
             )
-            val heightDp = if (isPlaying) (5 + 11 * fraction) else 6f
+            val heightDp = 6f + (5 + 11 * fraction - 6f) * playFraction
             Box(
                 Modifier
-                    .width(4.dp)
+                    .width(barWidths[index])
                     .height(heightDp.dp)
                     .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp))
                     .background(barColor),

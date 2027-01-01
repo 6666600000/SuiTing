@@ -63,6 +63,12 @@ class PlayerPrefs(context: Context) {
         get() = prefs.getString(KEY_PALETTE_STYLE, null) ?: "Fidelity"
         set(value) = prefs.edit().putString(KEY_PALETTE_STYLE, value).apply()
 
+    /** 对比度三档 0 标准 / 1 中 / 2 高（N19，规格05）。 */
+    var contrastLevel: Int
+        get() = prefs.getInt(KEY_CONTRAST_LEVEL, 0).coerceIn(0, 2)
+        set(value) = prefs.edit()
+            .putInt(KEY_CONTRAST_LEVEL, value.coerceIn(0, 2)).apply()
+
     /** 色彩规范 SPEC_2021 / SPEC_2025（Fidelity/Content 仅 2021，UI 过滤）。 */
     var colorSpec: String
         get() = prefs.getString(KEY_COLOR_SPEC, null) ?: "SPEC_2021"
@@ -156,6 +162,7 @@ class PlayerPrefs(context: Context) {
         const val KEY_SEED_COLOR = "seed_color_argb"
         const val KEY_PALETTE_STYLE = "palette_style"
         const val KEY_COLOR_SPEC = "color_spec"
+        const val KEY_CONTRAST_LEVEL = "contrast_level"
         const val KEY_AUTO_PLAY = "settings.auto_play_on_startup"
         const val KEY_AUTO_PLAY_CONFIRM = "settings.startup_auto_play_confirm"
         const val KEY_KEEP_SCREEN = "settings.keep_screen_on"

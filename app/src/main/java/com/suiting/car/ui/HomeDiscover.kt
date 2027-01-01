@@ -25,7 +25,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,6 +69,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.suiting.car.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.Job
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -76,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.suiting.car.data.LibraryStore
 import com.suiting.car.kugou.ArtistAlbum
 import com.suiting.car.kugou.DailyRecommend
 import com.suiting.car.kugou.PlaylistSummary
@@ -306,9 +315,17 @@ fun HomePage(
                 }
             }
             when {
-                loading -> item { LoadingState("正在为你准备歌单…") }
-                data.error != null -> item {
-                    ErrorState(data.error!!) { requestRefresh() }
+                loading -> item(key = "home-loading") {
+                    LoadingState(
+                        "正在为你准备歌单…",
+                        modifier = animatedItemModifier(),
+                    )
+                }
+                data.error != null -> item(key = "home-error") {
+                    ErrorState(
+                        data.error!!,
+                        animatedItemModifier(),
+                    ) { requestRefresh() }
                 }
                 else -> {
                     item {
@@ -621,13 +638,106 @@ internal fun carouselClampWidthDp(animated: Float): Float =
     animated.coerceAtLeast(0f)
 
 /**
- * 首页轮播（v15 .carousel 高216 gap12，批2 N1/N2 槽位动画）：
- * BoxWithConstraints 取 pane 内宽，每卡 Animatable x/width 向
- * [carouselSlot] 目标以 expressive spatial 弹簧形变——主卡恒左置，
- * 旧主卡左滑退出、small 涨成主卡、新卡从隐藏侧入场（入场先 snap
- * 到裁切区外不可见位置再滑入，不从可见区跳入）。自动轮换/横滑/
- * 点小卡三路径只改 mainIndex + direction，形变统一；标签/副题/
- * 播放钮 alpha 与标题字号/内边距/maxLines 随 width 插值的主卡进度。
+ * 拖拽跟手进度（批4包D A2，纯函数单测覆盖）：dragDp 左滑为负
+ * → 进度为正（向下一张形变），右滑为负（向上一张）；满程
+ * [fullDp]=small 槽 pitch（smallW+gap12），拖满一槽即完整
+ * 形变到目标构图，超出钳 ±1 不过拉。松手仍走
+ * [carouselSwipeTarget] 48dp 阈值判定（阈值逻辑保留）。
+ */
+internal fun carouselDragProgress(dragDp: Float, fullDp: Float): Float =
+    if (fullDp <= 0f) {
+        0f
+    } else {
+        (-dragDp / fullDp).coerceIn(-1f, 1f)
+    }
+
+/** 槽位插值（A2 纯函数）：progress 0=from、1=to，x/width 线性。 */
+internal fun carouselLerpSlot(
+    from: CarouselSlot,
+    to: CarouselSlot,
+    progress: Float,
+): CarouselSlot {
+    val p = progress.coerceIn(0f, 1f)
+    return CarouselSlot(
+        xDp = from.xDp + (to.xDp - from.xDp) * p,
+        widthDp = from.widthDp + (to.widthDp - from.widthDp) * p,
+    )
+}
+
+/**
+ * 拖拽中单卡槽位（A2 纯函数单测覆盖）：[progress] 带符号
+ * （正=向下一张、负=向上一张），在当前构图与目标构图间插值。
+ * 目标构图按 offset 平移：下一张 offset-1（主卡退左隐藏槽、
+ * 隐藏首卡 offset=visibleCount 从右隐藏槽入 slot2），上一张
+ * offset+1（末可见卡退右隐藏槽、末卡 offset=size-1 从左
+ * 隐藏槽入主槽）；其余隐藏卡停隐藏槽不动。size=2 两方向
+ * 目标同为交换构图（offset 互换），插值方向由符号区分。
+ */
+internal fun carouselDragSlot(
+    offset: Int,
+    size: Int,
+    paneWidthDp: Float,
+    progress: Float,
+): CarouselSlot {
+    val visibleCount = minOf(size, 3)
+    val smallW = if (size >= 2) {
+        carouselSlot(1, size, paneWidthDp).widthDp
+    } else {
+        paneWidthDp
+    }
+    val leftHidden = CarouselSlot(-smallW - 12f, smallW)
+    val rightHidden = CarouselSlot(paneWidthDp + 12f, smallW)
+    fun slotFor(off: Int): CarouselSlot = when {
+        off < 0 -> leftHidden
+        off < visibleCount -> carouselSlot(off, size, paneWidthDp)
+        else -> rightHidden
+    }
+    if (size <= 1 || progress == 0f) return slotFor(offset)
+    return if (progress > 0f) {
+        // 当前构图：隐藏卡停右隐藏槽（入场侧）
+        carouselLerpSlot(slotFor(offset), slotFor(offset - 1), progress)
+    } else {
+        // 当前构图：末卡停左隐藏槽（上一张入场侧），其余隐藏
+        // 卡停右隐藏槽；目标 offset+1，末卡目标主槽
+        val from = if (offset == size - 1 && offset >= visibleCount) {
+            leftHidden
+        } else {
+            slotFor(offset)
+        }
+        val to = if (offset == size - 1) {
+            carouselSlot(0, size, paneWidthDp)
+        } else {
+            slotFor(offset + 1)
+        }
+        carouselLerpSlot(from, to, -progress)
+    }
+}
+
+/**
+ * 自动轮换暂停判定（批4包D L8+L7，纯函数单测覆盖）：overlay
+ * 盖住（LocalCanvasOverlay 有可见条目）/减少动效/拖拽中/
+ * 单卡任一成立即暂停，不在遮罩下偷偷轮换。
+ */
+internal fun carouselAutoRotatePaused(
+    overlayVisible: Boolean,
+    reducedMotion: Boolean,
+    dragging: Boolean,
+    size: Int,
+): Boolean = overlayVisible || reducedMotion || dragging || size <= 1
+
+/**
+ * 首页轮播（v15 .carousel 高216 gap12，批2 N1/N2 槽位动画 +
+ * 批4包D A2/N3/L8）：BoxWithConstraints 取 pane 内宽，每卡
+ * Animatable x/width 向 [carouselSlot] 目标以 spatial 弹簧
+ * 形变——主卡恒左置，旧主卡左滑退出、small 涨成主卡、新卡从
+ * 隐藏侧入场。A2 拖拽跟手：dragXPx 映射 [carouselDragProgress]
+ * （满程 small 槽 pitch），显示槽位 [carouselDragSlot] 在当前/
+ * 目标构图间插值；松手过 48dp 阈值（[carouselSwipeTarget]
+ * 保留）弹簧落位到新构图、未过阈值弹簧回弹，落位/回弹都先
+ * snap Animatable 到拖拽插值位不跳回。L8 overlay 盖住/
+ * L7 减少动效/拖拽中暂停自动轮换（[carouselAutoRotatePaused]）。
+ * N3 标签/副题/播放钮常驻定高 alpha 显隐、标题/副题 maxLines
+ * 恒 1 不跳变，隐藏卡 clearAndSetSemantics 不进无障碍树。
  */
 @Composable
 private fun HomeCarousel(
@@ -671,44 +781,136 @@ private fun HomeCarousel(
     var direction by remember { mutableIntStateOf(1) }
     // 手动切换（横滑/点小卡）后重置自动轮换计时，不刚滑完就被轮走。
     var autoRotateKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(items.size, autoRotateKey) {
-        while (true) {
-            delay(5000)
-            if (items.size > 1) {
-                direction = 1
-                mainIndex = (mainIndex + 1) % items.size
-            }
-        }
-    }
     var dragXPx by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    // A2：拖拽落位 token——落位时入场卡已在拖拽中部分可见，
+    // 每卡 effect 见新 token 跳过入场 snap 直接弹簧落位。
+    var dragSettleToken by remember { mutableIntStateOf(0) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
     val motion = MaterialTheme.motionScheme
     val size = items.size
     val visibleCount = minOf(size, 3)
+    // L8：overlay 盖住暂停轮换（读 LocalCanvasOverlay 可见条目）；
+    // L7：减少动效停轮换。暂停期间计时取消，恢复后重新计 5s。
+    val overlayVisible = LocalCanvasOverlay.current
+        ?.entries?.any { it.visible } ?: false
+    val reducedMotion = LocalReducedMotion.current
+    val autoRotatePaused = carouselAutoRotatePaused(
+        overlayVisible = overlayVisible,
+        reducedMotion = reducedMotion,
+        dragging = dragging,
+        size = size,
+    )
+    LaunchedEffect(items.size, autoRotateKey, autoRotatePaused) {
+        if (autoRotatePaused) return@LaunchedEffect
+        while (true) {
+            delay(5000)
+            direction = 1
+            mainIndex = (mainIndex + 1) % items.size
+        }
+    }
+    // pane 内宽（合同 756）：BoxWithConstraints 实测回填，
+    // 拖拽处理与 Animatable 初始槽位在外层先建。
+    var paneWidthDpState by remember { mutableFloatStateOf(756f) }
+    val anims = remember(size, paneWidthDpState) {
+        List(size) { index ->
+            val offset = (index - mainIndex + size) % size
+            val slot = carouselDragSlot(
+                offset, size, paneWidthDpState, 0f,
+            )
+            Animatable(slot.xDp) to Animatable(slot.widthDp)
+        }
+    }
+    val density = LocalDensity.current
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(Contract.CAROUSEL_HEIGHT_DP.dp)
             .clipToBounds()
-            // 推荐歌单横滑：左滑下一张、右滑上一张。横向拖拽在此
-            // 消费，纵向下拉仍归官方 PullToRefreshBox，互不抢。
-            .pointerInput(size) {
+            // 推荐歌单横滑跟手（A2）：横向拖拽在此消费，纵向
+            // 下拉仍归官方 PullToRefreshBox，互不抢。
+            .pointerInput(size, paneWidthDpState) {
                 if (size <= 1) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { dragXPx = 0f },
-                    onDragEnd = {
+                fun settle(allowSwitch: Boolean) {
+                    val endDragPx = dragXPx
+                    val smallW = carouselSlot(
+                        1, size, paneWidthDpState,
+                    ).widthDp
+                    val progress = carouselDragProgress(
+                        dragDp = endDragPx / density,
+                        fullDp = smallW + 12f,
+                    )
+                    val target = if (allowSwitch) {
                         carouselSwipeTarget(
                             mainIndex = mainIndex,
                             size = size,
-                            dragPx = dragXPx,
-                            thresholdPx = Contract.TOUCH_TARGET_MIN_DP.dp.toPx(),
-                        )?.let { target ->
-                            direction = if (dragXPx < 0) 1 else -1
-                            mainIndex = target
-                            autoRotateKey++
+                            dragPx = endDragPx,
+                            thresholdPx = Contract
+                                .TOUCH_TARGET_MIN_DP.dp.toPx(),
+                        )
+                    } else {
+                        null
+                    }
+                    settleJob?.cancel()
+                    settleJob = scope.launch {
+                        // 先 snap 到拖拽插值位，再清 dragXPx：
+                        // 显示从插值位无缝接弹簧，不跳回旧槽。
+                        items.indices.forEach { index ->
+                            val offset =
+                                (index - mainIndex + size) % size
+                            val slot = carouselDragSlot(
+                                offset, size, paneWidthDpState,
+                                progress,
+                            )
+                            anims[index].first.snapTo(slot.xDp)
+                            anims[index].second.snapTo(slot.widthDp)
                         }
                         dragXPx = 0f
+                        if (target != null) {
+                            direction = if (progress > 0f) 1 else -1
+                            dragSettleToken++
+                            mainIndex = target
+                            autoRotateKey++
+                        } else {
+                            // 未过阈值回弹：弹簧回当前构图槽位
+                            items.indices.forEach { index ->
+                                val offset =
+                                    (index - mainIndex + size) % size
+                                val slot = carouselDragSlot(
+                                    offset, size, paneWidthDpState,
+                                    0f,
+                                )
+                                launch {
+                                    anims[index].first.animateTo(
+                                        slot.xDp,
+                                        motion.defaultSpatialSpec(),
+                                    )
+                                }
+                                launch {
+                                    anims[index].second.animateTo(
+                                        slot.widthDp,
+                                        motion.defaultSpatialSpec(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        settleJob?.cancel()
+                        dragging = true
+                        dragXPx = 0f
                     },
-                    onDragCancel = { dragXPx = 0f },
+                    onDragEnd = {
+                        dragging = false
+                        settle(allowSwitch = true)
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        settle(allowSwitch = false)
+                    },
                 ) { change, dragAmount ->
                     change.consume()
                     dragXPx += dragAmount
@@ -716,12 +918,22 @@ private fun HomeCarousel(
             },
     ) {
         val paneWidthDp = maxWidth.value
+        SideEffect {
+            if (paneWidthDpState != paneWidthDp) {
+                paneWidthDpState = paneWidthDp
+            }
+        }
         val mainW = carouselSlot(0, size, paneWidthDp).widthDp
         val smallW = if (size >= 2) {
             carouselSlot(1, size, paneWidthDp).widthDp
         } else {
             mainW
         }
+        // A2 跟手进度：拖拽中显示槽位走插值，静止走 Animatable
+        val dragProgress = carouselDragProgress(
+            dragDp = dragXPx / density.density,
+            fullDp = smallW + 12f,
+        )
         items.indices.forEach { itemIndex ->
             key(itemIndex) {
                 val item = items[itemIndex]
@@ -736,12 +948,32 @@ private fun HomeCarousel(
                 } else {
                     CarouselSlot(paneWidthDp + 12f, smallW)
                 }
-                val xAnim = remember { Animatable(slot.xDp) }
-                val widthAnim = remember { Animatable(slot.widthDp) }
+                val (xAnim, widthAnim) = anims[itemIndex]
                 var prevOffset by remember { mutableIntStateOf(offset) }
+                var handledDragToken by remember {
+                    mutableIntStateOf(0)
+                }
                 LaunchedEffect(mainIndex, size, paneWidthDp) {
+                    val fromDragSettle =
+                        dragSettleToken != handledDragToken
+                    handledDragToken = dragSettleToken
                     val wasVisible = prevOffset < visibleCount
                     when {
+                        fromDragSettle -> {
+                            // A2 落位：已 snap 到拖拽插值位，
+                            // 直接弹簧到新槽（含入场卡，不 snap
+                            // 回裁切区外）
+                            launch {
+                                widthAnim.animateTo(
+                                    slot.widthDp,
+                                    motion.defaultSpatialSpec(),
+                                )
+                            }
+                            xAnim.animateTo(
+                                slot.xDp,
+                                motion.defaultSpatialSpec(),
+                            )
+                        }
                         !wasVisible && visible -> {
                             // 隐藏侧入场 snap：先落裁切区外（不可见）
                             // 再滑入槽位，不从可见区瞬移。
@@ -777,7 +1009,15 @@ private fun HomeCarousel(
                     }
                     prevOffset = offset
                 }
-                val cardWidthDp = carouselClampWidthDp(widthAnim.value)
+                val displaySlot = if (dragXPx != 0f) {
+                    carouselDragSlot(
+                        offset, size, paneWidthDp, dragProgress,
+                    )
+                } else {
+                    CarouselSlot(xAnim.value, widthAnim.value)
+                }
+                val cardWidthDp =
+                    carouselClampWidthDp(displaySlot.widthDp)
                 // 主卡进度由 width 插值：small 宽=0、主卡宽=1
                 val mainProgress = if (size <= 1) {
                     1f
@@ -785,18 +1025,35 @@ private fun HomeCarousel(
                     ((cardWidthDp - smallW) / (mainW - smallW))
                         .coerceIn(0f, 1f)
                 }
+                val cardSource = remember {
+                    MutableInteractionSource()
+                }
                 if (cardWidthDp > 0.5f) {
                     Box(
                         Modifier
-                            .offset(x = xAnim.value.dp)
+                            .offset(x = displaySlot.xDp.dp)
                             .width(cardWidthDp.dp)
                             .height(Contract.CAROUSEL_HEIGHT_DP.dp)
+                            // N3：隐藏卡不进无障碍树
+                            .then(
+                                if (!visible) {
+                                    Modifier.clearAndSetSemantics { }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            // H5 残留：轮播卡按压回弹与全站同口径
+                            .pressScale(cardSource)
                             .clip(
                                 RoundedCornerShape(
                                     Contract.SHAPE_EXTRA_LARGE_DP.dp,
                                 ),
                             )
-                            .clickable(enabled = visible) {
+                            .clickable(
+                                interactionSource = cardSource,
+                                indication = LocalIndication.current,
+                                enabled = visible,
+                            ) {
                                 if (isMain) {
                                     if (item.playlist == null) {
                                         onOpenDaily()
@@ -812,23 +1069,35 @@ private fun HomeCarousel(
                     ) {
                         CoverBackdrop(url = item.coverUrl)
                         HeroScrim()
-                        if (mainProgress > 0.01f) {
-                            Text(
-                                item.label,
-                                style = MaterialTheme.typography.labelMedium
-                                    .copy(
-                                        fontSize = Contract
-                                            .CAROUSEL_LABEL_FONT_SP.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.14.em,
-                                    ),
-                                color = coverTextColor(),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(start = 24.dp, top = 18.dp)
-                                    .graphicsLayer { alpha = mainProgress },
-                            )
-                        }
+                        // N3：标签常驻定高 16（labelMedium 行高），
+                        // alpha 随主卡进度显隐，不增删节点跳变；
+                        // alpha≈0 时清语义不让读屏念隐藏文案
+                        Text(
+                            item.label,
+                            style = MaterialTheme.typography.labelMedium
+                                .copy(
+                                    fontSize = Contract
+                                        .CAROUSEL_LABEL_FONT_SP.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.14.em,
+                                ),
+                            color = coverTextColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 24.dp, top = 18.dp)
+                                .height(16.dp)
+                                .then(
+                                    if (mainProgress <= 0.01f) {
+                                        Modifier
+                                            .clearAndSetSemantics { }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .graphicsLayer { alpha = mainProgress },
+                        )
                         Column(
                             Modifier
                                 .align(Alignment.BottomStart)
@@ -857,52 +1126,75 @@ private fun HomeCarousel(
                                         fontWeight = FontWeight.ExtraBold,
                                     ),
                                 color = coverTextColor(),
-                                maxLines = if (mainProgress > 0.5f) 1 else 2,
+                                // N3：maxLines 恒 1（旧 2↔1 在进度
+                                // 0.5 跳变），标题高恒定
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (mainProgress > 0.01f) {
-                                Text(
-                                    item.subtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = coverTextColor(0.92f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.graphicsLayer {
+                            // N3：副题常驻定高 20（bodyMedium 行高）
+                            // alpha 显隐，small 卡占位不推标题
+                            Text(
+                                item.subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = coverTextColor(0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .height(20.dp)
+                                    .then(
+                                        if (mainProgress <= 0.01f) {
+                                            Modifier
+                                                .clearAndSetSemantics { }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .graphicsLayer {
                                         alpha = mainProgress
                                     },
-                                )
-                            }
+                            )
                         }
-                        if (mainProgress > 0.01f) {
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 16.dp, bottom = 16.dp)
-                                    .size(Contract.SIDE_BUTTON_DP.dp)
-                                    .graphicsLayer { alpha = mainProgress }
-                                    .clickable(enabled = isMain) {
-                                        if (item.playlist == null) {
-                                            onPlayDaily()
-                                        } else {
-                                            onDirectPlay(item.playlist)
-                                        }
+                        // N3：播放钮常驻 alpha 显隐（small 卡
+                        // alpha0 + disabled + 清语义）
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 16.dp)
+                                .size(Contract.SIDE_BUTTON_DP.dp)
+                                .then(
+                                    if (mainProgress <= 0.01f) {
+                                        Modifier
+                                            .clearAndSetSemantics { }
+                                    } else {
+                                        Modifier
                                     },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme
-                                    .primaryContainer,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Symbols.Material.Rounded.Filled
-                                            .PlayArrow,
-                                        contentDescription = "播放${item.title}",
-                                        tint = MaterialTheme.colorScheme
-                                            .onPrimaryContainer,
-                                        modifier = Modifier.size(
-                                            Contract.ICON_SIZE_LARGE_DP.dp,
-                                        ),
-                                    )
-                                }
+                                )
+                                .graphicsLayer { alpha = mainProgress }
+                                // H5：播放钮 clip 正圆再 pressClickable，
+                                // ripple 不溢出方角
+                                .clip(CircleShape)
+                                .pressClickable(enabled = isMain) {
+                                    if (item.playlist == null) {
+                                        onPlayDaily()
+                                    } else {
+                                        onDirectPlay(item.playlist)
+                                    }
+                                },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme
+                                .primaryContainer,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Symbols.Material.Rounded.Filled
+                                        .PlayArrow,
+                                    contentDescription = "播放${item.title}",
+                                    tint = MaterialTheme.colorScheme
+                                        .onPrimaryContainer,
+                                    modifier = Modifier.size(
+                                        Contract.ICON_SIZE_LARGE_DP.dp,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -935,10 +1227,24 @@ private fun QuickRow(
 ) {
     val account = LocalAccount.current
     val onOpenLogin = LocalOpenLogin.current
+    // L5：快捷卡真实计数——我喜欢取歌单 songCount（未加载回退
+    // likedSongs 缓存数）、最近播放取本机历史数；私人 FM/排行榜
+    // 无计数数据源，副标题保持功能描述不编造数字
+    val context = LocalContext.current
+    val recentCount = remember {
+        LibraryStore(context).recentCount()
+    }
+    val likedCount = account?.likedPlaylist?.songCount
+        ?.takeIf { it > 0 }
+        ?: account?.likedSongs?.size?.toLong()?.takeIf { it > 0 }
     val entries = listOf(
         QuickEntry(
             "我喜欢",
-            "收藏的歌",
+            when {
+                account?.isLoggedIn != true -> "登录后同步"
+                likedCount != null -> "$likedCount 首"
+                else -> "收藏的歌"
+            },
             Symbols.Material.Rounded.Filled.Favorite,
             QuickShape.C,
         ) {
@@ -975,7 +1281,7 @@ private fun QuickRow(
         },
         QuickEntry(
             "最近播放",
-            "继续上次",
+            if (recentCount > 0) "$recentCount 首 · 继续上次" else "继续上次",
             Symbols.Material.Rounded.Filled.History,
             QuickShape.D,
         ) {
@@ -1027,6 +1333,7 @@ private fun RecommendedCardItem(
                     .align(Alignment.BottomEnd)
                     .padding(8.dp)
                     .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                    .clip(CircleShape)
                     .pressClickable { onDirectPlay() },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -1043,7 +1350,8 @@ private fun RecommendedCardItem(
         Spacer(Modifier.height(8.dp))
         Text(
             card.title,
-            style = MaterialTheme.typography.titleMediumEmphasized,
+            style = MaterialTheme.typography.titleMediumEmphasized
+                .copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1309,11 +1617,17 @@ private fun DiscoverPlaylistsTab(
                 }
             }
             val tagListState = rememberLazyListState()
+            val motion = MaterialTheme.motionScheme
             LaunchedEffect(selectedTagId, tagGroups) {
                 val index = entries.indexOfFirst {
                     it.second?.id == selectedTagId
                 }
-                if (index >= 0) tagListState.animateScrollToItem(index)
+                if (index >= 0) {
+                    tagListState.animateScrollToItemWithSpec(
+                        index,
+                        motion.defaultSpatialSpec(),
+                    )
+                }
             }
             LazyRow(
                 state = tagListState,
@@ -1384,10 +1698,17 @@ private fun DiscoverPlaylistsTab(
             }
         }
         when {
-            loading -> item { LoadingState() }
-            error != null -> item { ErrorState(error) { onRetry() } }
-            playlists.isEmpty() -> item {
-                EmptyState("「$selectedTagName」暂无歌单")
+            loading -> item(key = "discover-loading") {
+                LoadingState(modifier = animatedItemModifier())
+            }
+            error != null -> item(key = "discover-error") {
+                ErrorState(error, animatedItemModifier()) { onRetry() }
+            }
+            playlists.isEmpty() -> item(key = "discover-empty") {
+                EmptyState(
+                    "「$selectedTagName」暂无歌单",
+                    modifier = animatedItemModifier(),
+                )
             }
             else -> {
                 item {
@@ -1476,9 +1797,21 @@ private fun DiscoverAlbumsTab(
     ) {
         item { SectionTitle("新碟上架", showActionIcon = false) }
         when {
-            loading -> item { LoadingState("正在加载专辑…") }
-            error != null -> item { ErrorState(error) { onRetry() } }
-            albums.isEmpty() -> item { EmptyState("暂无新碟") }
+            loading -> item(key = "albums-loading") {
+                LoadingState(
+                    "正在加载专辑…",
+                    modifier = animatedItemModifier(),
+                )
+            }
+            error != null -> item(key = "albums-error") {
+                ErrorState(error, animatedItemModifier()) { onRetry() }
+            }
+            albums.isEmpty() -> item(key = "albums-empty") {
+                EmptyState(
+                    "暂无新碟",
+                    modifier = animatedItemModifier(),
+                )
+            }
             else -> items(
                 albums.chunked(4),
                 key = { row ->
@@ -1563,9 +1896,21 @@ private fun DiscoverSingersTab(
     ) {
         item { SectionTitle("热门歌手", showActionIcon = false) }
         when {
-            loading -> item { LoadingState("正在加载歌手…") }
-            error != null -> item { ErrorState(error) { onRetry() } }
-            singers.isEmpty() -> item { EmptyState("暂无歌手") }
+            loading -> item(key = "singers-loading") {
+                LoadingState(
+                    "正在加载歌手…",
+                    modifier = animatedItemModifier(),
+                )
+            }
+            error != null -> item(key = "singers-error") {
+                ErrorState(error, animatedItemModifier()) { onRetry() }
+            }
+            singers.isEmpty() -> item(key = "singers-empty") {
+                EmptyState(
+                    "暂无歌手",
+                    modifier = animatedItemModifier(),
+                )
+            }
             else -> items(
                 singers.chunked(4),
                 key = { row ->

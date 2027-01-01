@@ -312,7 +312,7 @@ if not motion.get("source") or not motion.get("tracks"):
 theme_code = code[theme_kt]
 if not re.search(r"\bMaterialExpressiveTheme\s*\(", theme_code):
     fail.append("Theme.kt does not use MaterialExpressiveTheme (动效未纠轨)")
-if not re.search(r"motionScheme\s*=\s*MotionScheme\.expressive\s*\(\s*\)", theme_code):
+if not re.search(r"MotionScheme\.expressive\s*\(\s*\)", theme_code) or not re.search(r"motionScheme\s*=", theme_code):
     fail.append("Theme.kt motionScheme is not MotionScheme.expressive()")
 for spec in (
     "fastSpatialSpec", "defaultSpatialSpec", "slowSpatialSpec",
@@ -519,7 +519,7 @@ if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" 
 if "carouselSlot" not in home_discover \
         or "BoxWithConstraints" not in home_discover \
         or "Animatable" not in home_discover \
-        or "carouselClampWidthDp(widthAnim.value)" not in home_discover \
+        or "carouselClampWidthDp(displaySlot.widthDp)" not in home_discover \
         or "defaultSpatialSpec" not in home_discover:
     fail.append("home carousel must use slot animation (carouselSlot + BoxWithConstraints + Animatable + clamp)")
 for banned in ("carouselTargetWeight", "carouselSafeWeight",
@@ -783,6 +783,349 @@ if "animateItem()" in "".join(_code(_n) for _n in ("ContentCommon.kt", "HomeDisc
     fail.append("batch3 bare animateItem() banned (须显式传 MotionScheme 规格)")
 
 
+
+# 批4包A：登记补齐 + 扩门禁（共享件唯一补全/裸滚动/leadingIcon硬换/
+# key稳定性/dp-px单位/批4形态断言）。登记与代码双向核：删登记或改形态都红。
+_reg = contract.get("batch4Registrations", {})
+_EXPECTED_REG = {
+    "M8_homeExtension": ("chunked(2)", "240", "take(6)"),
+    "M10_albumSingerGrid": ("chunked(4)", "120", "CircleShape"),
+    "Q2_featLabel": ("0.12em", "tertiary", "120"),
+    "L11_suggestionTypes": ("MusicTipCount=10", "SegmentedListItem", "300ms"),
+    "L12_singerRowFollowCard": ("56", "96", "Fixed(3)"),
+    "L15_coverPlaceholder": ("surfaceContainerHigh", "primaryContainer", "96"),
+    "N15_detailInnerSearch": ("300", "在歌单内搜索"),
+    "N18_inputField": ("OutlinedTextField", "CanvasSearchBar", "56"),
+    "O2_updateDialog": ("稍后", "下载更新", "320"),
+    "M4_blobBackdrop": ("tertiaryContainer", "0.52w", "320"),
+    "M5_wave48Placeholder": ("48", "28", "6x30"),
+    "L10_buttonGroupContainer": ("ConnectedSpaceBetween=2", "40"),
+    "A6_homeOnlyPullRefresh": ("PullToRefreshBox", "唯一调用点"),
+    "L1_discoverTabFade": ("defaultEffectsSpec", "fastEffectsSpec", "discoverTab"),
+    "O1_focusAutofocus": ("autoFocus", "FocusRequester", "onKeyEvent"),
+    "L7_reducedMotion": ("MotionScheme.standard", "animatorDurationScale"),
+    "L9_haptics": ("performHapticFeedback", "LongPress", "TextHandleMove"),
+    "H10_crossfadeResidual": ("十一处", "defaultEffectsSpec", "11"),
+}
+if set(_reg) != set(_EXPECTED_REG) | {"source"}:
+    fail.append(
+        f"batch4Registrations keys {sorted(_reg)} != expected "
+        f"{sorted(set(_EXPECTED_REG) | {'source'})} (登记补齐不许缺项/多项)"
+    )
+for _key, _tokens in _EXPECTED_REG.items():
+    _val = _reg.get(_key, "")
+    if not isinstance(_val, str) or len(_val) < 80 or not re.search(r"\d", _val):
+        fail.append(f"batch4Registrations.{_key} too vague (须推导规格数值, >=80字含数值)")
+        continue
+    for _tok in _tokens:
+        if _tok not in _val:
+            fail.append(f"batch4Registrations.{_key} missing spec token {_tok!r}")
+
+# 共享件唯一实现补全（批1清单外）：定义恰一处且在指定文件
+for _fn, _file in (
+    ("ConnectedTabGroup", "ContentCommon.kt"),
+    ("ChipCheckIcon", "ContentCommon.kt"),
+    ("PullRefreshBox", "ContentCommon.kt"),
+    ("SongRow", "ContentCommon.kt"),
+    ("SectionTitle", "ContentCommon.kt"),
+    ("SecondaryHeader", "ContentCommon.kt"),
+    ("EmptyState", "ContentCommon.kt"),
+    ("LoadingState", "ContentCommon.kt"),
+    ("ErrorState", "ContentCommon.kt"),
+    ("paneTitleStyle", "ContentCommon.kt"),
+    ("CanvasSearchBar", "CanvasOverlay.kt"),
+    ("CanvasBottomSheet", "CanvasOverlay.kt"),
+    ("CanvasAlertDialog", "CanvasOverlay.kt"),
+    ("CanvasDropdownMenu", "CanvasOverlay.kt"),
+    ("CanvasLoadingIndicator", "CanvasOverlay.kt"),
+    ("CoverImage", "CoverImage.kt"),
+    ("CoverBackdrop", "CoverImage.kt"),
+    ("SongListScaffold", "SongListScaffold.kt"),
+):
+    _defs = [rel[f] for f in kt_files
+             if re.search(rf"\bfun {_fn}\s*\(", code[f])]
+    if _defs != [f"app/src/main/java/com/suiting/car/ui/{_file}"]:
+        fail.append(f"shared {_fn} must be defined once in {_file}, found {_defs}")
+
+# 禁裸 animateScrollToItem（无规格参数走 foundation 默认，须
+# animateScrollToItemWithSpec 传 MotionScheme 规格）；
+# 禁 leadingIcon = if 硬换（勾显隐须 AnimatedVisibility 槽位常驻）。
+for f in kt_files:
+    if re.search(r"\.animateScrollToItem\s*\(", code[f]):
+        fail.append(f"{rel[f]}: bare animateScrollToItem (use animateScrollToItemWithSpec)")
+    if re.search(r"\bleadingIcon\s*=\s*if\b", code[f]):
+        fail.append(f"{rel[f]}: leadingIcon = if hard swap (use AnimatedVisibility)")
+
+# key 稳定性：禁 index 单独作 key（重排/增删即错位）与 _$index 拼接
+# （后者批0已有，此处扩 index-only lambda 形态）。
+for f in kt_files:
+    for m in re.finditer(
+        r"key\s*=\s*\{\s*(\w+)(?:\s*:\s*[\w<>?, ]+)?"
+        r"(?:,\s*\w+(?:\s*:\s*[\w<>?, ]+)?)?\s*->\s*\1\s*\}", code[f]
+    ):
+        if m.group(1) in ("index", "i", "idx"):
+            fail.append(f"{rel[f]}: list key is bare index ({m.group(0)!r})")
+
+# dp/px 单位静态检查：禁 .dp.value 裸数参与 px 运算、禁 px 语义参数
+# 填裸 float、禁 Offset/IntOffset 内混 .dp、禁 .dp 与 *Px 变量直算、
+# .dp.toPx()/roundToPx() 须在 Density 接收者上下文（with(density)/
+# LocalDensity/pointerInput/offset lambda）内，裸调用即误用嫌疑。
+for f in kt_files:
+    c = code[f]
+    if re.search(r"\.dp\.value\b", c):
+        fail.append(f"{rel[f]}: .dp.value raw extraction (dp/px unit misuse)")
+    if re.search(r"\b(startY|endY|radius)\s*=\s*\d+(?:\.\d+)?f\b", c):
+        fail.append(f"{rel[f]}: px-semantic param filled with bare float (dp当px)")
+    if re.search(r"\b(?:Offset|IntOffset)\([^)]*\.dp\b", c):
+        fail.append(f"{rel[f]}: .dp inside Offset/IntOffset (px context)")
+    if re.search(r"\.dp\s*[-+*/]\s*\w*[Pp]x\b|\b\w*[Pp]x\s*[-+*/]\s*[\w.]*\.dp\b", c):
+        fail.append(f"{rel[f]}: .dp arithmetic with Px variable (unit mix)")
+    for m in re.finditer(r"\.dp\.(?:toPx|roundToPx)\s*\(", c):
+        window = c[max(0, m.start() - 2500):m.start()]
+        if not re.search(
+            r"with\(\s*(?:LocalDensity|density)|pointerInput|\.offset\s*\{",
+            window,
+        ):
+            fail.append(
+                f"{rel[f]}: .dp.toPx()/roundToPx() outside Density "
+                "receiver context (dp/px误用)"
+            )
+
+# 批4形态断言：登记形态在代码中真实存在（删改形态即红）
+_batch4_expect = {
+    "HomeDiscover.kt": ("take(6).chunked(2)", "width(240.dp)",
+                        "albums.chunked(4)", "singers.chunked(4)",
+                        "label = \"discoverTab\"", "PullRefreshBox("),
+    "SharedComponents.kt": ("letterSpacing = 0.12.em", "fun FeatCard("),
+    "SearchPage.kt": ("SongSuggestionRow", "SegmentedListItem",
+                      "size(56.dp)"),
+    "LibraryPage.kt": ("GridCells.Fixed(3)", "size(96.dp)"),
+    "CoverImage.kt": ("surfaceContainerHigh", "primaryContainer"),
+    "SongListScaffold.kt": ("CLOUD_SEARCH_BAR_WIDTH_DP", "在歌单内搜索"),
+    "SettingsPage.kt": ("发现新版本", "下载更新", "height(320.dp)"),
+    "PlayerPane.kt": ("fun BlobBackdrop(", "TOUCH_TARGET_MIN_DP.dp"),
+    "ContentCommon.kt": ("ConnectedSpaceBetween", "fun ConnectedTabGroup("),
+}
+for _name, _tokens in _batch4_expect.items():
+    _text = _src(_name)
+    for _tok in _tokens:
+        if _tok not in _text:
+            fail.append(f"batch4 {_name} missing form token {_tok}")
+# A6：PullRefreshBox 调用点仅首页（定义在 ContentCommon）
+for f in kt_files:
+    if f.name not in ("ContentCommon.kt", "HomeDiscover.kt") \
+            and re.search(r"\bPullRefreshBox\s*\(", code[f]):
+        fail.append(f"{rel[f]}: PullRefreshBox outside home (A6仅首页下拉)")
+# H10：Crossfade 全站恰十一处（封面3+状态图标8，批4包B A8）
+_crossfade = sum(len(re.findall(r"\bCrossfade\s*\(", code[f])) for f in kt_files)
+if _crossfade != 11:
+    fail.append(f"Crossfade sites {_crossfade} != 11 registered (H10残留登记)")
+# O1 方向键导航仍不支持登记与代码一致；L7/L9 批4包D 已做，
+# 登记已同步（见 batch4D 段形态断言），不再禁 performHapticFeedback/
+# animatorDurationScale。
+if re.search(r"\bonKeyEvent\b", all_code):
+    fail.append("onKeyEvent present but O1 keyboard nav registered unsupported (先改登记)")
+# N18：OutlinedTextField 形态统一圆角12（每处 shape=SHAPE_MEDIUM）
+for f in kt_files:
+    _n = len(re.findall(r"\bOutlinedTextField\s*\(", code[f]))
+    _s = len(re.findall(r"shape\s*=\s*RoundedCornerShape\(\s*Contract\.SHAPE_MEDIUM_DP\.dp", code[f]))
+    if _n and _s < _n:
+        fail.append(f"{rel[f]}: OutlinedTextField x{_n} but SHAPE_MEDIUM shape x{_s} (N18)")
+
+
+# 批4包B：登记 + 形态断言（播放器/歌词/启动）
+_reg_b = contract.get("batch4BRegistrations", {})
+_EXPECTED_REG_B = {
+    "M1_iconFill": ("FILL=0", "unselectedIcon"),
+    "M3_playMorph": ("BlobCircleShape", "primaryContainer", "80"),
+    "M20_N11_lyric": ("6dp", "96dp", "-0.5s"),
+    "O3_selectedSemantics": ("Role.Switch", "selected"),
+    "A8_statusIconAnim": ("Crossfade", "fastEffectsSpec"),
+    "H5_pressResidual": ("pressScale", "clip"),
+    "L1_snackbarShape": ("extraSmall", "4dp"),
+    "L2_splash": ("120", "22sp", "gap20"),
+    "L3_eqBars": ("3.5", "2.5", "defaultEffects"),
+    "A5_noticeSeq": ("seq", "postNotice"),
+    "L5_quickCounts": ("songCount", "recentCount"),
+    "L6_playlistCardWeight": ("600", "SemiBold"),
+    "N12_settingsValue": ("stateDescription", "value"),
+    "A9_themeColorTransition": ("48", "defaultEffectsSpec"),
+}
+if set(_reg_b) != set(_EXPECTED_REG_B) | {"source"}:
+    fail.append(
+        f"batch4BRegistrations keys {sorted(_reg_b)} != expected "
+        f"{sorted(set(_EXPECTED_REG_B) | {'source'})}"
+    )
+for _key, _tokens in _EXPECTED_REG_B.items():
+    _val = _reg_b.get(_key, "")
+    if not isinstance(_val, str) or len(_val) < 60 or not re.search(r"\d", _val):
+        fail.append(f"batch4BRegistrations.{_key} too vague")
+        continue
+    for _tok in _tokens:
+        if _tok not in _val:
+            fail.append(f"batch4BRegistrations.{_key} missing token {_tok!r}")
+_batch4b_expect = {
+    "Shell.kt": ("iconOutlined", "postNotice", "SHAPE_EXTRA_SMALL_DP.dp",
+                 "BlobCircleShape(circleProgress = 0f)", "3.5.dp",
+                 "eqPlayFraction", "pressScale(railSource)"),
+    "PlayerPane.kt": ("BlobCircleShape(circleProgress = playMorph)",
+                      "primaryContainer", "Role.Switch",
+                      "label = \"playPauseIcon\""),
+    "LyricPage.kt": ('label = "-0.5s"', "!isCurrent",
+                     "LYRIC_LINE_GAP_DP", "pressClickable"),
+    "SharedComponents.kt": ("class BlobCircleShape", "unselectedIcon",
+                            "stateDescription = value"),
+    "HomeDiscover.kt": ("recentCount()", "likedCount",
+                        "pressScale(cardSource)"),
+    "ContentCommon.kt": ("fontWeight = FontWeight.SemiBold",),
+}
+for _name, _tokens in _batch4b_expect.items():
+    _text = _src(_name)
+    for _tok in _tokens:
+        if _tok not in _text:
+            fail.append(f"batch4B {_name} missing form token {_tok}")
+_theme_text = raw[theme_kt]
+if _theme_text.count("by animateColorAsState") < 48:
+    fail.append(
+        f"batch4B A9 animateColorAsState x"
+        f"{_theme_text.count('by animateColorAsState')} < 48 roles"
+    )
+if "defaultEffectsSpec" not in _theme_text:
+    fail.append("batch4B A9 Theme missing defaultEffectsSpec")
+# N12：value 动作词禁用
+for f in kt_files:
+    if re.search(r'value\s*=\s*"(查看|调整)"', code_str[f]):
+        fail.append(f"{rel[f]}: settings value action verb (N12)")
+
+# 批4包C：抽屉/行/逐屏登记 + 形态断言
+_reg_c = contract.get("batch4CRegistrations", {})
+_EXPECTED_REG_C = {
+    "M7_Q4_queueSheet": ("qhead", "thumb48", "drag_handle", "420"),
+    "M18_addToPlaylist": ("新建歌单", "thumb48", "360", "Transparent"),
+    "N8_showMore": ("showMore=false", "more_vert"),
+    "N16_sheetPadding": ("16/28/28", "横28/底28", "48"),
+    "L9_secondaryHeader": ("gap16", "副标题参数已删"),
+    "L13_mobileSupporting": ("bodyMedium14", "48"),
+    "M12_guest": ("splitbtn", "qr_code_2", "140"),
+    "M13_settingsSearch": ("320", "常显"),
+    "M14_eqPage": ("Switch", "单行横滑", "gap28", "toolbar"),
+    "M19_login": ("26/800", "1.7", "52", "padding24"),
+    "M22_artistDerived": ("intro", "4列封面120", "宽200"),
+    "N9_libraryHeaderSync": ("立即同步", "账号管理"),
+    "N19_contrast": ("contrastLevel", "0.5", "1.0", "320"),
+    "B1_visibility": ("expandVertically", "回到当前行", "安全确认"),
+    "B2_queueRowColor": ("queueRowContainer", "defaultEffectsSpec"),
+    "H8_animateItemGrids": ("animatedGridItemModifier", "animateItem"),
+    "fourState": ("AnimatedStateContent", "fourState"),
+}
+if set(_reg_c) != set(_EXPECTED_REG_C) | {"source"}:
+    fail.append(
+        f"batch4CRegistrations keys {sorted(_reg_c)} != expected "
+        f"{sorted(set(_EXPECTED_REG_C) | {'source'})}"
+    )
+for _key, _tokens in _EXPECTED_REG_C.items():
+    _val = _reg_c.get(_key, "")
+    if not isinstance(_val, str) or len(_val) < 60 or not re.search(r"\d", _val):
+        fail.append(f"batch4CRegistrations.{_key} too vague")
+        continue
+    for _tok in _tokens:
+        if _tok not in _val:
+            fail.append(f"batch4CRegistrations.{_key} missing token {_tok!r}")
+_batch4c_expect = {
+    "PlayerPane.kt": ("queueRowContainer", "播放队列",
+                      "animatedItemModifier()", "Color.Transparent"),
+    "LibrarySheets.kt": ("新建歌单", "AnimatedStateContent(",
+                         "animatedItemModifier()"),
+    "CanvasOverlay.kt": ("start = 28.dp", "bottom = 28.dp"),
+    "ContentCommon.kt": ("fun AnimatedStateContent(",
+                         "fun LazyGridItemScope.animatedGridItemModifier(",
+                         "PANE_GAP_DP.dp"),
+    "SongListScaffold.kt": ("showMore: Boolean = true",
+                            "AnimatedStateContent("),
+    "DetailPages.kt": ("showMore = false", "animatedItemModifier()"),
+    "LibraryPage.kt": ("立即同步", "animatedGridItemModifier()",
+                       "AnimatedStateContent("),
+    "SharedComponents.kt": ("fun SplitScanButton(", "QrCode2"),
+    "SettingsPage.kt": ("对比度", "width(320.dp)", "保存为自定义",
+                        "contrastLevel"),
+    "LoginScreen.kt": ("26.sp", "23.8.sp", "padding(24.dp)"),
+    "LyricPage.kt": ("回到当前行", "AnimatedVisibility("),
+    "SearchPage.kt": ("animatedItemModifier()",),
+}
+for _name, _tokens in _batch4c_expect.items():
+    _text = _src(_name)
+    for _tok in _tokens:
+        if _tok not in _text:
+            fail.append(f"batch4C {_name} missing form token {_tok}")
+# N9：资料库页头标题/同步钮不得回归；M13 折叠搜索不得回归
+_lib_text = _src("LibraryPage.kt")
+if 'Text(\n                "资料库"' in _lib_text:
+    fail.append("batch4C N9 library pane-head title regressed")
+if "searchOpen" in _src("SettingsPage.kt"):
+    fail.append("batch4C M13 settings search fold regressed")
+# L9：SecondaryHeader 副标题参数不得回归
+if re.search(r"fun SecondaryHeader\([^)]*subtitle", _cc):
+    fail.append("batch4C L9 SecondaryHeader subtitle regressed")
+# N19：Theme contrastLevel 映射三档
+_theme_c = raw[theme_kt]
+for _tok in ("contrastLevel = when (contrastLevel)", "1 -> 0.5", "2 -> 1.0"):
+    if _tok not in _theme_c:
+        fail.append(f"batch4C N19 Theme missing {_tok}")
+
+# 批4包D：动画扫尾登记 + 形态断言（A2/N3/L8 + O1/L7/L9 已做同步）
+_reg_d = contract.get("batch4DRegistrations", {})
+_EXPECTED_REG_D = {
+    "A2_carouselDragFollow": ("carouselDragProgress", "48dp", "carouselDragSlot"),
+    "N3_carouselSubtitleResident": ("定高16dp", "定高20dp", "clearAndSetSemantics"),
+    "L8_overlayPauseAutoRotate": ("LocalCanvasOverlay", "carouselAutoRotatePaused", "5s"),
+}
+if set(_reg_d) != set(_EXPECTED_REG_D) | {"source"}:
+    fail.append(
+        f"batch4DRegistrations keys {sorted(_reg_d)} != expected "
+        f"{sorted(set(_EXPECTED_REG_D) | {'source'})}"
+    )
+for _key, _tokens in _EXPECTED_REG_D.items():
+    _val = _reg_d.get(_key, "")
+    if not isinstance(_val, str) or len(_val) < 60 or not re.search(r"\d", _val):
+        fail.append(f"batch4DRegistrations.{_key} too vague")
+        continue
+    for _tok in _tokens:
+        if _tok not in _val:
+            fail.append(f"batch4DRegistrations.{_key} missing token {_tok!r}")
+_batch4d_expect = {
+    "HomeDiscover.kt": ("fun carouselDragProgress(", "fun carouselDragSlot(",
+                        "fun carouselAutoRotatePaused(",
+                        "LocalCanvasOverlay.current",
+                        "LocalReducedMotion.current",
+                        "clearAndSetSemantics", "dragSettleToken"),
+    "CanvasOverlay.kt": ("autoFocus: Boolean = false",
+                         "firstFocusRequester.requestFocus()",
+                         "focusRequester.requestFocus()"),
+    "SearchPage.kt": ("autoFocus = true", "AnimatedStateContent("),
+    "PlayerPane.kt": ("LocalHapticFeedback.current",
+                      "performHapticFeedback",
+                      "KeyHapticAction.Play", "KeyHapticAction.Skip",
+                      "KeyHapticAction.Favorite", "KeyHapticAction.Mode"),
+    "ContentCommon.kt": ("fun fourStateKey(",),
+    "LyricPage.kt": ("AnimatedStateContent(",),
+    "DetailPages.kt": ("fourStateKey(", "rankcat-loading"),
+    "LibraryPage.kt": ("fourStateKey(",),
+}
+for _name, _tokens in _batch4d_expect.items():
+    _text = _src(_name)
+    for _tok in _tokens:
+        if _tok not in _text:
+            fail.append(f"batch4D {_name} missing form token {_tok}")
+_theme_d = raw[theme_kt]
+for _tok in ("MotionScheme.standard()", "animatorDurationScale",
+             "ANIMATOR_DURATION_SCALE", "LocalReducedMotion",
+             "fun reducedMotionEnabled("):
+    if _tok not in _theme_d:
+        fail.append(f"batch4D L7 Theme missing {_tok}")
+# N3：轮播标题 maxLines 不得回归进度切换
+if "maxLines = if (mainProgress" in _src("HomeDiscover.kt"):
+    fail.append("batch4D N3 carousel title maxLines progress switch regressed")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -794,5 +1137,6 @@ print(
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
     "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
-    "batch1 shared-component + batch2 per-screen + batch3 motion assertions"
+    "batch1/2/3 assertions + batch4 registrations/shared-unique/"
+    "bare-scroll/leadingIcon/key/dp-px/form gates + batch4C/D"
 )

@@ -23,8 +23,10 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
 import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.QrCode2
 import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
 import io.github.hlcaptain.symbols.material.rounded.vectors.WorkspacePremium
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -71,12 +73,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -145,6 +154,61 @@ fun Modifier.pressClickable(
 ): Modifier {
     val source = remember { MutableInteractionSource() }
     return pressScale(source).clickable(source, LocalIndication.current, enabled = enabled, onClick = onClick)
+}
+
+/**
+ * 有机 blob↔正圆 morph 形状唯一实现（批4 M3/L2，偏差保留
+ * organic blob）：[circleProgress] 0=blob（BlobBackdrop 同组
+ * 相对坐标锚点/控制点）、1=正圆（四段 cubic k=0.5523 近似），
+ * 逐点线性插值；播放键以 expressive spatial 弹簧驱动 progress
+ * （播放态正圆、暂停态 blob），启动页恒 0 档。Shape 接口为
+ * compose-ui 锁定版公开签名 createOutline(size,layoutDirection,
+ * density): Outline。
+ */
+internal class BlobCircleShape(
+    private val circleProgress: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val w = size.width
+        val h = size.height
+        val t = circleProgress.coerceIn(0f, 1f)
+        fun x(blob: Float, circle: Float) = (blob + (circle - blob) * t) * w
+        fun y(blob: Float, circle: Float) = (blob + (circle - blob) * t) * h
+        val path = Path().apply {
+            moveTo(x(0.52f, 0.50f), y(0.02f, 0f))
+            cubicTo(
+                x(0.82f, 0.776f), y(0f, 0f),
+                x(1.00f, 1f), y(0.24f, 0.224f),
+                x(0.97f, 1f), y(0.52f, 0.50f),
+            )
+            cubicTo(
+                x(0.94f, 1f), y(0.82f, 0.776f),
+                x(0.76f, 0.776f), y(1.00f, 1f),
+                x(0.46f, 0.50f), y(0.98f, 1f),
+            )
+            cubicTo(
+                x(0.18f, 0.224f), y(0.96f, 1f),
+                x(0f, 0f), y(0.78f, 0.776f),
+                x(0.03f, 0f), y(0.48f, 0.50f),
+            )
+            cubicTo(
+                x(0.06f, 0f), y(0.18f, 0.224f),
+                x(0.24f, 0.224f), y(0.04f, 0f),
+                x(0.52f, 0.50f), y(0.02f, 0f),
+            )
+            close()
+        }
+        return Outline.Generic(path)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is BlobCircleShape && other.circleProgress == circleProgress
+
+    override fun hashCode(): Int = circleProgress.hashCode()
 }
 
 // ---------------------------------------------------------------- 设置系
@@ -224,6 +288,15 @@ fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Contract.SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+            // N12：value 恒为当前状态语义（stateDescription），
+            // 不作动作词（查看/调整已删，动作靠 chevron+点击）
+            .then(
+                if (!value.isNullOrEmpty()) {
+                    Modifier.semantics { stateDescription = value }
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (onClick != null) {
                     Modifier.pressScale(interactionSource)
@@ -457,18 +530,12 @@ fun AccountCard(
             }
             if (actionLabel != null && onAction != null) {
                 if (actionPrimary) {
-                    Button(
+                    // M12 游客 acct splitbtn：主钮文案 + qr_code_2
+                    // 侧钮（v15 游客屏 .splitbtn），两钮同走登录
+                    SplitScanButton(
+                        label = actionLabel,
                         onClick = onAction,
-                        modifier = Modifier.height(
-                            Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
-                        ),
-                    ) {
-                        Text(
-                            actionLabel,
-                            style = MaterialTheme.typography.labelLarge
-                                .copy(fontWeight = FontWeight.Bold),
-                        )
-                    }
+                    )
                 } else {
                     OutlinedButton(
                         onClick = onAction,
@@ -503,12 +570,17 @@ fun ToolButton(
     onClick: () -> Unit,
     selected: Boolean = false,
     enabled: Boolean = true,
+    // M1：未选描边变体（FILL=0 普通 getter），传了才切；
+    // 选中恒 [icon] 实心。O3：selected 语义随状态上报。
+    unselectedIcon: ImageVector? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+        modifier = Modifier
+            .height(Contract.TOUCH_TARGET_MIN_DP.dp)
+            .semantics { this.selected = selected },
         colors = ButtonDefaults.buttonColors(
             containerColor = if (selected) {
                 scheme.secondaryContainer
@@ -523,11 +595,18 @@ fun ToolButton(
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
+        // A8：状态图标 Crossfade（描边↔实心）
+        Crossfade(
+            targetState = selected,
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "toolButtonIcon",
+        ) { isSelected ->
+            Icon(
+                if (isSelected) icon else unselectedIcon ?: icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Spacer(Modifier.width(8.dp))
         Text(
             label,
@@ -684,6 +763,52 @@ fun SplitPlayButton(
     )
 }
 
+
+/**
+ * 扫码 SplitButton（v15 游客屏 .splitbtn：高56、主钮文案
+ * 16/700、侧钮 qr_code_2；官方 SplitButtonLayout 56 档）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SplitScanButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val height = Contract.SPLIT_BUTTON_HEIGHT_DP.dp
+    SplitButtonLayout(
+        leadingButton = {
+            SplitButtonDefaults.LeadingButton(
+                onClick = onClick,
+                modifier = Modifier.height(height),
+                shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
+                contentPadding = SplitButtonDefaults
+                    .leadingButtonContentPaddingFor(height),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleMedium
+                        .copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
+        },
+        trailingButton = {
+            SplitButtonDefaults.TrailingButton(
+                onClick = onClick,
+                modifier = Modifier.height(height),
+                shapes = SplitButtonDefaults.trailingButtonShapesFor(height),
+                contentPadding = SplitButtonDefaults
+                    .trailingButtonContentPaddingFor(height),
+            ) {
+                Icon(
+                    Symbols.Material.Rounded.Filled.QrCode2,
+                    contentDescription = "扫码登录",
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+            }
+        },
+    )
+}
 
 // ---------------------------------------------------------------- 快捷卡/精选卡
 
@@ -1009,6 +1134,8 @@ fun CanvasMenuItem(
     selected: Boolean = false,
     enabled: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
+    // M1：未选描边变体，选中 [icon] 实心（可达处传参）
+    unselectedIcon: ImageVector? = null,
 ) {
     DropdownMenuItem(
         text = {
@@ -1028,11 +1155,24 @@ fun CanvasMenuItem(
             leadingContent != null -> leadingContent
             icon != null -> {
                 {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-                    )
+                    Crossfade(
+                        targetState = if (selected) {
+                            icon
+                        } else {
+                            unselectedIcon ?: icon
+                        },
+                        animationSpec = MaterialTheme.motionScheme
+                            .fastEffectsSpec(),
+                        label = "menuItemIcon",
+                    ) { vector ->
+                        Icon(
+                            vector,
+                            contentDescription = null,
+                            modifier = Modifier.size(
+                                Contract.ICON_SIZE_DP.dp,
+                            ),
+                        )
+                    }
                 }
             }
             else -> null
@@ -1066,27 +1206,31 @@ fun QualityMenuItems(
     onSelectAuto: () -> Unit,
     onSelect: (AudioQuality) -> Unit,
 ) {
+    // M1：选中实心/未选描边成对传参
     val tiers = listOf(
-        Triple(
-            AudioQuality.Lossless,
-            "无损",
+        listOf(
             Symbols.Material.Rounded.Filled.HighQuality,
+            Symbols.Material.Rounded.HighQuality,
         ),
-        Triple(
-            AudioQuality.High,
-            "高品质 320k",
+        listOf(
             Symbols.Material.Rounded.Filled.GraphicEq,
+            Symbols.Material.Rounded.GraphicEq,
         ),
-        Triple(
-            AudioQuality.Standard,
-            "标准 128k",
+        listOf(
             Symbols.Material.Rounded.Filled.MusicNote,
+            Symbols.Material.Rounded.MusicNote,
         ),
     )
-    tiers.forEach { (quality, label, icon) ->
+    val tierMeta = listOf(
+        AudioQuality.Lossless to "无损",
+        AudioQuality.High to "高品质 320k",
+        AudioQuality.Standard to "标准 128k",
+    )
+    tierMeta.forEachIndexed { index, (quality, label) ->
         CanvasMenuItem(
             label = label,
-            icon = icon,
+            icon = tiers[index][0],
+            unselectedIcon = tiers[index][1],
             selected = !auto && quality == current,
             onClick = { onSelect(quality) },
         )
@@ -1094,6 +1238,7 @@ fun QualityMenuItems(
     CanvasMenuItem(
         label = "自动（按网络）",
         icon = Symbols.Material.Rounded.Filled.AutoMode,
+        unselectedIcon = Symbols.Material.Rounded.AutoMode,
         selected = auto,
         onClick = onSelectAuto,
     )

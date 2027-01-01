@@ -23,9 +23,14 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
 import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
 import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
 import io.github.hlcaptain.symbols.material.rounded.vectors.Tune
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +50,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,13 +69,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -190,11 +200,23 @@ fun LyricPage(
                 description = "翻译开关",
                 selected = translationOn,
             ) {
-                Icon(
-                    Symbols.Material.Rounded.Filled.Translate,
-                    contentDescription = "翻译开关",
-                    modifier = Modifier.size(28.dp),
-                )
+                // M1+A8：开实心/关描边 Crossfade；容器恒 tonal（M20）
+                Crossfade(
+                    targetState = translationOn,
+                    animationSpec = MaterialTheme.motionScheme
+                        .fastEffectsSpec(),
+                    label = "translateIcon",
+                ) { on ->
+                    Icon(
+                        if (on) {
+                            Symbols.Material.Rounded.Filled.Translate
+                        } else {
+                            Symbols.Material.Rounded.Translate
+                        },
+                        contentDescription = "翻译开关",
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
             Box {
                 TonalLargeIconButton(
@@ -217,6 +239,8 @@ fun LyricPage(
                                 label = "字号 ${(scale * 100).toInt()}%",
                                 icon = Symbols.Material.Rounded.Filled
                                     .FormatSize,
+                                unselectedIcon = Symbols.Material.Rounded
+                                    .FormatSize,
                                 selected = scale == fontScale,
                                 onClick = {
                                     tuneMenu = false
@@ -233,22 +257,35 @@ fun LyricPage(
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                song == null -> EmptyState(
+            // 四态残留补（批4包D）：无歌/加载/错误/纯音乐/歌词淡入淡出
+            AnimatedStateContent(
+                state = when {
+                    song == null -> "noSong"
+                    state.lyricStatus == LyricStatus.Loading &&
+                        lines.isEmpty() -> "loading"
+                    state.lyricStatus == LyricStatus.Error &&
+                        lines.isEmpty() -> "error"
+                    lines.isEmpty() -> "empty"
+                    else -> "content"
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) { lyricState ->
+            when (lyricState) {
+                "noSong" -> EmptyState(
                     text = "还没有播放歌曲",
                     subtitle = "在首页或搜索选一首歌，这里显示歌词",
                     modifier = Modifier.fillMaxSize(),
                 )
-                state.lyricStatus == LyricStatus.Loading && lines.isEmpty() ->
+                "loading" ->
                     LoadingState("正在加载歌词…", Modifier.fillMaxSize())
-                state.lyricStatus == LyricStatus.Error && lines.isEmpty() ->
+                "error" ->
                     ErrorState(
                         message = state.lyricError?.let { "歌词加载失败：$it" }
                             ?: "歌词加载失败",
                         modifier = Modifier.fillMaxSize(),
                         onRetry = { engine.retryLyric() },
                     )
-                lines.isEmpty() -> EmptyState(
+                "empty" -> EmptyState(
                     text = "纯音乐，请欣赏",
                     subtitle = "这首歌没有歌词",
                     modifier = Modifier.fillMaxSize(),
@@ -316,7 +353,22 @@ fun LyricPage(
                     }
                 }
             }
-            if (!followCurrent && lines.isNotEmpty()) {
+            }
+            // B1：「回到当前行」scale spatial + fade effects 显隐
+            AnimatedVisibility(
+                visible = !followCurrent && lines.isNotEmpty(),
+                modifier = Modifier.align(Alignment.BottomEnd),
+                enter = scaleIn(
+                    animationSpec = motion.defaultSpatialSpec(),
+                ) + fadeIn(
+                    animationSpec = motion.defaultEffectsSpec(),
+                ),
+                exit = scaleOut(
+                    animationSpec = motion.defaultSpatialSpec(),
+                ) + fadeOut(
+                    animationSpec = motion.fastEffectsSpec(),
+                ),
+            ) {
                 FilledTonalButton(
                     onClick = {
                         followCurrent = true
@@ -329,7 +381,7 @@ fun LyricPage(
                             }
                         }
                     },
-                    modifier = Modifier.align(Alignment.BottomEnd)
+                    modifier = Modifier
                         .height(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
                     Text("回到当前行", style = MaterialTheme.typography.bodyMedium)
@@ -344,9 +396,11 @@ fun LyricPage(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // N11：首钮固定文案 -0.5s（旧版带当前偏移值、宽度
+            // 随值跳）；当前偏移独立固定宽文本居中显示
             ToolButton(
                 icon = Symbols.Material.Rounded.Filled.Remove,
-                label = "歌词偏移 ${formatOffset(state.lyricOffsetMs)}",
+                label = "-0.5s",
                 onClick = {
                     engine.setLyricOffsetMs(
                         state.lyricOffsetMs - Contract.LYRIC_OFFSET_STEP_MS,
@@ -357,7 +411,16 @@ fun LyricPage(
                     )
                 },
             )
-            Spacer(Modifier.width(8.dp))
+            Text(
+                "偏移 ${formatOffset(state.lyricOffsetMs)}",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.width(96.dp),
+            )
             ToolButton(
                 icon = Symbols.Material.Rounded.Filled.RestartAlt,
                 label = "重置",
@@ -396,18 +459,14 @@ private fun TonalLargeIconButton(
 ) {
     Surface(
         modifier = Modifier.size(Contract.ICON_BUTTON_LARGE_DP.dp)
+            .semantics { this.selected = selected }
+            .clip(CircleShape)
             .pressClickable { onClick() },
         shape = CircleShape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        },
+        // M20：翻译钮恒 tonal（secondaryContainer），选中靠
+        // 图标实心/描边 + selected 语义，不切 primaryContainer
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         Box(contentAlignment = Alignment.Center) { content() }
     }
@@ -453,11 +512,9 @@ private fun LyricRow(
         label = "lyricFontWeight",
     )
     val sungColor = MaterialTheme.colorScheme.primary
-    val unsungColor = if (isCurrent) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    // N11：远行单层 alpha——文字恒 onSurface，只靠行 alpha
+    // 分层（旧版 onSurfaceVariant + alpha 双重压暗）
+    val unsungColor = MaterialTheme.colorScheme.onSurface
     // remember 键含颜色：深浅切换不滞留旧色；非当前行不随
     // adjustedPosition 每 50ms 重建 annotated
     val annotated = if (!isCurrent) {
@@ -512,9 +569,14 @@ private fun LyricRow(
     }
     Column(
         Modifier.fillMaxWidth()
+            .heightIn(min = Contract.TOUCH_TARGET_MIN_DP.dp)
             .alpha(alpha)
-            .clickable { onClick() }
-            .padding(vertical = 6.dp),
+            // H5 残留：歌词行 pressClickable + 圆角 clip
+            .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp))
+            .pressClickable { onClick() },
+        // M20：行距恒 LYRIC_LINE_GAP_DP(6) 由列表 spacedBy 定，
+        // 行内不再加 vertical padding 叠加成 18
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             style = MaterialTheme.typography.bodyMedium,
@@ -526,8 +588,9 @@ private fun LyricRow(
             ),
             color = unsungColor,
         )
+        // N11：翻译/音译只当前行显示，非当前行不占高不重排
         val subLine = when {
-            !translationOn -> null
+            !translationOn || !isCurrent -> null
             !line.translation.isNullOrEmpty() -> line.translation
             !line.romanization.isNullOrEmpty() -> line.romanization
             else -> null

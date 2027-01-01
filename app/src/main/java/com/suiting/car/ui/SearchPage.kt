@@ -19,6 +19,11 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -260,6 +265,8 @@ fun SearchPage(
                 onSearch = { doSearch(it) },
                 placeholder = "搜索歌曲、歌单、专辑、歌手",
                 modifier = Modifier.weight(1f),
+                // O1：进入搜索页自动聚焦输入框弹 IME
+                autoFocus = true,
                 onVoiceClick = {
                     val intent = Intent(
                         RecognizerIntent.ACTION_RECOGNIZE_SPEECH,
@@ -289,6 +296,7 @@ fun SearchPage(
                 )
             }
         }
+        val chipMotion = MaterialTheme.motionScheme
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -308,10 +316,22 @@ fun SearchPage(
                             style = MaterialTheme.typography.labelLarge,
                         )
                     },
-                    leadingIcon = if (tab == entry) {
-                        { ChipCheckIcon() }
-                    } else {
-                        null
+                    leadingIcon = {
+                        AnimatedVisibility(
+                            visible = tab == entry,
+                            enter = expandHorizontally(
+                                animationSpec = chipMotion.defaultSpatialSpec(),
+                            ) + fadeIn(
+                                animationSpec = chipMotion.fastEffectsSpec(),
+                            ),
+                            exit = shrinkHorizontally(
+                                animationSpec = chipMotion.defaultSpatialSpec(),
+                            ) + fadeOut(
+                                animationSpec = chipMotion.fastEffectsSpec(),
+                            ),
+                        ) {
+                            ChipCheckIcon()
+                        }
                     },
                 )
             }
@@ -348,14 +368,27 @@ fun SearchPage(
             }
         }
 
-        Box(Modifier.weight(1f)) {
-            when {
-                suggestions.isNotEmpty() -> {
+        // 四态残留补（批4包D）：联想/搜索中/错误/内容淡入淡出
+        AnimatedStateContent(
+            state = when {
+                suggestions.isNotEmpty() -> "suggestions"
+                searching -> "searching"
+                searchError != null -> "error"
+                else -> "content"
+            },
+            modifier = Modifier.weight(1f),
+        ) { searchState ->
+            when (searchState) {
+                "suggestions" -> {
                     // 联想态独占（批2 H7 不变）
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         itemsIndexed(suggestions, key = { _, it -> it }) {
                             index, suggestion ->
                             SongSuggestionRow(
+                                modifier = animatedItemModifier(),
                                 suggestion = suggestion,
                                 groupIndex = index,
                                 groupCount = suggestions.size,
@@ -365,9 +398,9 @@ fun SearchPage(
                         }
                     }
                 }
-                searching -> LoadingState("正在搜索…", Modifier.fillMaxSize())
-                searchError != null -> ErrorState(
-                    searchError!!,
+                "searching" -> LoadingState("正在搜索…", Modifier.fillMaxSize())
+                "error" -> ErrorState(
+                    searchError ?: "搜索失败",
                     Modifier.fillMaxSize(),
                 ) {
                     doSearch(searchedKeyword, tab)
@@ -375,6 +408,7 @@ fun SearchPage(
                 else -> {
                     // 内容单 LazyColumn（批2 H7）：结果 + 历史 + 热门同屏
                     LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                         contentPadding = PaddingValues(bottom = 16.dp),
                     ) {
@@ -382,9 +416,11 @@ fun SearchPage(
                             when (tab) {
                                 SearchTab.Song -> {
                                     if (songs.isEmpty()) {
-                                        item {
+                                        item(key = "search-songs-empty") {
                                             EmptyState(
                                                 "没有找到「$searchedKeyword」",
+                                                modifier =
+                                                    animatedItemModifier(),
                                             )
                                         }
                                     } else {
@@ -463,15 +499,26 @@ fun SearchPage(
                                 }
                                 SearchTab.Playlist -> {
                                     if (playlists.isEmpty()) {
-                                        item {
+                                        item(key = "search-playlists-empty") {
                                             EmptyState(
                                                 "没有找到歌单「$searchedKeyword」",
+                                                modifier =
+                                                    animatedItemModifier(),
                                             )
                                         }
                                     } else {
-                                        items(playlists.chunked(4)) {
-                                            rowPlaylists ->
-                                            Column {
+                                        items(
+                                            playlists.chunked(4),
+                                            key = { row ->
+                                                row.joinToString("-") {
+                                                    it.id.ifEmpty { it.title }
+                                                }
+                                            },
+                                        ) { rowPlaylists ->
+                                            Column(
+                                                modifier =
+                                                    animatedItemModifier(),
+                                            ) {
                                             Spacer(Modifier.height(14.dp))
                                             Row(
                                                 horizontalArrangement =
@@ -513,14 +560,29 @@ fun SearchPage(
                                 }
                                 SearchTab.Album -> {
                                     if (albums.isEmpty()) {
-                                        item {
+                                        item(key = "search-albums-empty") {
                                             EmptyState(
                                                 "没有找到专辑「$searchedKeyword」",
+                                                modifier =
+                                                    animatedItemModifier(),
                                             )
                                         }
                                     } else {
-                                        items(albums.chunked(4)) { rowAlbums ->
-                                            Column {
+                                        items(
+                                            albums.chunked(4),
+                                            key = { row ->
+                                                row.joinToString("-") {
+                                                    it.albumId
+                                                        .ifEmpty {
+                                                            it.albumName
+                                                        }
+                                                }
+                                            },
+                                        ) { rowAlbums ->
+                                            Column(
+                                                modifier =
+                                                    animatedItemModifier(),
+                                            ) {
                                             Spacer(Modifier.height(14.dp))
                                             Row(
                                                 horizontalArrangement =
@@ -587,9 +649,11 @@ fun SearchPage(
                                 }
                                 SearchTab.Artist -> {
                                     if (artists.isEmpty()) {
-                                        item {
+                                        item(key = "search-artists-empty") {
                                             EmptyState(
                                                 "没有找到歌手「$searchedKeyword」",
+                                                modifier =
+                                                    animatedItemModifier(),
                                             )
                                         }
                                     } else {
@@ -598,8 +662,9 @@ fun SearchPage(
                                             key = { it.id + it.name },
                                         ) { artist ->
                                             Surface(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
+                                                modifier =
+                                                    animatedItemModifier()
+                                                        .fillMaxWidth()
                                                     .padding(vertical = 3.dp)
                                                     .pressClickable {
                                                         if (artist.id.isEmpty()) {
@@ -711,6 +776,7 @@ fun SearchPage(
                                 ) {
                                     items(history, key = { it }) { keyword ->
                                         FilterChip(
+                                            modifier = animatedItemModifier(),
                                             selected = false,
                                             onClick = { doSearch(keyword) },
                                             label = {
@@ -749,6 +815,7 @@ fun SearchPage(
                                         key = { _, it -> it.keyword },
                                     ) { index, hot ->
                                         FilterChip(
+                                            modifier = animatedItemModifier(),
                                             selected = false,
                                             onClick = {
                                                 doSearch(hot.keyword)
@@ -768,9 +835,10 @@ fun SearchPage(
                         if (searchedKeyword.isEmpty() &&
                             history.isEmpty() && hotKeywords.isEmpty()
                         ) {
-                            item {
+                            item(key = "search-initial-empty") {
                                 EmptyState(
                                     "输入关键词搜索酷狗曲库，或点语音说出歌名",
+                                    modifier = animatedItemModifier(),
                                 )
                             }
                         }
@@ -791,6 +859,7 @@ fun SearchPage(
 @Composable
 private fun SongSuggestionRow(
     suggestion: String,
+    modifier: Modifier = Modifier,
     groupIndex: Int,
     groupCount: Int,
     onSearch: () -> Unit,
@@ -802,7 +871,7 @@ private fun SongSuggestionRow(
             index = groupIndex,
             count = groupCount,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = androidx.compose.material3.ListItemDefaults.segmentedColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),

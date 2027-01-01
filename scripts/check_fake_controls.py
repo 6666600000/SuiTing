@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""门禁②：假控件扫描（A 段加固，多行/全形态）。
+"""门禁②：假控件扫描（A 段加固 + 批4扩：空内容钮/TODO()/空content槽/敬请期待类占位文案）。
 
 拦（注释/字符串剥离后多行匹配，注释里写空 lambda 不算、真代码藏注释也逃不掉）：
 - 空事件 lambda：onClick/onCheckedChange/onValueChange 及一切 onXxx = {}
@@ -118,6 +118,15 @@ for f in sorted((root / "app/src/main/java").rglob("*.kt")):
         (r"\bon[A-Z]\w*\s*=\s*\{\s*(?:Unit\s*)?\}", "empty event lambda"),
         (r"\.clickable\s*(?:\([^()]*\))?\s*\{\s*(?:Unit\s*)?\}", "empty clickable"),
         (r"\benabled\s*=\s*false\b", "hardcoded enabled=false"),
+        # 批4扩：空内容钮（有钮无文案/图标即假控件）、TODO() 调用、
+        # 空 content 槽、恒禁用 clickable
+        (r"\b(?:Button|IconButton|TextButton|FilledTonalButton|"
+         r"OutlinedButton|FilledTonalIconButton|FilledIconButton)"
+         r"\s*\((?:[^()]|\([^()]*\))*\)\s*\{\s*\}", "empty button content"),
+        (r"\bTODO\s*\(", "TODO() call"),
+        (r"\bcontent\s*=\s*\{\s*\}", "empty content slot"),
+        (r"\.clickable\s*\(\s*enabled\s*=\s*false\b",
+         "clickable hardcoded disabled"),
     ]
     for pattern, label in patterns:
         for m in re.finditer(pattern, code):
@@ -130,7 +139,10 @@ for f in sorted((root / "app/src/main/java").rglob("*.kt")):
             # TODO(...) 函数调用同样算未实现；同行批次标注+可见文案才放行
             if not (PLACEHOLDER_RE.search(line_text) and exempt(i)):
                 fail.append(f"{rel}:{i} unmarked TODO/FIXME")
-    for m in re.finditer(r'Text\(\s*"[^"]*(占位|TODO|待实现)[^"]*"', code_str):
+    for m in re.finditer(
+        r'Text\(\s*"[^"]*(占位|TODO|待实现|敬请期待|即将推出|功能开发中|暂未开放)[^"]*"',
+        code_str,
+    ):
         line = line_of(m.start())
         batch = re.search(r"批\s*(\d+)", m.group(0))
         if not (batch and exempt(line)):

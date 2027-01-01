@@ -608,6 +608,8 @@ private fun AlbumPage(
         heroKicker = "专辑",
         heroHeightDp = Contract.HERO_HEIGHT_COMPACT_DP,
         showNumbers = true,
+        // N8：专辑行 rankno 无 more 钮
+        showMore = false,
         extraActionLabel = "收藏专辑",
         extraActionIcon = Symbols.Material.Rounded.Filled.Favorite,
         onExtraAction = {
@@ -716,9 +718,20 @@ private fun RankListPage(
                 )
             }
             when {
-                loading -> item { LoadingState() }
-                error != null -> item { ErrorState(error!!) { reloadKey++ } }
-                categories.isEmpty() -> item { EmptyState("暂无榜单") }
+                loading -> item(key = "rankcat-loading") {
+                    LoadingState(modifier = animatedItemModifier())
+                }
+                error != null -> item(key = "rankcat-error") {
+                    ErrorState(error!!, animatedItemModifier()) {
+                        reloadKey++
+                    }
+                }
+                categories.isEmpty() -> item(key = "rankcat-empty") {
+                    EmptyState(
+                        "暂无榜单",
+                        modifier = animatedItemModifier(),
+                    )
+                }
                 else -> {
                     categories.forEach { parent ->
                         val children = parent.children.ifEmpty { listOf(parent) }
@@ -737,6 +750,7 @@ private fun RankListPage(
                             },
                         ) { rowCategories ->
                             Row(
+                                modifier = animatedItemModifier(),
                                 horizontalArrangement =
                                     Arrangement.spacedBy(16.dp),
                             ) {
@@ -805,54 +819,79 @@ private fun RankListPage(
                 onClick = { showAll = true },
             )
         }
-        when {
-            loading -> LoadingState(modifier = Modifier.weight(1f))
-            error != null -> ErrorState(error!!, Modifier.weight(1f)) {
+        // 四态残留补（批4包D）：排行榜外层/内层四态淡入淡出
+        AnimatedStateContent(
+            state = fourStateKey(
+                loading = loading,
+                error = error != null,
+                empty = featured.isEmpty(),
+            ),
+            modifier = Modifier.weight(1f),
+        ) { rankState ->
+        when (rankState) {
+            "loading" -> LoadingState(modifier = Modifier.fillMaxSize())
+            "error" -> ErrorState(error ?: "加载失败", Modifier.fillMaxSize()) {
                 reloadKey++
             }
-            featured.isEmpty() -> EmptyState(
+            "empty" -> EmptyState(
                 "暂无榜单",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
             )
-            else -> {
+            else -> Column(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(
+                    Contract.PANE_GAP_DP.dp,
+                ),
+            ) {
                 ConnectedTabGroup(
                     tabs = featured.map { it.rankName },
                     selectedIndex = selectedTab.coerceIn(
                         0,
-                        featured.lastIndex,
+                        featured.lastIndex.coerceAtLeast(0),
                     ),
                     onSelect = { selectedTab = it },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val songs = selected?.let { songsByRank[it.rankId] }
-                when {
-                    songsLoading && songs == null ->
-                        LoadingState(modifier = Modifier.weight(1f))
-                    songsError != null && songs == null -> ErrorState(
-                        songsError!!,
-                        Modifier.weight(1f),
+                AnimatedStateContent(
+                    state = fourStateKey(
+                        loading = songsLoading && songs == null,
+                        error = songsError != null && songs == null,
+                        empty = songs.isNullOrEmpty(),
+                    ),
+                    modifier = Modifier.weight(1f),
+                ) { songsState ->
+                when (songsState) {
+                    "loading" ->
+                        LoadingState(modifier = Modifier.fillMaxSize())
+                    "error" -> ErrorState(
+                        songsError ?: "加载失败",
+                        Modifier.fillMaxSize(),
                     ) { reloadKey++ }
-                    songs.isNullOrEmpty() -> EmptyState(
+                    "empty" -> EmptyState(
                         "暂无歌曲",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    else -> LazyColumn(
-                        modifier = Modifier.weight(1f),
+                    else -> {
+                        // 退场重组 songs 可能已空，orEmpty 防崩
+                        val songList = songs.orEmpty()
+                        LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                         contentPadding = androidx.compose.foundation.layout
                             .PaddingValues(
                                 bottom = Contract.PANE_PADDING_VERTICAL_DP.dp,
                             ),
                     ) {
-                        val songKeys = stableSongKeys(songs)
+                        val songKeys = stableSongKeys(songList)
                         itemsIndexed(
-                            songs,
+                            songList,
                             key = { index, _ -> songKeys[index] },
                         ) { index, song ->
                             SongRow(
                                 modifier = animatedItemModifier(),
                                 groupIndex = index,
-                                groupCount = songs.size,
+                                groupCount = songList.size,
                                 song = song,
                                 isCurrent = song.hash.isNotEmpty() &&
                                     song.hash == playerState.current?.hash,
@@ -861,14 +900,17 @@ private fun RankListPage(
                                 numberEmphasis = index < 3,
                                 showMore = false,
                                 onClick = {
-                                    engine.playQueue(songs, index)
+                                    engine.playQueue(songList, index)
                                     onNotice("播放「${song.name}」")
                                 },
                             )
                         }
                     }
+                    }
+                }
                 }
             }
+        }
         }
     }
 }
@@ -1118,26 +1160,46 @@ internal fun RadioPage(
             }
         }
         when {
-            loading -> item { LoadingState() }
-            error != null -> item { ErrorState(error!!) { reloadKey++ } }
+            loading -> item(key = "radio-loading") {
+                LoadingState(modifier = animatedItemModifier())
+            }
+            error != null -> item(key = "radio-error") {
+                ErrorState(error!!, animatedItemModifier()) { reloadKey++ }
+            }
             else -> {
                 if (recommended.isNotEmpty()) {
                     item { SectionTitle("推荐电台") }
-                    items(recommended.chunked(3)) { rowStations ->
+                    items(
+                        recommended.chunked(3),
+                        key = { row ->
+                            row.joinToString("-") {
+                                it.id.ifEmpty { it.name }
+                            }
+                        },
+                    ) { rowStations ->
                         StationRow(
                             stations = rowStations,
                             onOpen = ::openStation,
                             onDirectPlay = ::directPlayStation,
+                            modifier = animatedItemModifier(),
                         )
                     }
                 }
                 groups.forEach { group ->
                     item { SectionTitle(group.name) }
-                    items(group.stations.chunked(3)) { rowStations ->
+                    items(
+                        group.stations.chunked(3),
+                        key = { row ->
+                            row.joinToString("-") {
+                                it.id.ifEmpty { it.name }
+                            }
+                        },
+                    ) { rowStations ->
                         StationRow(
                             stations = rowStations,
                             onOpen = ::openStation,
                             onDirectPlay = ::directPlayStation,
+                            modifier = animatedItemModifier(),
                         )
                     }
                 }
@@ -1151,8 +1213,12 @@ private fun StationRow(
     stations: List<FmStation>,
     onOpen: (FmStation) -> Unit,
     onDirectPlay: (FmStation) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         stations.forEach { station ->
             Column(
                 Modifier
@@ -1175,6 +1241,7 @@ private fun StationRow(
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
                             .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                            .clip(CircleShape)
                             .pressClickable { onDirectPlay(station) },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -1236,6 +1303,7 @@ private fun ArtistPage(
     val playerState by engine.state.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme
     val account = LocalAccount.current
     // 关注状态真数据（follow_list 同步结果）：已关注才明示；
     // 未同步/未关注不可区分，不假报。关注/取关写接口原版核心
@@ -1392,6 +1460,7 @@ private fun ArtistPage(
                     Spacer(Modifier.weight(1f))
                     ToolButton(
                         icon = Symbols.Material.Rounded.Filled.SelectAll,
+                    unselectedIcon = Symbols.Material.Rounded.SelectAll,
                         label = if (selection.allSelected(hotSongs)) {
                             "取消全选"
                         } else {
@@ -1462,8 +1531,9 @@ private fun ArtistPage(
                                     onNotice("当前播放不在此列表")
                                 } else {
                                     scope.launch {
-                                        listState.animateScrollToItem(
+                                        listState.animateScrollToItemWithSpec(
                                             index + 2,
+                                            motion.defaultSpatialSpec(),
                                         )
                                     }
                                 }
@@ -1483,16 +1553,34 @@ private fun ArtistPage(
             }
         }
         when {
-            loading -> item { LoadingState() }
-            error != null && hotSongs.isEmpty() && albums.isEmpty() -> item {
-                ErrorState(error!!) { reloadKey++ }
+            loading -> item(key = "artist-loading") {
+                LoadingState(modifier = animatedItemModifier())
             }
+            error != null && hotSongs.isEmpty() && albums.isEmpty() ->
+                item(key = "artist-error") {
+                    ErrorState(error!!, animatedItemModifier()) {
+                        reloadKey++
+                    }
+                }
             tab == "albums" -> {
                 if (albums.isEmpty()) {
-                    item { EmptyState("暂无专辑") }
+                    item(key = "artist-albums-empty") {
+                        EmptyState(
+                            "暂无专辑",
+                            modifier = animatedItemModifier(),
+                        )
+                    }
                 } else {
-                    items(albums.chunked(4)) { rowAlbums ->
+                    items(
+                        albums.chunked(4),
+                        key = { row ->
+                            row.joinToString("-") {
+                                it.id.ifEmpty { it.name }
+                            }
+                        },
+                    ) { rowAlbums ->
                         Row(
+                            modifier = animatedItemModifier(),
                             horizontalArrangement =
                                 Arrangement.spacedBy(16.dp),
                         ) {
@@ -1580,7 +1668,12 @@ private fun ArtistPage(
                     }
                 }
                 if (hotSongs.isEmpty()) {
-                    item { EmptyState("暂无热门歌曲") }
+                    item(key = "artist-hot-empty") {
+                        EmptyState(
+                            "暂无热门歌曲",
+                            modifier = animatedItemModifier(),
+                        )
+                    }
                 } else {
                     // glist gap2 分段组（pane gap16 只隔 Hero/herobar/简介）
                     item {
@@ -1601,6 +1694,8 @@ private fun ArtistPage(
                                         engine.playQueue(hotSongs, index)
                                         onNotice("播放「${song.name}」")
                                     },
+                                    // N8：艺人热门行无 more 钮
+                                    showMore = false,
                                     selecting = selecting,
                                     selected = selection.isSelected(song),
                                     onToggleSelect = {

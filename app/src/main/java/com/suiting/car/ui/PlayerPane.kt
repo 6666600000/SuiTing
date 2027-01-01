@@ -16,15 +16,27 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
 import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
 import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
+import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
 import io.github.hlcaptain.symbols.material.rounded.vectors.DragHandle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.drag
@@ -48,6 +60,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -56,6 +70,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,8 +87,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -83,14 +100,18 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -119,6 +140,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 关键动作触觉档（批4包D L9，纯函数单测覆盖）。 */
+internal enum class KeyHapticAction { Play, Skip, Favorite, Mode }
+
+/**
+ * 触觉强弱映射（L9）：播放/收藏为确认动作走强档
+ * （HapticFeedbackType.LongPress），切歌/模式为轻 tick
+ * （TextHandleMove）；Compose UI 官方两档，不用 Vibrator
+ * 自研波形，系统触觉开关自动生效。只在动作真生效时触发
+ * （无歌/已到首尾/收藏忙碌不震）。
+ */
+internal fun keyHapticStrong(action: KeyHapticAction): Boolean =
+    action == KeyHapticAction.Play ||
+        action == KeyHapticAction.Favorite
+
 @Composable
 fun PlayerPane(
     engine: PlayerEngine,
@@ -136,6 +171,17 @@ fun PlayerPane(
     var showQueue by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var qualityMenu by remember { mutableStateOf(false) }
+    // L9 关键动作触觉（LocalHapticFeedback 官方入口）
+    val haptics = LocalHapticFeedback.current
+    fun keyHaptic(action: KeyHapticAction) {
+        haptics.performHapticFeedback(
+            if (keyHapticStrong(action)) {
+                HapticFeedbackType.LongPress
+            } else {
+                HapticFeedbackType.TextHandleMove
+            },
+        )
+    }
 
     // 收藏状态以账号「我喜欢」为真值（批4 同步，批2 本地态转真）
     LaunchedEffect(song?.hash, account?.isLoggedIn, account?.likedSongs) {
@@ -172,8 +218,20 @@ fun PlayerPane(
                 coverUrl = song?.cover().orEmpty(),
                 isPlaying = state.isPlaying,
                 hasSong = song != null,
-                onSwipeNext = { if (!engine.next()) onNotice("已经是最后一首") },
-                onSwipePrevious = { if (!engine.previous()) onNotice("已经是第一首") },
+                onSwipeNext = {
+                    if (engine.next()) {
+                        keyHaptic(KeyHapticAction.Skip)
+                    } else {
+                        onNotice("已经是最后一首")
+                    }
+                },
+                onSwipePrevious = {
+                    if (engine.previous()) {
+                        keyHaptic(KeyHapticAction.Skip)
+                    } else {
+                        onNotice("已经是第一首")
+                    }
+                },
             )
             // .p-title：margin-top20、宽336、gap8；b24/700 + span14；
             // 喜欢键 iconbtn tonal 圆形 48（合同无歌词行，歌词在歌词页）。
@@ -205,6 +263,7 @@ fun PlayerPane(
                         if (current == null) {
                             onNotice("先选一首歌再收藏")
                         } else if (!favoriteBusy) {
+                            keyHaptic(KeyHapticAction.Favorite)
                             favoriteBusy = true
                             scope.launch {
                                 val message = account?.toggleFavorite(current)
@@ -218,15 +277,34 @@ fun PlayerPane(
                     },
                     modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
                 ) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.Favorite,
-                        contentDescription = "收藏",
-                        tint = if (isFavorite) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                    )
+                    // M1+A8：未收藏描边/已收藏实心 Crossfade，
+                    // tint effects 轨动画
+                    Crossfade(
+                        targetState = isFavorite,
+                        animationSpec = MaterialTheme.motionScheme
+                            .fastEffectsSpec(),
+                        label = "favoriteIcon",
+                    ) { favorite ->
+                        Icon(
+                            if (favorite) {
+                                Symbols.Material.Rounded.Filled.Favorite
+                            } else {
+                                Symbols.Material.Rounded.Favorite
+                            },
+                            contentDescription = "收藏",
+                            tint = animateColorAsState(
+                                targetValue = if (favorite) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .onSecondaryContainer
+                                },
+                                animationSpec = MaterialTheme.motionScheme
+                                    .fastEffectsSpec(),
+                                label = "favoriteTint",
+                            ).value,
+                        )
+                    }
                 }
             }
             // .p-prog：宽336、margin-top12；wave 高28 + times 12/600
@@ -263,6 +341,7 @@ fun PlayerPane(
             ) {
                 ModeButton(
                     icon = Symbols.Material.Rounded.Filled.Shuffle,
+                    unselectedIcon = Symbols.Material.Rounded.Shuffle,
                     label = PlayMode.Shuffle.label,
                     selected = state.mode == PlayMode.Shuffle,
                     onClick = {
@@ -272,11 +351,18 @@ fun PlayerPane(
                             PlayMode.Shuffle
                         }
                         engine.setMode(next)
+                        keyHaptic(KeyHapticAction.Mode)
                         onNotice(next.label)
                     },
                 )
                 FilledTonalButton(
-                    onClick = { if (!engine.previous()) onNotice("已经是第一首") },
+                    onClick = {
+                        if (engine.previous()) {
+                            keyHaptic(KeyHapticAction.Skip)
+                        } else {
+                            onNotice("已经是第一首")
+                        }
+                    },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
@@ -287,26 +373,65 @@ fun PlayerPane(
                         modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
-                Button(
+                // M3：primaryContainer 底 + blob↔正圆 morph——
+                // 暂停态有机 blob、播放态正圆，expressive spatial
+                // 弹簧驱动 BlobCircleShape progress；图标 Crossfade
+                val playMorph by animateFloatAsState(
+                    targetValue = if (state.isPlaying) 1f else 0f,
+                    animationSpec = MaterialTheme.motionScheme
+                        .defaultSpatialSpec(),
+                    label = "playButtonMorph",
+                )
+                FilledTonalButton(
                     onClick = {
-                        if (song == null) onNotice("先在搜索页选一首歌") else engine.togglePlay()
+                        if (song == null) {
+                            onNotice("先在搜索页选一首歌")
+                        } else {
+                            engine.togglePlay()
+                            keyHaptic(KeyHapticAction.Play)
+                        }
                     },
                     modifier = Modifier.size(Contract.PLAY_BUTTON_DP.dp),
-                    shape = CircleShape,
+                    shape = BlobCircleShape(circleProgress = playMorph),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme
+                            .primaryContainer,
+                        contentColor = MaterialTheme.colorScheme
+                            .onPrimaryContainer,
+                    ),
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    Icon(
-                        if (state.isPlaying) {
-                            Symbols.Material.Rounded.Filled.Pause
-                        } else {
-                            Symbols.Material.Rounded.Filled.PlayArrow
-                        },
-                        contentDescription = if (state.isPlaying) "暂停" else "播放",
-                        modifier = Modifier.size(Contract.PLAY_ICON_DP.dp),
-                    )
+                    Crossfade(
+                        targetState = state.isPlaying,
+                        animationSpec = MaterialTheme.motionScheme
+                            .fastEffectsSpec(),
+                        label = "playPauseIcon",
+                    ) { playing ->
+                        Icon(
+                            if (playing) {
+                                Symbols.Material.Rounded.Filled.Pause
+                            } else {
+                                Symbols.Material.Rounded.Filled.PlayArrow
+                            },
+                            contentDescription = if (playing) {
+                                "暂停"
+                            } else {
+                                "播放"
+                            },
+                            modifier = Modifier.size(
+                                Contract.PLAY_ICON_DP.dp,
+                            ),
+                        )
+                    }
                 }
                 FilledTonalButton(
-                    onClick = { if (!engine.next()) onNotice("已经是最后一首") },
+                    onClick = {
+                        if (engine.next()) {
+                            keyHaptic(KeyHapticAction.Skip)
+                        } else {
+                            onNotice("已经是最后一首")
+                        }
+                    },
                     modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
@@ -323,6 +448,11 @@ fun PlayerPane(
                     } else {
                         Symbols.Material.Rounded.Filled.Repeat
                     },
+                    unselectedIcon = if (state.mode == PlayMode.RepeatOne) {
+                        Symbols.Material.Rounded.RepeatOne
+                    } else {
+                        Symbols.Material.Rounded.Repeat
+                    },
                     label = PlayMode.RepeatOne.label,
                     selected = state.mode == PlayMode.RepeatOne,
                     onClick = {
@@ -332,6 +462,7 @@ fun PlayerPane(
                             PlayMode.RepeatOne
                         }
                         engine.setMode(next)
+                        keyHaptic(KeyHapticAction.Mode)
                         onNotice(next.label)
                     },
                 )
@@ -346,6 +477,8 @@ fun PlayerPane(
             ) {
                 ToolTile(
                     icon = Symbols.Material.Rounded.Filled.QueueMusic,
+                    unselectedIcon = Symbols.Material.Rounded.QueueMusic,
+                    selected = showQueue,
                     label = if (state.queue.isEmpty()) {
                         "队列"
                     } else {
@@ -359,6 +492,9 @@ fun PlayerPane(
                         .label.removeSuffix("音质")
                     ToolTile(
                         icon = Symbols.Material.Rounded.Filled.HighQuality,
+                        unselectedIcon = Symbols.Material.Rounded
+                            .HighQuality,
+                        selected = qualityMenu,
                         label = if (state.qualityAuto) {
                             if (state.actualQuality == null) {
                                 "自动"
@@ -394,6 +530,7 @@ fun PlayerPane(
                 }
                 ToolTile(
                     icon = Symbols.Material.Rounded.Filled.Lyrics,
+                    unselectedIcon = Symbols.Material.Rounded.Lyrics,
                     label = "歌词",
                     modifier = Modifier.weight(1f),
                     onClick = {
@@ -402,6 +539,8 @@ fun PlayerPane(
                 )
                 ToolTile(
                     icon = Symbols.Material.Rounded.Filled.GraphicEq,
+                    unselectedIcon = Symbols.Material.Rounded.GraphicEq,
+                    selected = showEqualizer,
                     label = "音效",
                     modifier = Modifier.weight(1f),
                     onClick = { showEqualizer = true },
@@ -427,62 +566,107 @@ fun PlayerPane(
     }
 }
 
-/** .controls .mode：48 圆、icon24；选中 primary + 底部 4dp 圆点（bottom:4）。 */
+/**
+ * .controls .mode：48 圆、icon24；选中 primary + 底部 4dp 圆点
+ * （bottom:4）。批4 M1 未选描边/选中实心 Crossfade、O3 toggleable
+ * 选中语义（Role.Switch 读屏报开关态）、A8 tint 动画 + 圆点
+ * scale/fade 显隐（spatial/effects 分轨）。
+ */
 @Composable
 private fun ModeButton(
     icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    unselectedIcon: ImageVector? = null,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val motion = MaterialTheme.motionScheme
     Box(
         Modifier
             .size(Contract.MODE_BUTTON_DP.dp)
-            .pressClickable { onClick() },
+            .pressScale(source)
+            .toggleable(
+                interactionSource = source,
+                indication = LocalIndication.current,
+                value = selected,
+                role = Role.Switch,
+            ) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-        )
-        if (selected) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp)
-                    .size(4.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                ) {}
-            }
+        Crossfade(
+            targetState = selected,
+            animationSpec = motion.fastEffectsSpec(),
+            label = "modeIcon",
+        ) { isSelected ->
+            Icon(
+                if (isSelected) icon else unselectedIcon ?: icon,
+                contentDescription = label,
+                tint = animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = motion.fastEffectsSpec(),
+                    label = "modeTint",
+                ).value,
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = selected,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp),
+            enter = scaleIn(
+                animationSpec = motion.fastSpatialSpec(),
+            ) + fadeIn(animationSpec = motion.fastEffectsSpec()),
+            exit = scaleOut(
+                animationSpec = motion.fastSpatialSpec(),
+            ) + fadeOut(animationSpec = motion.fastEffectsSpec()),
+        ) {
+            Surface(
+                modifier = Modifier.size(4.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+            ) {}
         }
     }
 }
 
-/** .p-tools .tool：竖排 tile 高64、圆角16、surfaceContainerLow、icon24+label12。 */
+/**
+ * .p-tools .tool：竖排 tile 高64、圆角16、surfaceContainerLow、
+ * icon24+label12。批4 O3 selected 语义（队列/音质菜单/音效
+ * 打开态）、M1 未选描边/选中实心 Crossfade、选中容器色
+ * secondaryContainer 与 toolbtn sel 档同口径。
+ */
 @Composable
 private fun ToolTile(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
     labelPrimary: Boolean = false,
+    selected: Boolean = false,
+    unselectedIcon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
+    val motion = MaterialTheme.motionScheme
     Surface(
         modifier = modifier
             .height(Contract.TOOL_TILE_MIN_HEIGHT_DP.dp)
+            .semantics { this.selected = selected }
             .pressClickable { onClick() },
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = animateColorAsState(
+            targetValue = if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            animationSpec = motion.fastEffectsSpec(),
+            label = "toolTileContainer",
+        ).value,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Column(
@@ -490,12 +674,27 @@ private fun ToolTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-            )
+            Crossfade(
+                targetState = selected,
+                animationSpec = motion.fastEffectsSpec(),
+                label = "toolTileIcon",
+            ) { isSelected ->
+                Icon(
+                    if (isSelected) icon else unselectedIcon ?: icon,
+                    contentDescription = label,
+                    tint = animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme
+                                .onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        animationSpec = motion.fastEffectsSpec(),
+                        label = "toolTileTint",
+                    ).value,
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 label,
@@ -852,10 +1051,13 @@ private fun WavySeekBar(
 }
 
 /**
- * 队列底抽屉（v14 队列屏 + 空队列屏，画布内 overlay 圆角 28、宽 680）：
- * 定位+多选无排序（队列顺序是信息）、当前曲不可选、批量下一首/移除、
- * 点曲播放不关抽屉、左上返回箭头关闭；拖拽柄拖动重排（自查 C 段，
- * 多选模式隐藏拖拽柄，当前曲可拖不打断播放）。
+ * 队列底抽屉（v15 队列屏，M7/Q4/N16/B1/B2/H8）：qhead 标题+副
+ * 同行 + 多选 toolbtn（无返回箭头/定位钮，打开自动定位当前曲，
+ * 关闭走柄/遮罩/返回键）；qrow thumb48 leading、drag_handle
+ * trailing（当前行 EqBars）、行高72分段圆角；内边距宿主统一
+ * 横28/底28（.sheet 16/28/28）；当前行容器色 effects 轨动画；
+ * 行 animateItem（稳定 entry key）；多选底栏显隐动画。
+ * 当前曲不可选、批量下一首/移除、点曲播放不关抽屉、拖柄重排。
  */
 @Composable
 private fun QueueSheet(
@@ -865,7 +1067,6 @@ private fun QueueSheet(
 ) {
     val state by engine.state.collectAsState()
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val motion = MaterialTheme.motionScheme
     var selecting by remember { mutableStateOf(false) }
     var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -878,67 +1079,50 @@ private fun QueueSheet(
     }
 
     CanvasBottomSheet(onDismiss = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(Symbols.Material.Rounded.Filled.ArrowBack, contentDescription = "关闭队列")
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "播放队列",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                    )
-                    Text(
-                        if (state.queue.isEmpty()) {
-                            "空"
-                        } else {
-                            "${state.queue.size} 首 · ${state.mode.label}" +
-                                if (selecting) " · 已选 ${selectedIndices.size} 首" else ""
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.queue.isNotEmpty()) {
-                    TextButton(
-                        onClick = {
-                            if (state.currentIndex < 0) {
-                                onNotice("当前没有播放歌曲")
+        Column(Modifier.fillMaxWidth()) {
+            // qhead：标题 + 副同行 + 多选 toolbtn 右置
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    "播放队列",
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                )
+                Text(
+                    if (state.queue.isEmpty()) {
+                        "空"
+                    } else {
+                        "${state.queue.size} 首 · ${state.mode.label}" +
+                            if (selecting) {
+                                " · 已选 ${selectedIndices.size} 首"
                             } else {
-                                scope.launch {
-                                    // 定位类滚动 defaultSpatial（animateScrollToItem
-                                    // 无规格参数，走 LyricPage 同包 helper）
-                                    listState.animateScrollToItemWithSpec(
-                                        (state.currentIndex - 2).coerceAtLeast(0),
-                                        motion.defaultSpatialSpec(),
-                                    )
-                                }
+                                ""
                             }
-                        },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("定位", style = MaterialTheme.typography.labelLarge)
-                    }
-                    TextButton(
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.queue.isNotEmpty()) {
+                    ToolButton(
+                        icon = Symbols.Material.Rounded.Filled.Checklist,
+                        unselectedIcon = Symbols.Material.Rounded.Checklist,
+                        label = if (selecting) "完成" else "多选",
+                        selected = selecting,
                         onClick = {
                             selecting = !selecting
                             selectedIndices = emptySet()
                         },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text(if (selecting) "完成" else "多选", style = MaterialTheme.typography.labelLarge)
-                    }
+                    )
                 }
             }
             Spacer(Modifier.height(16.dp))
-            if (state.queue.isEmpty()) {
+            // 四态残留补（批4包D）：队列空/内容走 AnimatedStateContent
+            AnimatedStateContent(
+                state = if (state.queue.isEmpty()) "empty" else "content",
+            ) { queueState ->
+            if (queueState == "empty") {
                 EmptyState(text = "队列是空的", subtitle = "点任意歌曲开始播放")
             } else {
                 LazyColumn(
@@ -965,22 +1149,24 @@ private fun QueueSheet(
                         val density = LocalDensity.current
                         val rowHeightPx = with(density) { 74.dp.toPx() }
                         Surface(
-                            modifier = Modifier.fillMaxWidth().pressClickable {
-                                if (selecting) {
-                                    if (current) {
-                                        onNotice("当前曲不可选")
-                                    } else {
-                                        selectedIndices = if (selected) {
-                                            selectedIndices - index
+                            modifier = animatedItemModifier()
+                                .fillMaxWidth()
+                                .pressClickable {
+                                    if (selecting) {
+                                        if (current) {
+                                            onNotice("当前曲不可选")
                                         } else {
-                                            selectedIndices + index
+                                            selectedIndices = if (selected) {
+                                                selectedIndices - index
+                                            } else {
+                                                selectedIndices + index
+                                            }
                                         }
+                                    } else {
+                                        // 点曲播放不关抽屉（KuPlay 口径）
+                                        engine.playAt(index)
                                     }
-                                } else {
-                                    // 点曲播放不关抽屉（KuPlay 口径）
-                                    engine.playAt(index)
-                                }
-                            },
+                                },
                             shape = RoundedCornerShape(
                                 topStart = if (index == 0) {
                                     Contract.SHAPE_LARGE_DP.dp
@@ -1007,13 +1193,26 @@ private fun QueueSheet(
                                     Contract.SHAPE_MEDIUM_DP.dp
                                 },
                             ),
-                            color = if (current) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
+                            // B2：当前行容器色 effects 轨过渡不硬切
+                            color = animateColorAsState(
+                                targetValue = if (current) {
+                                    MaterialTheme.colorScheme
+                                        .secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .surfaceContainerLow
+                                },
+                                animationSpec = motion.defaultEffectsSpec(),
+                                label = "queueRowContainer",
+                            ).value,
                         ) {
                             ListItem(
+                                // M7：ListItem 容器透明，行色由
+                                // Surface 承载（旧默认 surface
+                                // 矩形压住圆角/行色）
+                                colors = ListItemDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                ),
                                 headlineContent = {
                                     Text(
                                         text = song.name,
@@ -1021,7 +1220,8 @@ private fun QueueSheet(
                                             MaterialTheme.typography
                                                 .titleMediumEmphasized
                                         } else {
-                                            MaterialTheme.typography.titleMedium
+                                            MaterialTheme.typography
+                                                .titleMedium
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1029,7 +1229,8 @@ private fun QueueSheet(
                                 },
                                 supportingContent = {
                                     Text(
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography
+                                            .bodyMedium,
                                         text = if (current) {
                                             "${song.singer} · 当前曲"
                                         } else {
@@ -1039,10 +1240,84 @@ private fun QueueSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingContent = if (!selecting) {
-                                    {
-                                        // 拖拽柄（自查 C 段）：纵向拖动按行高
-                                        // 74dp 换算目标位，松手落位重排。
+                                leadingContent = {
+                                    Row(
+                                        verticalAlignment =
+                                            Alignment.CenterVertically,
+                                    ) {
+                                        // B1：多选 Checkbox 横向展开
+                                        AnimatedVisibility(
+                                            visible = selecting,
+                                            enter = expandHorizontally(
+                                                animationSpec = motion
+                                                    .defaultSpatialSpec(),
+                                            ) + fadeIn(
+                                                animationSpec = motion
+                                                    .defaultEffectsSpec(),
+                                            ),
+                                            exit = shrinkHorizontally(
+                                                animationSpec = motion
+                                                    .defaultSpatialSpec(),
+                                            ) + fadeOut(
+                                                animationSpec = motion
+                                                    .defaultEffectsSpec(),
+                                            ),
+                                        ) {
+                                            Row(
+                                                verticalAlignment =
+                                                    Alignment.CenterVertically,
+                                            ) {
+                                                Checkbox(
+                                                    checked = selected,
+                                                    onCheckedChange = {
+                                                        if (current) {
+                                                            onNotice(
+                                                                "当前曲不可选",
+                                                            )
+                                                        } else {
+                                                            selectedIndices =
+                                                                if (selected) {
+                                                                    selectedIndices -
+                                                                        index
+                                                                } else {
+                                                                    selectedIndices +
+                                                                        index
+                                                                }
+                                                        }
+                                                    },
+                                                    enabled = !current,
+                                                )
+                                                Spacer(
+                                                    Modifier.width(16.dp),
+                                                )
+                                            }
+                                        }
+                                        // qrow thumb48 leading
+                                        CoverImage(
+                                            url = song.image
+                                                .takeIf { it.isNotEmpty() },
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .size(
+                                                    Contract
+                                                        .TOUCH_TARGET_MIN_DP.dp,
+                                                )
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        Contract
+                                                            .SHAPE_MEDIUM_DP.dp,
+                                                    ),
+                                                ),
+                                        )
+                                    }
+                                },
+                                trailingContent = {
+                                    if (current) {
+                                        EqBars(isPlaying = state.isPlaying)
+                                    } else if (!selecting) {
+                                        // drag_handle trailing：纵向
+                                        // 拖动按行高74dp换算目标位，
+                                        // 松手落位重排
                                         Box(
                                             Modifier
                                                 .size(
@@ -1052,7 +1327,8 @@ private fun QueueSheet(
                                                 .offset {
                                                     IntOffset(
                                                         0,
-                                                        dragOffsetY.roundToInt(),
+                                                        dragOffsetY
+                                                            .roundToInt(),
                                                     )
                                                 }
                                                 .pointerInput(index) {
@@ -1103,72 +1379,73 @@ private fun QueueSheet(
                                             )
                                         }
                                     }
-                                } else {
-                                    {
-                                        Checkbox(
-                                            checked = selected,
-                                            onCheckedChange = {
-                                                if (current) {
-                                                    onNotice("当前曲不可选")
-                                                } else {
-                                                    selectedIndices = if (selected) {
-                                                        selectedIndices - index
-                                                    } else {
-                                                        selectedIndices + index
-                                                    }
-                                                }
-                                            },
-                                            enabled = !current,
-                                        )
-                                    }
-                                },
-                                trailingContent = {
-                                    if (current) {
-                                        EqBars(isPlaying = state.isPlaying)
-                                    } else {
-                                        Text(formatTime(song.duration.toInt()), style = MaterialTheme.typography.bodyMedium)
-                                    }
                                 },
                             )
                         }
                     }
                 }
-                if (selecting) {
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilledTonalButton(
-                            onClick = {
-                                engine.moveQueueToNext(selectedIndices)
-                                onNotice("已移到下一首 ${selectedIndices.size} 首")
-                                selectedIndices = emptySet()
-                                selecting = false
-                            },
-                            enabled = selectedIndices.isNotEmpty(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                // B1：多选底栏纵向展开+淡入，不再硬出现
+                AnimatedVisibility(
+                    visible = selecting,
+                    enter = expandVertically(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeIn(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                    exit = shrinkVertically(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeOut(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp),
                         ) {
-                            Text("下一首", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Button(
-                            onClick = {
-                                val removed =
-                                    engine.removeQueueIndices(selectedIndices)
-                                onNotice("已从队列移除 $removed 首")
-                                selectedIndices = emptySet()
-                                selecting = false
-                            },
-                            enabled = selectedIndices.isNotEmpty(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                        ) {
-                            Text("移除", style = MaterialTheme.typography.labelLarge)
+                            FilledTonalButton(
+                                onClick = {
+                                    engine.moveQueueToNext(selectedIndices)
+                                    onNotice(
+                                        "已移到下一首 ${selectedIndices.size} 首",
+                                    )
+                                    selectedIndices = emptySet()
+                                    selecting = false
+                                },
+                                enabled = selectedIndices.isNotEmpty(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                            ) {
+                                Text(
+                                    "下一首",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val removed = engine
+                                        .removeQueueIndices(selectedIndices)
+                                    onNotice("已从队列移除 $removed 首")
+                                    selectedIndices = emptySet()
+                                    selecting = false
+                                },
+                                enabled = selectedIndices.isNotEmpty(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                            ) {
+                                Text(
+                                    "移除",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }

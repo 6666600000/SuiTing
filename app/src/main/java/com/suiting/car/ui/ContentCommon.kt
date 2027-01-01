@@ -20,7 +20,9 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -29,6 +31,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -354,12 +357,13 @@ fun PullRefreshBox(
 fun SecondaryHeader(
     title: String,
     onBack: () -> Unit,
-    subtitle: String? = null,
 ) {
+    // L9：pane-head gap16（v15 .pane-head），无副标题
+    // （旧 subtitle 参数无调用点，已删）。
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         FilledTonalIconButton(
             onClick = onBack,
@@ -371,23 +375,13 @@ fun SecondaryHeader(
                 modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
             )
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = paneTitleStyle(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrEmpty()) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        Text(
+            title,
+            style = paneTitleStyle(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -424,6 +418,7 @@ fun PlaylistCard(
                     .align(Alignment.BottomEnd)
                     .padding(8.dp)
                     .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                    .clip(CircleShape)
                     .pressClickable { onDirectPlay() },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -443,6 +438,7 @@ fun PlaylistCard(
                     Surface(
                         modifier = Modifier
                             .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                            .clip(CircleShape)
                             .pressClickable { menuOpen = true },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.scrim
@@ -475,7 +471,9 @@ fun PlaylistCard(
         Spacer(Modifier.height(8.dp))
         Text(
             playlist.title,
-            style = MaterialTheme.typography.titleMediumEmphasized,
+            // L6：歌单卡标题字重 600
+            style = MaterialTheme.typography.titleMediumEmphasized
+                .copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -512,6 +510,58 @@ fun LazyItemScope.animatedItemModifier(): Modifier {
         placementSpec = motion.defaultSpatialSpec(),
         fadeOutSpec = motion.defaultEffectsSpec(),
     )
+}
+
+/** 网格版（H8）：LazyVerticalGrid 稳定 key 项同规格 animateItem。 */
+@Composable
+fun LazyGridItemScope.animatedGridItemModifier(): Modifier {
+    val motion = MaterialTheme.motionScheme
+    return Modifier.animateItem(
+        fadeInSpec = motion.defaultEffectsSpec(),
+        placementSpec = motion.defaultSpatialSpec(),
+        fadeOutSpec = motion.defaultEffectsSpec(),
+    )
+}
+
+/**
+ * 四态键（批4包D 纯函数单测覆盖）：loading > error > empty >
+ * content 优先级，同态键不变不重播 AnimatedStateContent。
+ */
+internal fun fourStateKey(
+    loading: Boolean,
+    error: Boolean,
+    empty: Boolean,
+): String = when {
+    loading -> "loading"
+    error -> "error"
+    empty -> "empty"
+    else -> "content"
+}
+
+/**
+ * 四态过渡（H8）：loading/error/empty/content 切换走
+ * AnimatedContent 淡入淡出（入 defaultEffects、出
+ * fastEffects，effects 轨 alpha 不过冲），不再 when 硬弹。
+ * [state] 为状态键（同态内容变化不重播），content 按键渲染。
+ */
+@Composable
+fun AnimatedStateContent(
+    state: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (String) -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = state,
+        modifier = modifier,
+        transitionSpec = {
+            fadeIn(animationSpec = motion.defaultEffectsSpec()) togetherWith
+                fadeOut(animationSpec = motion.fastEffectsSpec())
+        },
+        label = "fourState",
+    ) { current ->
+        content(current)
+    }
 }
 
 /**

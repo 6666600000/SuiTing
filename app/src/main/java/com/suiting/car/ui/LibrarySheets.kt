@@ -13,12 +13,15 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -38,7 +42,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,22 +78,55 @@ fun AddToPlaylistSheet(
 
     // 画布内 overlay 底抽屉（自查 C 段：锚定 1280×720 画布，不贴物理屏）
     CanvasBottomSheet(onDismiss = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 16.dp),
-        ) {
-            Text(
-                "加入歌单",
-                style = MaterialTheme.typography.titleLargeEmphasized,
-            )
-            Text(
-                if (songs.size == 1) "「${songs.first().name}」" else "已选 ${songs.size} 首",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // M18/Q4/N16：内边距宿主统一横28/底28；qhead 标题+
+        // 新建 btn-tonal(48) 同行，副标题在标题下
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "加入歌单",
+                        style = MaterialTheme.typography
+                            .titleLargeEmphasized,
+                    )
+                    Text(
+                        if (songs.size == 1) {
+                            "「${songs.first().name}」"
+                        } else {
+                            "已选 ${songs.size} 首"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (account != null && account.isLoggedIn && !creating) {
+                    FilledTonalButton(
+                        onClick = { creating = true },
+                        modifier = Modifier.height(
+                            Contract.TOUCH_TARGET_MIN_DP.dp,
+                        ),
+                    ) {
+                        Icon(
+                            Symbols.Material.Rounded.Filled.PlaylistAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(
+                                Contract.ICON_SIZE_DP.dp,
+                            ),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "新建歌单",
+                            style = MaterialTheme.typography.labelLarge
+                                .copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             when {
                 account == null || !account.isLoggedIn -> {
@@ -143,28 +183,38 @@ fun AddToPlaylistSheet(
                 }
                 else -> {
                     val editable = account.playlists.filter { it.canEditTracks }
-                    TonalLargeButton(
-                        label = "新建歌单",
-                        icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
-                        onClick = { creating = true },
-                    )
-                    Spacer(Modifier.height(12.dp))
                     if (editable.isEmpty()) {
-                        when {
-                            account.loading -> LoadingState("正在同步歌单…")
-                            account.error != null -> ErrorState(account.error!!) {
-                                scope.launch { account.refreshAll(manual = true) }
+                        AnimatedStateContent(
+                            state = when {
+                                account.loading -> "loading"
+                                account.error != null -> "error"
+                                else -> "empty"
+                            },
+                        ) { current ->
+                            when (current) {
+                                "loading" -> LoadingState("正在同步歌单…")
+                                "error" -> ErrorState(
+                                    account.error ?: "同步失败",
+                                ) {
+                                    scope.launch {
+                                        account.refreshAll(manual = true)
+                                    }
+                                }
+                                else -> EmptyState(
+                                    text = "暂无可加入的歌单",
+                                    subtitle = "先新建一个歌单",
+                                )
                             }
-                            else -> EmptyState(
-                                text = "暂无可加入的歌单",
-                                subtitle = "先新建一个歌单",
-                            )
                         }
                     } else {
-                        LazyColumn(Modifier.height(360.dp)) {
+                        LazyColumn(
+                            Modifier.height(360.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(2.dp),
+                        ) {
                             items(editable, key = { it.id }) { playlist ->
                                 Surface(
-                                    modifier = Modifier
+                                    modifier = animatedItemModifier()
                                         .fillMaxWidth()
                                         .pressClickable(enabled = !busy) {
                                             busy = true
@@ -180,6 +230,10 @@ fun AddToPlaylistSheet(
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 ) {
                                     ListItem(
+                                        colors = ListItemDefaults.colors(
+                                            containerColor =
+                                                Color.Transparent,
+                                        ),
                                         headlineContent = {
                                             Text(
                                                 style = MaterialTheme.typography.titleMedium,
@@ -196,13 +250,48 @@ fun AddToPlaylistSheet(
                                             )
                                         },
                                         leadingContent = {
-                                            if (playlist.isLikedPlaylist) {
-                                                Icon(
-                                                    Symbols.Material.Rounded.Filled.Favorite,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
-                                                )
+                                            // qrow thumb48：我喜欢同
+                                            // 48 封面位（无封面时
+                                            // errorContainer 心形盒）
+                                            if (playlist.isLikedPlaylist &&
+                                                playlist.coverUrl.isNullOrEmpty()
+                                            ) {
+                                                Box(
+                                                    Modifier
+                                                        .size(
+                                                            Contract
+                                                                .TOUCH_TARGET_MIN_DP.dp,
+                                                        )
+                                                        .clip(
+                                                            RoundedCornerShape(
+                                                                Contract
+                                                                    .SHAPE_MEDIUM_DP.dp,
+                                                            ),
+                                                        )
+                                                        .background(
+                                                            MaterialTheme
+                                                                .colorScheme
+                                                                .errorContainer,
+                                                        ),
+                                                    contentAlignment =
+                                                        Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        Symbols.Material
+                                                            .Rounded.Filled
+                                                            .Favorite,
+                                                        contentDescription =
+                                                            null,
+                                                        tint = MaterialTheme
+                                                            .colorScheme
+                                                            .onErrorContainer,
+                                                        modifier = Modifier
+                                                            .size(
+                                                                Contract
+                                                                    .ICON_SIZE_DP.dp,
+                                                            ),
+                                                    )
+                                                }
                                             } else {
                                                 CoverImage(
                                                     url = playlist.coverUrl,
@@ -225,13 +314,11 @@ fun AddToPlaylistSheet(
                                         },
                                     )
                                 }
-                                Spacer(Modifier.height(2.dp))
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

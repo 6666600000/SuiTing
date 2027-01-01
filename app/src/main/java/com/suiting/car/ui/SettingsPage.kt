@@ -33,9 +33,16 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.DataUsage
 import io.github.hlcaptain.symbols.material.rounded.vectors.Contrast
 import io.github.hlcaptain.symbols.material.rounded.vectors.Colorize
 import io.github.hlcaptain.symbols.material.rounded.vectors.Bluetooth
+import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
+import io.github.hlcaptain.symbols.material.rounded.vectors.Save
 import io.github.hlcaptain.symbols.material.rounded.vectors.Search
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,6 +55,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,6 +99,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.gson.JsonParser
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.EqPresets
@@ -111,6 +120,8 @@ data class ThemeSettings(
     val seedColorArgb: Long,
     val paletteStyle: String,
     val colorSpec: String,
+    // N19 对比度三档：0 标准 / 1 中 / 2 高
+    val contrastLevel: Int = 0,
 )
 
 private enum class SettingsSub { Main, Equalizer, CarLyrics, Lyric, Cache, About }
@@ -194,7 +205,18 @@ private fun SettingsScaffold(
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         if (onBack != null) {
-            SecondaryHeader(title = title, onBack = onBack)
+            // 页头右置动作（M14 EQ Switch）：返回+标题+动作同行
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement =
+                    Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    SecondaryHeader(title = title, onBack = onBack)
+                }
+                headerAction?.invoke()
+            }
         } else {
             Row(
                 Modifier.fillMaxWidth(),
@@ -226,6 +248,7 @@ private fun SettingsMain(
     openSub: (SettingsSub) -> Unit,
 ) {
     val account = LocalAccount.current
+    val chipMotion = MaterialTheme.motionScheme
     val playerState by engine.state.collectAsState()
     var autoPlay by remember { mutableStateOf(prefs.autoPlayOnStartup) }
     var autoPlayConfirm by remember { mutableStateOf(prefs.startupAutoPlayConfirm) }
@@ -234,7 +257,6 @@ private fun SettingsMain(
     var styleMenu by remember { mutableStateOf(false) }
     var qualityMenu by remember { mutableStateOf(false) }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val query = settingsQuery.trim()
     fun matches(vararg keywords: String): Boolean =
         query.isEmpty() || keywords.any { it.contains(query) }
@@ -242,34 +264,31 @@ private fun SettingsMain(
     SettingsScaffold(
         "设置",
         headerAction = {
-            // 设置搜索（v14 页头搜索栏 max-width 320，自查 C 段）
-            if (searchOpen) {
-                CanvasSearchBar(
-                    value = settingsQuery,
-                    onValueChange = { settingsQuery = it },
-                    onSearch = { settingsQuery = it },
-                    placeholder = "搜索设置",
-                    modifier = Modifier.width(320.dp),
-                )
-            } else {
-                IconButton(
-                    onClick = { searchOpen = true },
-                    modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.Search,
-                        contentDescription = "搜索设置",
-                    )
-                }
-            }
+            // M13：页头 searchbar 320 常显（v15 设置屏），
+            // 旧折叠 48 图标钮已删
+            CanvasSearchBar(
+                value = settingsQuery,
+                onValueChange = { settingsQuery = it },
+                onSearch = { settingsQuery = it },
+                placeholder = "搜索设置",
+                modifier = Modifier.width(320.dp),
+            )
         },
     ) {
-        if (query.isNotEmpty() &&
-            !matches(
-                "账号", "外观", "深浅色", "动态取色", "种子色", "配色风格",
-                "播放", "自动播放", "常亮", "方向盘", "音质", "均衡器",
-                "歌词", "存储", "缓存", "关于", "更新",
-            )
+        // 四态残留补（批4包D）：设置搜索无匹配空态淡入淡出
+        AnimatedVisibility(
+            visible = query.isNotEmpty() &&
+                !matches(
+                    "账号", "外观", "深浅色", "动态取色", "对比度", "种子色",
+                    "配色风格", "播放", "自动播放", "常亮", "方向盘", "音质",
+                    "均衡器", "歌词", "存储", "缓存", "关于", "更新",
+                ),
+            enter = fadeIn(
+                animationSpec = chipMotion.defaultEffectsSpec(),
+            ),
+            exit = fadeOut(
+                animationSpec = chipMotion.fastEffectsSpec(),
+            ),
         ) {
             EmptyState("没有匹配「$query」的设置", subtitle = "换个关键词试试")
         }
@@ -315,7 +334,7 @@ private fun SettingsMain(
             )
         }
 
-        if (matches("外观", "深浅色", "动态取色", "种子色", "配色风格")) {
+        if (matches("外观", "深浅色", "动态取色", "对比度", "种子色", "配色风格")) {
         SettingsCard(title = "外观") {
             SettingsRow(
                 icon = Symbols.Material.Rounded.Filled.Contrast,
@@ -346,6 +365,30 @@ private fun SettingsMain(
                 onCheckedChange = {
                     onThemeChange(theme.copy(dynamicColor = it))
                     onNotice("动态取色${if (it) "已开" else "已关"}")
+                },
+            )
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Contrast,
+                title = "对比度",
+                subtitle = if (theme.dynamicColor) {
+                    "动态取色时不生效，关动态取色后按档生成"
+                } else {
+                    "标准 / 中 / 高，走官方 contrast 参数"
+                },
+                trailing = {
+                    val levels = listOf("标准", "中", "高")
+                    ConnectedTabGroup(
+                        tabs = levels,
+                        selectedIndex = theme.contrastLevel
+                            .coerceIn(0, 2),
+                        onSelect = { index ->
+                            onThemeChange(
+                                theme.copy(contrastLevel = index),
+                            )
+                            onNotice("对比度：${levels[index]}")
+                        },
+                        modifier = Modifier.width(320.dp),
+                    )
                 },
             )
             SettingsRow(
@@ -454,6 +497,8 @@ private fun SettingsMain(
                                         label = label,
                                         icon = Symbols.Material.Rounded
                                             .Filled.Palette,
+                                        unselectedIcon = Symbols.Material
+                                            .Rounded.Palette,
                                         selected = name == theme.paletteStyle,
                                         onClick = {
                                             styleMenu = false
@@ -498,10 +543,22 @@ private fun SettingsMain(
                                             .labelLarge,
                                     )
                                 },
-                                leadingIcon = if (theme.colorSpec == spec) {
-                                    { ChipCheckIcon() }
-                                } else {
-                                    null
+                                leadingIcon = {
+                                    AnimatedVisibility(
+                                        visible = theme.colorSpec == spec,
+                                        enter = expandHorizontally(
+                                            animationSpec = chipMotion.defaultSpatialSpec(),
+                                        ) + fadeIn(
+                                            animationSpec = chipMotion.fastEffectsSpec(),
+                                        ),
+                                        exit = shrinkHorizontally(
+                                            animationSpec = chipMotion.defaultSpatialSpec(),
+                                        ) + fadeOut(
+                                            animationSpec = chipMotion.fastEffectsSpec(),
+                                        ),
+                                    ) {
+                                        ChipCheckIcon()
+                                    }
                                 },
                             )
                         }
@@ -524,7 +581,20 @@ private fun SettingsMain(
                     onNotice("启动自动播放${if (it) "已开" else "已关"}")
                 },
             )
-            if (autoPlay) {
+            // B1：安全确认行随自动播放纵向展开/收起
+            AnimatedVisibility(
+                visible = autoPlay,
+                enter = androidx.compose.animation.expandVertically(
+                    animationSpec = chipMotion.defaultSpatialSpec(),
+                ) + androidx.compose.animation.fadeIn(
+                    animationSpec = chipMotion.fastEffectsSpec(),
+                ),
+                exit = androidx.compose.animation.shrinkVertically(
+                    animationSpec = chipMotion.defaultSpatialSpec(),
+                ) + androidx.compose.animation.fadeOut(
+                    animationSpec = chipMotion.fastEffectsSpec(),
+                ),
+            ) {
                 SettingsSwitchRow(
                     icon = Symbols.Material.Rounded.Filled.Shield,
                     title = "安全确认",
@@ -625,7 +695,6 @@ private fun SettingsMain(
                 icon = Symbols.Material.Rounded.Filled.Lyrics,
                 title = "歌词设置",
                 subtitle = "字号 / 偏移 / 翻译",
-                value = "调整",
                 onClick = { openSub(SettingsSub.Lyric) },
             )
         }
@@ -661,6 +730,7 @@ internal fun EqualizerPage(
     onBack: () -> Unit,
     compact: Boolean = false,
 ) {
+    val chipMotion = MaterialTheme.motionScheme
     var enabled by remember { mutableStateOf(prefs.eqEnabled) }
     var presetName by remember { mutableStateOf(prefs.eqPresetName) }
     var levels10 by remember { mutableStateOf(prefs.eqLevels) }
@@ -697,12 +767,133 @@ internal fun EqualizerPage(
                     },
                 )
             }
-        } else {
-            SettingsCard {
-                SettingsSwitchRow(
-                    icon = Symbols.Material.Rounded.Filled.GraphicEq,
-                    title = "均衡器",
-                    subtitle = "关闭时平直输出，曲线保留",
+        }
+        // 整页形态页头 Switch 右置见下方 SettingsScaffold
+        // headerAction（M14 同构抽屉，不再进卡）
+        // 预设 Chip 单行横滑（M14 整页同构抽屉，旧整页
+        // 三行平铺已删；16 预设 + 自定义态）
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(EqPresets.PRESETS, key = { it.name }) { preset ->
+                FilterChip(
+                    selected = presetName == preset.name,
+                    onClick = {
+                        apply(preset.name, preset.levels)
+                        onNotice("均衡器预设：${preset.name}")
+                    },
+                    modifier = animatedItemModifier(),
+                    label = {
+                        Text(
+                            preset.name,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        AnimatedVisibility(
+                            visible = presetName == preset.name,
+                            enter = expandHorizontally(
+                                animationSpec =
+                                    chipMotion.defaultSpatialSpec(),
+                            ) + fadeIn(
+                                animationSpec =
+                                    chipMotion.fastEffectsSpec(),
+                            ),
+                            exit = shrinkHorizontally(
+                                animationSpec =
+                                    chipMotion.defaultSpatialSpec(),
+                            ) + fadeOut(
+                                animationSpec =
+                                    chipMotion.fastEffectsSpec(),
+                            ),
+                        ) {
+                            ChipCheckIcon()
+                        }
+                    },
+                )
+            }
+            if (presetName == "自定义") {
+                item(key = "eq-custom") {
+                    FilterChip(
+                        selected = true,
+                        onClick = { onNotice("当前为自定义曲线") },
+                        modifier = animatedItemModifier(),
+                        label = {
+                            Text(
+                                "自定义",
+                                style = MaterialTheme.typography
+                                    .labelLarge,
+                            )
+                        },
+                        leadingIcon = { ChipCheckIcon() },
+                    )
+                }
+            }
+        }
+        // 五段竖滑杆去卡（M14：eqbar padding12/24 gap28
+        // 无卡，偏差保留竖滑杆轨16×300、拇指横条）
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            uiLevels.forEachIndexed { index, level ->
+                EqVerticalSlider(
+                    label = EqPresets.UI_BAND_LABELS[index],
+                    levelMillibel = level,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    trackHeightDp = if (compact) {
+                        Contract.EQ_SHEET_TRACK_HEIGHT_DP
+                    } else {
+                        Contract.EQ_TRACK_HEIGHT_DP
+                    },
+                    onLevelChange = { newLevel ->
+                        val nextUi = uiLevels.toMutableList()
+                            .also { it[index] = newLevel }
+                        apply("自定义", EqPresets.fromUiLevels(nextUi))
+                    },
+                )
+            }
+        }
+        // toolbar 居中 toolbtn（M14：restart_alt 重置 /
+        // save 保存为自定义）
+        Row(
+            Modifier.fillMaxWidth()
+                .heightIn(min = Contract.TOOLBAR_MIN_HEIGHT_DP.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ToolButton(
+                icon = Symbols.Material.Rounded.Filled.RestartAlt,
+                label = "重置",
+                onClick = {
+                    apply("平直", EqPresets.byName("平直")!!.levels)
+                    onNotice("均衡器已重置为平直")
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            ToolButton(
+                icon = Symbols.Material.Rounded.Filled.Save,
+                label = "保存为自定义",
+                onClick = {
+                    engine.setEqualizer(enabled, presetName, levels10)
+                    onNotice("已保存为$presetName")
+                },
+            )
+        }
+    }
+    if (compact) {
+        // 内边距宿主统一横28/底28（N16）
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            content()
+        }
+    } else {
+        SettingsScaffold(
+            "均衡器",
+            onBack,
+            headerAction = {
+                Switch(
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
@@ -710,140 +901,8 @@ internal fun EqualizerPage(
                         onNotice("均衡器${if (it) "已开" else "已关"}")
                     },
                 )
-            }
-        }
-        // 预设 Chip（16 条 + 自定义态）：抽屉单行横滑，整页三行平铺
-        if (compact) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(EqPresets.PRESETS, key = { it.name }) { preset ->
-                    FilterChip(
-                        selected = presetName == preset.name,
-                        onClick = {
-                            apply(preset.name, preset.levels)
-                            onNotice("均衡器预设：${preset.name}")
-                        },
-                        label = {
-                            Text(
-                                preset.name,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                        leadingIcon = if (presetName == preset.name) {
-                            { ChipCheckIcon() }
-                        } else {
-                            null
-                        },
-                    )
-                }
-                if (presetName == "自定义") {
-                    item {
-                        FilterChip(
-                            selected = true,
-                            onClick = { onNotice("当前为自定义曲线") },
-                            label = {
-                                Text(
-                                    "自定义",
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            leadingIcon = { ChipCheckIcon() },
-                        )
-                    }
-                }
-            }
-        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            EqPresets.PRESETS.chunked(6).forEach { rowPresets ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowPresets.forEach { preset ->
-                        FilterChip(
-                            selected = presetName == preset.name,
-                            onClick = {
-                                apply(preset.name, preset.levels)
-                                onNotice("均衡器预设：${preset.name}")
-                            },
-                            label = { Text(preset.name, style = MaterialTheme.typography.labelLarge) },
-                            leadingIcon = if (presetName == preset.name) {
-                                { ChipCheckIcon() }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                    if (rowPresets.size < 6 && presetName == "自定义") {
-                        FilterChip(
-                            selected = true,
-                            onClick = { onNotice("当前为自定义曲线") },
-                            label = { Text("自定义", style = MaterialTheme.typography.labelLarge) },
-                            leadingIcon = { ChipCheckIcon() },
-                        )
-                    }
-                }
-            }
-        }
-        // 五段竖滑杆（偏差保留：轨 16×300、拇指横条）
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Row(
-                Modifier.padding(horizontal = 32.dp, vertical = 24.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                uiLevels.forEachIndexed { index, level ->
-                    EqVerticalSlider(
-                        label = EqPresets.UI_BAND_LABELS[index],
-                        levelMillibel = level,
-                        enabled = enabled,
-                        trackHeightDp = if (compact) {
-                            Contract.EQ_SHEET_TRACK_HEIGHT_DP
-                        } else {
-                            Contract.EQ_TRACK_HEIGHT_DP
-                        },
-                        onLevelChange = { newLevel ->
-                            val nextUi = uiLevels.toMutableList()
-                                .also { it[index] = newLevel }
-                            apply("自定义", EqPresets.fromUiLevels(nextUi))
-                        },
-                    )
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(
-                onClick = {
-                    apply("平直", EqPresets.byName("平直")!!.levels)
-                    onNotice("均衡器已重置为平直")
-                },
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Text("重置", style = MaterialTheme.typography.labelLarge)
-            }
-            Button(
-                onClick = {
-                    engine.setEqualizer(enabled, presetName, levels10)
-                    onNotice("已保存为$presetName")
-                },
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Text("保存为自定义", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-    if (compact) {
-        Column(
-            Modifier.padding(
-                start = Contract.PANE_PADDING_START_DP.dp,
-                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-                top = 8.dp,
-                bottom = 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            content()
-        }
-    } else {
-        SettingsScaffold("均衡器", onBack) { content() }
+            },
+        ) { content() }
     }
 }
 
@@ -858,16 +917,15 @@ private fun EqVerticalSlider(
     enabled: Boolean,
     onLevelChange: (Int) -> Unit,
     trackHeightDp: Int = Contract.EQ_TRACK_HEIGHT_DP,
+    modifier: Modifier = Modifier,
 ) {
     val fraction = (levelMillibel + 1200) / 2400f
     var heightPx by remember { mutableFloatStateOf(1f) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            "%+.1f".format(levelMillibel / 100.0),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
+    // M14：无 +x.x 数值行（合同 eqbar 只有轨+频段标签）
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(
             modifier = Modifier
                 .width(Contract.TOUCH_TARGET_MIN_DP.dp)
@@ -934,8 +992,17 @@ private fun EqVerticalSlider(
                     ),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            label,
+            // eqbar span 13/650 onSurfaceVariant
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = androidx.compose.ui.text.font
+                    .FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1356,7 +1423,6 @@ private fun AboutPage(
                 icon = Symbols.Material.Rounded.Filled.Description,
                 title = "更新日志",
                 subtitle = "本版变更",
-                value = "查看",
                 onClick = { showNotes = true },
             )
         }

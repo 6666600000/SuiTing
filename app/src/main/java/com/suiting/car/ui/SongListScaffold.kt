@@ -28,6 +28,11 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.SelectAll
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
 import io.github.hlcaptain.symbols.material.rounded.vectors.Sort
 import io.github.hlcaptain.symbols.material.rounded.vectors.SortByAlpha
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,9 +99,13 @@ fun SongListScaffold(
     onExtraAction: (() -> Unit)? = null,
     headerMode: SongListHeaderMode = SongListHeaderMode.Hero,
     filterPlaceholder: String = "在歌单内搜索",
+    // N8：专辑行无 more 钮（合同 grow 带 more 的只有
+    // 首页推荐/歌单详情/搜索/云盘），专辑页传 false
+    showMore: Boolean = true,
 ) {
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme
     val listState = rememberLazyListState()
 
     var sortModeName by rememberSaveable { mutableStateOf(SongSortMode.DefaultOrder.name) }
@@ -204,7 +213,22 @@ fun SongListScaffold(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (showFilter && !selecting) {
+                // B1：多选进出内搜横向展开/收起不硬跳
+                AnimatedVisibility(
+                    visible = showFilter && !selecting,
+                    enter = androidx.compose.animation
+                        .expandHorizontally(
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ) + fadeIn(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                    exit = androidx.compose.animation
+                        .shrinkHorizontally(
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ) + fadeOut(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                ) {
                     CanvasSearchBar(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
@@ -288,6 +312,7 @@ fun SongListScaffold(
                 Spacer(Modifier.weight(1f))
                 ToolButton(
                     icon = Symbols.Material.Rounded.Filled.SelectAll,
+                    unselectedIcon = Symbols.Material.Rounded.SelectAll,
                     label = if (selection.allSelected(playablePool)) {
                         "取消全选"
                     } else {
@@ -337,6 +362,7 @@ fun SongListScaffold(
                 Spacer(Modifier.weight(1f))
                 ToolButton(
                     icon = Symbols.Material.Rounded.Filled.SelectAll,
+                    unselectedIcon = Symbols.Material.Rounded.SelectAll,
                     label = if (selection.allSelected(playablePool)) {
                         "取消全选"
                     } else {
@@ -377,7 +403,12 @@ fun SongListScaffold(
                         if (index < 0) {
                             onNotice("当前播放不在此列表")
                         } else {
-                            scope.launch { listState.animateScrollToItem(index) }
+                            scope.launch {
+                                listState.animateScrollToItemWithSpec(
+                                    index,
+                                    motion.defaultSpatialSpec(),
+                                )
+                            }
                         }
                     },
                 )
@@ -432,7 +463,12 @@ fun SongListScaffold(
                         if (index < 0) {
                             onNotice("当前播放不在此列表")
                         } else {
-                            scope.launch { listState.animateScrollToItem(index) }
+                            scope.launch {
+                                listState.animateScrollToItemWithSpec(
+                                    index,
+                                    motion.defaultSpatialSpec(),
+                                )
+                            }
                         }
                     },
                 )
@@ -471,6 +507,25 @@ fun SongListScaffold(
                                             Symbols.Material.Rounded.Filled
                                                 .History
                                     },
+                                    unselectedIcon = when (mode) {
+                                        SongSortMode.DefaultOrder ->
+                                            Symbols.Material.Rounded.Sort
+                                        SongSortMode.ByTitle ->
+                                            Symbols.Material.Rounded
+                                                .SortByAlpha
+                                        SongSortMode.ByArtist ->
+                                            Symbols.Material.Rounded
+                                                .Person
+                                        SongSortMode.ByAlbum ->
+                                            Symbols.Material.Rounded
+                                                .Album
+                                        SongSortMode.ByDuration ->
+                                            Symbols.Material.Rounded
+                                                .Schedule
+                                        SongSortMode.ByAddedTime ->
+                                            Symbols.Material.Rounded
+                                                .History
+                                    },
                                     selected = mode == sortMode,
                                     onClick = {
                                         sortModeName = mode.name
@@ -491,26 +546,51 @@ fun SongListScaffold(
         }
 
         if (showFilter && headerMode == SongListHeaderMode.Hero) {
-            // 详情内搜官方 SearchBar（自查 C 段）；PaneHead 内搜在页头
-            CanvasSearchBar(
-                value = filterQuery,
-                onValueChange = { filterQuery = it },
-                onSearch = { filterQuery = it },
-                placeholder = filterPlaceholder,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // 详情内搜官方 SearchBar；多选态隐藏（N15 登记），
+            // B1 纵向展开/收起动画
+            AnimatedVisibility(
+                visible = !selecting,
+                enter = expandVertically(
+                    animationSpec = motion.defaultSpatialSpec(),
+                ) + fadeIn(
+                    animationSpec = motion.defaultEffectsSpec(),
+                ),
+                exit = shrinkVertically(
+                    animationSpec = motion.defaultSpatialSpec(),
+                ) + fadeOut(
+                    animationSpec = motion.defaultEffectsSpec(),
+                ),
+            ) {
+                CanvasSearchBar(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    onSearch = { filterQuery = it },
+                    placeholder = filterPlaceholder,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
-        Box(Modifier.weight(1f)) {
-            when {
-                loading && displayed.isEmpty() ->
-                    LoadingState(modifier = Modifier.fillMaxSize())
-                error != null && displayed.isEmpty() -> ErrorState(
-                    error,
+        // 四态 AnimatedContent（H8）：loading/error/empty/content
+        AnimatedStateContent(
+            state = when {
+                loading && displayed.isEmpty() -> "loading"
+                error != null && displayed.isEmpty() -> "error"
+                displayed.isEmpty() -> "empty"
+                else -> "content"
+            },
+            modifier = Modifier.weight(1f),
+        ) { current ->
+            when (current) {
+                "loading" -> LoadingState(
+                    modifier = Modifier.fillMaxSize(),
+                )
+                "error" -> ErrorState(
+                    error ?: "加载失败",
                     modifier = Modifier.fillMaxSize(),
                     onRetry = onRetry,
                 )
-                displayed.isEmpty() -> EmptyState(
+                "empty" -> EmptyState(
                     if (filterQuery.isNotBlank()) {
                         "没有匹配「$filterQuery」的歌曲"
                     } else {
@@ -547,6 +627,7 @@ fun SongListScaffold(
                             },
                             numberEmphasis = emphasizeTopNumbers && index < 3,
                             selecting = selecting,
+                            showMore = showMore,
                             selected = selection.isSelected(song),
                             onToggleSelect = {
                                 applySelection(selection.toggle(song))

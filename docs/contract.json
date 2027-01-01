@@ -312,8 +312,8 @@
     {
       "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
       "value": 320,
-      "count": 4,
-      "reason": "update notes scroll height; settings search max-width 320; theme/cache ButtonGroup width 320"
+      "count": 5,
+      "reason": "update notes scroll height; settings searchbar 320 always visible (M13); theme/cache/contrast ButtonGroup width 320 (N19)"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
@@ -332,6 +332,24 @@
       "value": 200,
       "count": 1,
       "reason": "artist herobar btngroup width 200 (two tabs)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/Shell.kt",
+      "value": 3.5,
+      "count": 1,
+      "reason": "EqBars bar1 width 3.5dp (batch4 L3)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/Shell.kt",
+      "value": 2.5,
+      "count": 1,
+      "reason": "EqBars bar2 width 2.5dp (batch4 L3)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/LyricPage.kt",
+      "value": 96,
+      "count": 1,
+      "reason": "lyric offset value fixed width 96dp (batch4 N11)"
     }
   ],
   "shapeFull": "full = CircleShape / RoundedCornerShape(percent=50), official full tier; code must use CircleShape or percent=50, no 999dp literal",
@@ -636,5 +654,69 @@
       "登录"
     ],
     "source": "裁决C14"
+  },
+  "batch4Registrations": {
+    "source": "批4包A登记补齐+包B H10更新 2027-01-01：以下为已落地形态的推导规格登记（代码实测值），门禁 check_contract.py 批4段逐项核登记存在+代码形态 token；改形态须同步改登记",
+    "M8_homeExtension": "首页扩展区两段（HomeDiscover）：新歌速递 SectionTitle(查看全部->RouteKind.NewSongs) + topSongs.take(6).chunked(2) 两列 SongRow(min72/weight1)，行列间距均8dp，奇数末行 Spacer(weight1) 补位，点行 playQueue(topSongs 全池)；推荐歌曲卡 SectionTitle(推荐歌曲卡,无动作) + LazyRow 间距16dp，卡宽240dp(hardcodedDpExceptions登记) 封面高120(PLAYLIST_COVER_HEIGHT_DP) 圆角20(SHAPE_LARGE_INCREASED) 播放钮48(CARD_PLAY_BUTTON_DP) CircleShape primaryContainer 右下 padding8，标题 titleMediumEmphasized 单行省略，副标题 bodyMedium onSurfaceVariant 单行，封面-标题间距8dp，key=cardId",
+    "M10_albumSingerGrid": "发现专辑/歌手网格（HomeDiscover DiscoverAlbumsTab/DiscoverSingersTab，gridTiers.defaultBaseline 4列/120）：chunked(4) 行间距16dp 列间距16dp，paneContentPadding(top=16) 纵向间距16(PANE_GAP)；专辑封面 fillMaxWidth 高120 圆角20，标题 titleMediumEmphasized 单行，meta=歌手·发行日 bodyMedium onSurfaceVariant 单行(空则不占位)，标题-封面间距8；歌手头像 120x120 CircleShape 居中，名 titleMediumEmphasized 单行居中，间距8；行 key=行内 id(空回退 name) 以 - 连接，不满4列 Spacer(weight1) 补位；SectionTitle 新碟上架/热门歌手 无动作",
+    "Q2_featLabel": "FeatCard 标签（SharedComponents 唯一实现，发现编辑精选+电台私人FM共用）：卡 surfaceContainerLow 圆角28(SHAPE_EXTRA_LARGE) padding20 gap20，封面120x120 圆角16(SHAPE_LARGE)；标签 labelMedium(12/16)+Bold+letterSpacing0.12em tertiary 单行，标题 titleLargeEmphasized+ExtraBold 单行省略，副标题 bodyMedium onSurfaceVariant 单行(空不占位)，文案列间距4dp weight1，trailing 槽 SplitPlayButton；私人FM label 文案=私人 FM，封面借推荐电台首台图(registeredGaps已登记)",
+    "L11_suggestionTypes": "搜索联想类型（SearchPage SongSuggestionRow）：联想接口 MusicTipCount=10 且 Album/MV/Correct=0，故类型恒为歌曲不编造歌单/专辑类型；SegmentedListItem segmentedShapes(index,count) 分段圆角组 container surfaceContainerLow，leading MusicNote 24 onSurfaceVariant，supporting 歌曲 bodyMedium onSurfaceVariant，headline titleMedium 单行省略，trailing NorthWest IconButton 48(TOUCH_TARGET_MIN) 只填回搜索框不搜索，点行搜索；列表间距2dp key=联想词原文；输入停顿300ms 拉取，已搜索词不再联想，联想态独占内容区",
+    "L12_singerRowFollowCard": "歌手行（SearchPage Artist tab）：Surface 圆角20 surfaceContainerLow，外层 vertical padding3，内 Row padding h16/v12 gap16，头像56x56 CircleShape，无头像 56 Circle 占位+Person 图标 primary 居中，名 titleMediumEmphasized 单行，key=id+name，id空点按提示暂无艺人页；关注卡（LibraryPage FollowsPage）：LazyVerticalGrid Fixed(3) 列/行间距16 bottom padding32，Surface 圆角20 surfaceContainerLow padding16，头像96x96 CircleShape(hardcodedDpExceptions登记)，间距12，名 titleMediumEmphasized 单行居中，key=id(空回退name)，id空提示缺少id无法打开",
+    "L15_coverPlaceholder": "封面占位（CoverImage/CoverBackdrop 唯一实现）：无图/加载失败纯色面不留空白假图不用星形字形，CoverImage=surfaceContainerHigh fillMaxSize 带 contentDescription 语义，CoverBackdrop(Hero/宽卡)=primaryContainer fillMaxSize 无语义；bitmap 就绪 Crossfade defaultEffectsSpec 入场，缓存命中首帧即图不播动画，内存 LRU 上限96条，IO 线程解码，ContentScale 默认 Crop",
+    "N15_detailInnerSearch": "详情内搜（SongListScaffold showFilter）：Hero 模式 Hero 下方全宽 CanvasSearchBar，PaneHead(云盘)模式页头 Row(gap12) 内宽300(CLOUD_SEARCH_BAR_WIDTH_DP) 靠右，多选态隐藏内搜且标题切已选数；placeholder 默认 在歌单内搜索(云盘传参覆盖)，本地过滤 name/singer/albumName contains ignoreCase，过滤后空态文案 没有匹配「q」的歌曲；搜索框形态见 N18/CanvasSearchBar 登记",
+    "N18_inputField": "输入框两形态：搜索类统一 CanvasSearchBar（官方 SearchBar+SearchBarDefaults.InputField，高56 SEARCH_BAR_HEIGHT_DP full圆角，leading Search 图标，trailing mic48(传onVoiceClick时)+clear48(有值时)，placeholder bodyLarge，TextFieldState 与外部 value 双向同步）；表单类 OutlinedTextField（新建歌单 sheet/弹窗、手机号、验证码）shape 圆角12(SHAPE_MEDIUM) label labelLarge singleLine fillMaxWidth(验证码 weight1 与发送钮 tonal 高56 并排，手机号/验证码 digits 过滤)，新建确认钮 enabled=name.isNotBlank，登录确认 enabled=mobile>=11位且code非空且非busy",
+    "O2_updateDialog": "更新弹窗（SettingsPage 关于与更新）：CanvasDialogScaffold 共享件，icon SystemUpdate primary 24，标题 发现新版本 {tagName} titleLargeEmphasized，dismiss 稍后 OutlinedButton 高48，confirm 下载更新 Button 高48 labelLarge+Bold 间距8 右对齐，body 更新说明 bodyMedium 高320(hardcodedDpExceptions登记) verticalScroll，说明空回退 新版本已发布。；弹窗宿主宽440(DIALOG_WIDTH_DP) 圆角28 surfaceContainerHigh padding24 纵向间距12，点下载 ACTION_VIEW 打开 downloadUrl(空回退 htmlUrl) 后关闭；手动检查不自动检测，compareVersions(tag,versionName)>0 才弹",
+    "M4_blobBackdrop": "BlobBackdrop 背衬点名（PlayerPane 私有，deviations organic blob 偏差保留）：Canvas fillMaxSize 铺于 320(COVER_SIZE_DP) 封面盒内、封面 Surface(圆角28 primaryContainer) 之下，色 tertiaryContainer；有机路径相对坐标 moveTo(0.52w,0.02h) cubic 经 (0.82,0)(1.00,0.24)(0.97,0.52)/(0.94,0.82)(0.76,1.00)(0.46,0.98)/(0.18,0.96)(0.00,0.78)(0.03,0.48)/(0.06,0.18)(0.24,0.04) 闭合，另圆点 radius=0.05w center=(0.94w,0.10h) 同色；无动画无交互，唯一调用点封面盒",
+    "M5_wave48Placeholder": "波浪进度触控占位（PlayerPane WavySeekBar）：触控区宽336(PLAYER_INNER_WIDTH_DP) 高48(TOUCH_TARGET_MIN_DP) 占位，波浪容器高28(WAVE_CONTAINER) 居中，svg 高20(WAVE_SVG) 轨 stroke5(WAVY_TRACK) 已播 primary 未播 secondaryContainer；thumb 竖 pill 6x30(WAVE_THUMB) primary full圆角 + surface 光环外框16x40(各+10) 拖动放大1.25 fastSpatial；本地50ms插值补引擎250ms ticker，tap/drag 以 touchSlop 分界松手 seek，progressBarRangeInfo 语义 0..1；material3 1.5.0 无带 thumb wavy slider 的登记见 registeredGaps",
+    "L10_buttonGroupContainer": "btngroup 容器（ContentCommon ConnectedTabGroup 唯一实现）：官方 ButtonGroup+ToggleButton connected 组，高40(BUTTON_GROUP_HEIGHT_DP S档，低于48触控为官方档取舍登记)，间隙 ConnectedSpaceBetween=2dp，等宽 weight1 撑满，contentPaddingFor(40dp)，shapes 首/中/尾 connectedLeading/Middle/Trailing(单项用 Leading)，icon=null 不带勾，文案 labelLarge(14/20)+Bold 单行省略，选中/未选官方 ToggleButton 默认色，overflowIndicator=ButtonGroupDefaults.OverflowIndicator 溢出菜单行 CanvasMenuItem；调用点发现四页签全宽/排行榜三榜全宽/艺人热门专辑宽200/设置深浅色与缓存上限各宽320",
+    "A6_homeOnlyPullRefresh": "下拉刷新仅首页（ContentCommon PullRefreshBox 唯一封装官方 PullToRefreshBox）：全站唯一调用点 HomeDiscover 首页（门禁核其他文件无调用），isRefreshing/onRefresh/enabled 直传官方默认 threshold，纵向下拉触发，轮播横滑（48dp 阈值）与 LazyRow 横向手势各自消费不被抢；发现/资料库/详情/搜索/设置 5 个一级区均无下拉刷新（刷新走页内按钮/同步键），禁自研 NestedScrollConnection（门禁已拦）",
+    "L1_discoverTabFade": "发现页签切换定版（HomeDiscover DiscoverPage，4 页签歌单/专辑/歌手/电台）：AnimatedContent targetState=selectedTab，transitionSpec=fadeIn(defaultEffectsSpec 1600/1.0) togetherWith fadeOut(fastEffectsSpec 3800/1.0)，label=discoverTab，纯淡入淡出无 slide 无 scale，effects 轨 alpha 不过冲；页签组 ConnectedTabGroup 高40 全宽置于标题32下（registeredGaps已登记），切页签不重建已加载专辑/歌手数据（loaded 标记）",
+    "O1_focusAutofocus": "焦点（批4包D 已做 autofocus+首焦点，方向键仍不支持）：搜索页 CanvasSearchBar autoFocus=true 进入即 FocusRequester.requestFocus 落输入框弹 IME（详情内搜/设置搜索默认 false 不抢焦点）；overlay 打开首焦点落容器（sheet/dialog Surface focusRequester+focusable，exit=Cancel 隔离保留，容器获焦不弹 IME，关闭后焦点回落系统默认登记残留）；全站 0 处 onKeyEvent/方向键/D-pad 适配，触控目标最小48dp，Tab 顺序为 Compose 默认遍历未专项验证",
+    "L7_reducedMotion": "减少动效（批4包D 已做）：Theme 读 Settings.Global.ANIMATOR_DURATION_SCALE（animatorDurationScale，ContentObserver 监听变更），=0 切 MotionScheme.standard（spatial 1400/700/300@0.9 少过冲，effects 轨不变）+ LocalReducedMotion=true 停轮播自动轮换；非 0（0.5/1/1.5）恒 MotionScheme.expressive 六档（spatial 800/380/200、effects 3800/1600/800）不自创中间档；判定纯函数 reducedMotionEnabled 单测覆盖",
+    "L9_haptics": "触觉反馈（批4包D 已做关键动作）：LocalHapticFeedback.performHapticFeedback 官方入口不用 Vibrator，播放/收藏强档 HapticFeedbackType.LongPress、切歌（按钮+封面滑）/模式（shuffle/repeat）轻档 TextHandleMove，共 8 处调用点；只在动作真生效时触发（无歌/已到首尾/收藏忙碌不震），系统触觉开关自动生效；其余按压仍 pressScale 0.94 视觉反馈，拖拽/列表不震",
+    "H10_crossfadeResidual": "Crossfade 残留登记（批4包B A8 后现状）：全站十一处 Crossfade——封面三处 defaultEffectsSpec（CoverImage label=coverImage、CoverBackdrop label=coverBackdrop、PlayerPane label=coverCrossfade）+ 状态图标八处 fastEffectsSpec（railIcon/favoriteIcon/playPauseIcon/modeIcon/toolTileIcon/toolButtonIcon/menuItemIcon/translateIcon，描边↔实心或播放暂停切换）；缓存命中首帧即图无入场（有意），同 url 换图不触发；无其他 Crossfade 调用点，新增须登记于此并改门禁计数11"
+  },
+  "batch4BRegistrations": {
+    "source": "批4包B登记 2027-01-01：播放器/歌词/启动清项形态登记，门禁 check_contract.py 批4B段核登记+代码 token；改形态须同步改登记",
+    "M1_iconFill": "图标未选描边选中实心：rail五项 Destination iconOutlined(FILL=0普通getter)/iconFilled(.Filled FILL=1) Crossfade fastEffects；toolbtn/菜单行 unselectedIcon 参数（SelectAll三处/音质四行/排序六行/字号/调色板可达处传参），收藏/翻译/ModeButton/ToolTile 同口径；库 symbols-material-vectors-rounded 2.2.0 官方文档 ordinary getters unfilled、.Filled filled，Rounded包无.Outlined段",
+    "M3_playMorph": "播放键80 primaryContainer/onPrimaryContainer FilledTonalButton，shape=BlobCircleShape(progress) 暂停blob有机形/播放正圆，progress animateFloatAsState defaultSpatialSpec expressive spatial，图标 PlayArrow/Pause Crossfade fastEffects，图标40",
+    "M20_N11_lyric": "歌词行距恒6dp(LYRIC_LINE_GAP_DP spacedBy，行内无vertical padding叠加，行高min48居中)；翻译钮恒tonal secondaryContainer不切primaryContainer，选中靠实心图标+selected语义；翻译/音译副行15sp只当前行；远行单层alpha(文字恒onSurface，alpha当前1/邻0.75/远0.5 slowEffects)；偏移首钮固定文案-0.5s，当前偏移固定宽96dp文本，步进500ms",
+    "O3_selectedSemantics": "选中语义全覆盖：ModeButton48 toggleable Role.Switch value=selected读屏报开关态，ToolTile高64/ToolButton高48/CanvasMenuItem行高48/TonalLargeIconButton56 semantics selected随状态上报，ToolTile打开态(队列/音质菜单/音效抽屉)容器secondaryContainer+实心图标，rail selectable Role.Tab恒一项选中",
+    "A8_statusIconAnim": "状态图标动画：八处 Crossfade fastEffectsSpec(rail/收藏/播放暂停/mode/toolTile/toolButton/菜单行/翻译)，tint animateColorAsState fastEffects，ModeButton圆点4dp AnimatedVisibility scaleIn/Out fastSpatial+fade fastEffects",
+    "H5_pressResidual": "按压残留清：轮播卡 pressScale+clip28+clickable同源，轮播/歌单卡/推荐卡/电台行播放钮 clip CircleShape 后 pressClickable，歌词行 clip16+pressClickable，rail pressScale+selectable同源；自绘面0.94 fastSpatial",
+    "L1_snackbarShape": "Snackbar圆角 extraSmall 4dp(SHAPE_EXTRA_SMALL_DP)，锚画布底部padding32/16，action知道了 Short",
+    "L2_splash": "启动页 blob120 BlobCircleShape(0)有机形 primaryContainer，图标64，gap20，标题displaySmallEmphasized，slogan22sp/700 primary，副文bodyMedium，整屏独立层1.2s淡出",
+    "L3_eqBars": "EqBars三柱宽3.5/2.5/2dp 间距2 高16，播放高度5+11*fraction(520/700/880ms reverse)，暂停playFraction animateFloatAsState defaultEffects过渡到静止6dp，圆角extraSmall4 primary",
+    "A5_noticeSeq": "Snackbar同文案重触发：notice=Notice(text,seq) seq每postNotice自增1，LaunchedEffect(notice)以seq区分同文案连续触发重弹，action知道了 Short时长，dismiss仅清同seq不误清新消息；全站onNotice/LocalNotice/登录游客提示经postNotice单一入口",
+    "L5_quickCounts": "快捷卡真实计数：我喜欢 likedPlaylist.songCount首(未加载回退likedSongs缓存数，未登录副标题登录后同步)，最近播放 LibraryStore.recentCount()本机历史首数+继续上次，私人FM/排行榜无计数数据源副标题保持无限播放/飙升榜更新功能描述不编造数字，卡min72 ic48",
+    "L6_playlistCardWeight": "PlaylistCard标题 titleMediumEmphasized+SemiBold600 单行省略，推荐歌曲卡同口径，封面120圆角20播放钮48",
+    "N12_settingsValue": "设置value语义统一：value恒当前状态(stateDescription语义+14/700 onSurfaceVariant)，动作词查看/调整删除靠chevron，保留均衡器预设名/内部等真值",
+    "A9_themeColorTransition": "主题全角色颜色过渡：Theme层48角色逐个animateColorAsState defaultEffectsSpec，target.copy组装，深浅/种子/风格/动态取色切换不硬切；性能约48 Animatable常驻仅变化时动画、静止零帧成本"
+  },
+  "batch4CRegistrations": {
+    "source": "批4包C登记 2027-01-01：抽屉/行/逐屏清项形态登记，门禁 check_contract.py 批4C段核登记+代码 token；改形态须同步改登记",
+    "M7_Q4_queueSheet": "队列抽屉 qhead：标题 titleLargeEmphasized22 + 副 bodyMedium14 同行（N首·模式/已选N首）+ 多选 ToolButton 高48（checklist 图标20 文案14/700，选中 secondaryContainer）；无返回箭头/定位钮（打开自动定位当前曲，关闭走柄/遮罩/返回键）；qrow thumb48 leading 圆角12、多选 Checkbox 横向展开在 thumb 前、drag_handle trailing 48 拖拽区（当前行 EqBars、多选隐藏拖柄）、行高72 分段圆角外16内12 间距2、ListItem containerColor Transparent 行色由 Surface 承载、列表高420",
+    "M18_addToPlaylist": "加入歌单抽屉 qhead：标题22 + 副（歌名/已选N首）左列 + 新建歌单 FilledTonalButton 高48 图标24 文案14/700 同行右置（登录且非新建态才显）；qrow thumb48 圆角12 全行（含我喜欢：有封面用封面、无封面 errorContainer 48盒+心形图标24 onErrorContainer）、chevron_right trailing、行 Surface surfaceContainerLow 圆角16 间距2、ListItem Transparent、列表高360、animateItem 稳定 key=歌单id",
+    "N8_showMore": "SongRow showMore 分工：带 more_vert48 的只有首页推荐/歌单详情/搜索/云盘（showMore=true 默认）；专辑（SongListScaffold showMore=false 透传，rankno 行）、艺人热门（直调 showMore=false）、排行榜（既有 false）、多选态（AnimatedVisibility 隐藏）均无 more 钮，dur 不被挤",
+    "N16_sheetPadding": "抽屉内边距统一（v15 .sheet padding16/28/28）：CanvasOverlay 宿主统一给内容横28/底28，队列/加入歌单/EQ 三抽屉调用方不再自带 padding；顶部16 由柄区承载——柄区高48 触控、柄48x5 居中（柄顶距≈21.5、柄下距≈21.5，与稿面16+5+16=37 内容起点差≈11 登记取舍，触控目标优先）",
+    "L9_secondaryHeader": "SecondaryHeader：返回 tonal56 图标28 + 标题 paneTitleStyle32/800，gap16（PANE_GAP_DP，v15 .pane-head gap16 min-height56）；副标题参数已删（无调用点），全站二级页头同构",
+    "L13_mobileSupporting": "手机号多账号行：Surface surfaceContainerLow 圆角16 + ListItem Transparent，头像48正圆，headline titleMedium16，supporting bodyMedium14（旧 titleMedium16 已改），点行同验证码重登",
+    "M12_guest": "游客构图（v15 游客屏）：acct 账号卡（ava64/名22/700/副14）+ splitbtn 扫码登录（SplitScanButton 高56 主钮文案16/700 + qr_code_2 侧钮图标24，两钮同走登录）+ quick 2列（我喜欢 favorite/云盘 cloud，min72 ic48，副登录后同步/可用，点按 guestGate 直达登录）+ 游客也能听 3列封面140（RADIO_GUEST_COVER）take9；登录态才显 ptile 磁贴组+云盘/关注 quick 行",
+    "M13_settingsSearch": "设置首屏页头：标题32/800 + searchbar 宽320 高56 常显（CanvasSearchBar 官方 SearchBar，placeholder 搜索设置），旧折叠48图标钮/searchOpen 状态已删；搜索过滤账号/外观/播放/存储四卡关键词含对比度",
+    "M14_eqPage": "均衡器整页同构抽屉：页头返回56+标题32+Switch52x32 右置（SettingsScaffold headerAction，抽屉标题+Switch 同行）；预设单行横滑 LazyRow FilterChip 高32 间距8（16预设+自定义，animateItem key=预设名）；五段竖滑杆去卡 Row padding横24纵12 gap28 每段 weight1（轨16x300 整页/240 抽屉、拇指44x10、无 +x.x 数值行、频段标签13/650 onSurfaceVariant、轨下间距12）；toolbar min56 居中 ToolButton 高48（restart_alt 重置/save 保存为自定义，间距8）",
+    "M19_login": "登录细节：页头返回56 gap16 标题32/800、页头下间距16；右列标题26/800、正文14 行高1.7（23.8sp）、按钮高52（TONAL_LARGE）gap12 文案14/700、脚注13、QR 白卡300 padding24（图面252）、游客跳过 TextButton 高48；状态/错误/notice 行保留（功能必需，合同外登记）",
+    "M22_artistDerived": "艺人页推导规格登记（形态不动）：Hero220（多选200）pane内四角28；herobar SplitButton 播放热门56 + 已关注 tonal56（真关注态才显，取关接口缺口登记）+ btngroup 热门/专辑宽200 高40 同条 + 定位/多选 ToolButton48（仅热门页签，定位 scroll index+2）；intro 段 bodyMedium14 onSurfaceVariant maxLines4 省略（热门页签、歌单上方，合同无此段为真数据保留登记）；专辑网格 4列封面120 圆角20 行列间距16（defaultBaseline 档，非收藏150档）、热门行 SongRow showMore=false；相似歌手无接口省略登记",
+    "N9_libraryHeaderSync": "资料库删页头：无 pane-head 标题/同步钮，首元素 acct 账号卡（登录/游客同）；手动同步移账号管理页「立即同步」SettingsRow（refresh 图标盒+副手动同步歌单收藏关注+OutlinedButton 高48 同步，refreshAll manual=true）；相关文案同步键改账号管理立即同步（收藏歌单/专辑/关注歌手空态、我喜欢未找到提示、自动同步关闭副标题）",
+    "N19_contrast": "对比度三档：设置外观卡「对比度」行（contrast 图标盒、副标准/中/高走官方 contrast 参数、ConnectedTabGroup 高40 宽320 三档）；Theme contrastLevel Int 0/1/2 映射 material-kolor 6.1.0 rememberDynamicColorScheme contrastLevel Double 0.0/0.5/1.0（Contrast.Medium/High 官方步进，库文档核实）；PlayerPrefs contrast_level 持久化、Shell ThemeSettings 链路；动态取色官方 API 无对比度参数该模式不生效（行副标题明示）",
+    "B1_visibility": "显隐动画四处：队列多选底栏 expandVertically defaultSpatial+fadeIn defaultEffects / shrink+fadeOut fastEffects；歌词回到当前行 scaleIn/Out defaultSpatial+fade；设置安全确认行随自动播放 expandVertically+fade；详情内搜多选进出（PaneHead searchbar300 expandHorizontally、Hero 内搜 expandVertically）；另 SongRow Checkbox/more/EqBars 既有显隐动画保留",
+    "B2_queueRowColor": "队列当前行色动画：Surface containerColor animateColorAsState（当前 secondaryContainer/非当前 surfaceContainerLow，defaultEffectsSpec effects轨不过冲，label=queueRowContainer），与 SongRow songRowContainer 同规格（effects 1600/1.0 档）",
+    "H8_animateItemGrids": "animateItem 补齐：队列行（entry 稳定 key）、加入歌单行（歌单id）、EQ 预设 chip（预设名）；网格行 key=行内id连接+animatedItemModifier（排行榜分类/电台推荐与分组/艺人专辑/收藏歌单合并/搜索歌单与专辑）、歌手结果行（id+name）；LazyVerticalGrid 收藏专辑/关注歌手 animatedGridItemModifier（fade defaultEffects/placement defaultSpatial）；批4包D 残留补：联想行/历史 chip/热门 chip animatedItemModifier，LazyColumn 状态 item（首页/发现三页签/排行榜分类/电台/艺人/搜索五空态）稳定 key+animatedItemModifier 淡入淡出；歌词行不加（自动滚动跟随+placement 动画互扰登记），首页推荐歌曲 Column 非 Lazy 不加；裸 animateItem() 禁用门禁保留（fade 1600/placement spatial 380 档）",
+    "fourState": "四态 AnimatedContent：共享 AnimatedStateContent（ContentCommon 唯一实现，fadeIn defaultEffects togetherWith fadeOut fastEffects，label=fourState，状态键同态不重播，fourStateKey 优先级 loading>error>empty>content 单测）；接入 SongListScaffold、加入歌单、收藏歌单/专辑/关注歌手；批4包D 残留补：搜索（联想/搜索中/错误/内容）、歌词（无歌/加载/错误/纯音乐/内容）、排行榜外层+内层、队列空/内容、资料库游客推荐、设置搜索无匹配空态 AnimatedVisibility fade；LazyColumn 内状态项走 key+animateItem（见 H8 登记），退场重组空数据 orEmpty/空回退防崩（入1600/出3800 effects 档）"
+  },
+  "batch4DRegistrations": {
+    "source": "批4包D登记 2027-01-01：动画扫尾形态登记，门禁 check_contract.py 批4D段核登记+代码 token；改形态须同步改登记",
+    "A2_carouselDragFollow": "轮播拖拽跟手：dragXPx 映射 carouselDragProgress（满程 small 槽 pitch=smallW+gap12，3卡156.5dp/2卡195dp，钳±1），显示槽 carouselDragSlot 当前/目标构图 x/width 线性插值（下一张 offset-1 入场卡右隐藏入 slot2、上一张 offset+1 末卡左隐藏入主槽、size2 双向交换）；松手 48dp 阈值 carouselSwipeTarget 保留判定，过阈值 snap Animatable 到插值位后 defaultSpatialSpec 弹簧落位（dragSettleToken 跳过入场 snap），未过/取消弹簧回弹当前构图；纯函数单测 Batch4DTest",
+    "N3_carouselSubtitleResident": "轮播内跳变清：标签常驻定高16dp（labelMedium 行高）/副题常驻定高20dp（bodyMedium 行高）alpha=mainProgress 显隐不增删节点，标题/副题 maxLines 恒1（旧标题2↔1 在进度0.5跳变已删，small 卡标题单行省略登记取舍），播放钮常驻 alpha+disabled；alpha<=0.01 标签/副题/播放钮 clearAndSetSemantics，隐藏卡（offset>=visibleCount）整卡 clearAndSetSemantics 不进无障碍树",
+    "L8_overlayPauseAutoRotate": "overlay 盖住暂停自动轮换：HomeCarousel 读 LocalCanvasOverlay 可见条目（sheet/dialog 任一 visible）+LocalReducedMotion+拖拽中+单卡，carouselAutoRotatePaused 任一成立取消 5s 计时，恢复后重新计 5s 不补轮；菜单 DropdownMenu 为 Popup 非 overlay 宿主不在暂停范围登记残留，纯函数单测 Batch4DTest"
   }
 }
