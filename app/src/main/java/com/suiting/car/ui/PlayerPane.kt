@@ -544,12 +544,12 @@ fun PlayerPane(
                             onSelectAuto = {
                                 qualityMenu = false
                                 engine.setQualityAuto(true)
-                                onNotice("音质切到自动（按网络）")
+                                onNotice("音质已设为自动，重新取流中")
                             },
                             onSelect = { quality ->
                                 qualityMenu = false
                                 engine.setQuality(quality)
-                                onNotice("音质切到${quality.label}")
+                                onNotice("音质已设为${quality.label}，重新取流中")
                             },
                         )
                     }
@@ -1605,9 +1605,14 @@ private fun QueueSheet(
                         ) {
                             FilledTonalButton(
                                 onClick = {
-                                    engine.moveQueueToNext(selectedIndices)
+                                    val moved =
+                                        engine.moveQueueToNext(selectedIndices)
                                     onNotice(
-                                        "已移到下一首 ${selectedIndices.size} 首",
+                                        if (moved > 0) {
+                                            "已移到下一首 $moved 首"
+                                        } else {
+                                            "所选歌曲无法移动"
+                                        },
                                     )
                                     selectedIndices = emptySet()
                                     selecting = false

@@ -154,7 +154,7 @@ fun SongListScaffold(
         val index = playablePool.indexOfFirst { it.hash == song.hash }
         if (index >= 0) {
             engine.playQueue(playablePool, index)
-            onNotice("播放「${song.name}」")
+            onNotice("正在加载「${song.name}」")
         }
     }
 
@@ -283,8 +283,11 @@ fun SongListScaffold(
                     icon = Symbols.Material.Rounded.Filled.SkipNext,
                     enabled = selectedSongs.isNotEmpty(),
                     onClick = {
-                        engine.playNext(selectedSongs)
-                        onNotice("已加入下一首 ${selectedSongs.size} 首")
+                        val added = engine.playNext(selectedSongs)
+                        onNotice(
+                            if (added > 0) "已加入下一首 $added 首"
+                            else "没有可加入的歌曲",
+                        )
                         applySelection(selection.exit())
                     },
                 )
@@ -333,8 +336,11 @@ fun SongListScaffold(
                     icon = Symbols.Material.Rounded.Filled.SkipNext,
                     enabled = selectedSongs.isNotEmpty(),
                     onClick = {
-                        engine.playNext(selectedSongs)
-                        onNotice("已加入下一首 ${selectedSongs.size} 首")
+                        val added = engine.playNext(selectedSongs)
+                        onNotice(
+                            if (added > 0) "已加入下一首 $added 首"
+                            else "没有可加入的歌曲",
+                        )
                         applySelection(selection.exit())
                     },
                 )
@@ -428,7 +434,7 @@ fun SongListScaffold(
                             onNotice("暂无可播放歌曲")
                         } else {
                             engine.playQueue(playablePool, 0)
-                            onNotice("播放全部 ${playablePool.size} 首")
+                            onNotice("正在加载全部 ${playablePool.size} 首")
                         }
                     },
                     onTrailing = {
@@ -436,7 +442,7 @@ fun SongListScaffold(
                             onNotice("暂无可播放歌曲")
                         } else {
                             engine.playQueue(playablePool.shuffled(), 0)
-                            onNotice("随机播放 ${playablePool.size} 首")
+                            onNotice("正在随机加载 ${playablePool.size} 首")
                         }
                     },
                 )
@@ -633,8 +639,11 @@ fun SongListScaffold(
                                 applySelection(selection.toggle(song))
                             },
                             onPlayNext = {
-                                engine.playNext(listOf(song))
-                                onNotice("下一首播放「${song.name}」")
+                                if (engine.playNext(listOf(song)) > 0) {
+                                    onNotice("下一首播放「${song.name}」")
+                                } else {
+                                    onNotice("这首歌暂不可播放")
+                                }
                             },
                             onOpenArtist = song.singers
                                 .firstOrNull { it.id.isNotEmpty() }

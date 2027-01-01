@@ -27,8 +27,43 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 val LocalAccount = compositionLocalOf<AccountController?> { null }
-val LocalNotice = compositionLocalOf<(String) -> Unit> { {} }
-val LocalOpenLogin = compositionLocalOf<() -> Unit> { {} }
+// 漏挂 Provider 必须当场炸，不静默变死控件（D-M8）
+val LocalNotice = compositionLocalOf<(String) -> Unit> {
+    error("LocalNotice provider missing")
+}
+val LocalOpenLogin = compositionLocalOf<() -> Unit> {
+    error("LocalOpenLogin provider missing")
+}
+
+/** 同步状态四态：未同步/同步中/全成功/部分失败/全失败分开报。 */
+enum class SyncState { Never, Syncing, Ok, Partial, Failed }
+
+/**
+ * 五路结果汇总（纯函数单测）：全成功 Ok、全失败 Failed、
+ * 其余 Partial 并列出失败路名。lastSync 只在 Ok 时记。
+ */
+internal fun syncOutcome(
+    results: List<Pair<String, Boolean>>,
+): Pair<SyncState, List<String>> {
+    val failed = results.filter { !it.second }.map { it.first }
+    val state = when {
+        failed.isEmpty() -> SyncState.Ok
+        failed.size == results.size -> SyncState.Failed
+        else -> SyncState.Partial
+    }
+    return state to failed
+}
+
+/** runCatching 不吞取消：CancellationException 必须上抛。 */
+internal suspend fun <T> runCatchingCancellable(
+    block: suspend () -> T,
+): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
 
 class AccountController(
     context: Context,
@@ -58,6 +93,11 @@ class AccountController(
         private set
     var lastSyncMs by mutableStateOf<Long?>(null)
         private set
+    var syncState by mutableStateOf(SyncState.Never)
+        private set
+    var syncFailedParts by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var refreshGeneration = 0
 
     /** 我喜欢曲目缓存（hash 集 + 原始条目，移除收藏需要 fileid）。 */
     var likedSongs by mutableStateOf<List<SongInfo>>(emptyList())
@@ -84,8 +124,8 @@ class AccountController(
      * prefs.syncPlaylists，关掉直接返回不发请求；手动入口
      * （同步键/错误重试/打开开关）传 manual=true 放行。
      */
-    suspend fun refreshAll(manual: Boolean = false) {
-        if (!shouldSync(prefs.syncPlaylists, manual)) return
+    suspend fun refreshAll(manual: Boolean = false): SyncState {
+        if (!shouldSync(prefs.syncPlaylists, manual)) return syncState
         if (!isLoggedIn) {
             playlists = emptyList()
             profile = null
@@ -94,33 +134,64 @@ class AccountController(
             follows = emptyList()
             likedSongs = emptyList()
             likedLoadedForListId = null
-            return
+            syncState = SyncState.Never
+            syncFailedParts = emptyList()
+            lastSyncMs = null
+            return syncState
         }
+        // 并发世代：旧请求后完成不许覆盖新数据/更新 lastSync（N10）
+        val generation = ++refreshGeneration
         loading = true
+        syncState = SyncState.Syncing
         error = null
-        coroutineScope {
-            val playlistsDeferred = async {
-                runCatching { LibraryApi.userPlaylistsAll(client) }.getOrNull()
+        try {
+            var playlistsResult: KgApiResult<List<PlaylistSummary>>? = null
+            var profileResult: KgApiResult<UserProfileInfo>? = null
+            var vipResult: KgApiResult<UserVipInfo>? = null
+            var cloudResult: KgApiResult<com.suiting.car.kugou.CloudDriveResult>? = null
+            var followResult: KgApiResult<List<FollowArtist>>? = null
+            coroutineScope {
+                val playlistsDeferred = async {
+                    runCatchingCancellable {
+                        LibraryApi.userPlaylistsAll(client)
+                    }.getOrNull()
+                }
+                val profileDeferred = async {
+                    runCatchingCancellable {
+                        LibraryApi.userDetail(client)
+                    }.getOrNull()
+                }
+                val vipDeferred = async {
+                    runCatchingCancellable {
+                        LibraryApi.userVipDetail(client)
+                    }.getOrNull()
+                }
+                val cloudDeferred = async {
+                    runCatchingCancellable {
+                        LibraryApi.userCloud(client, 1, 1)
+                    }.getOrNull()
+                }
+                val followDeferred = async {
+                    runCatchingCancellable {
+                        LibraryApi.userFollow(client)
+                    }.getOrNull()
+                }
+                playlistsResult = playlistsDeferred.await()
+                profileResult = profileDeferred.await()
+                vipResult = vipDeferred.await()
+                cloudResult = cloudDeferred.await()
+                followResult = followDeferred.await()
             }
-            val profileDeferred = async {
-                runCatching { LibraryApi.userDetail(client) }.getOrNull()
-            }
-            val vipDeferred = async {
-                runCatching { LibraryApi.userVipDetail(client) }.getOrNull()
-            }
-            val cloudDeferred = async {
-                runCatching { LibraryApi.userCloud(client, 1, 1) }.getOrNull()
-            }
-            val followDeferred = async {
-                runCatching { LibraryApi.userFollow(client) }.getOrNull()
-            }
-            when (val r = playlistsDeferred.await()) {
-                is KgApiResult.Success -> playlists = r.value
+            if (generation != refreshGeneration) return syncState
+            val playlistsOutcome = playlistsResult
+            when (playlistsOutcome) {
+                is KgApiResult.Success -> playlists = playlistsOutcome.value
                 is KgApiResult.Failure ->
-                    error = "歌单同步失败 错误码 ${r.errorCode ?: r.status}"
-                null -> error = "歌单同步失败，检查网络后重试"
+                    error = "歌单同步失败 错误码 " +
+                        "${playlistsOutcome.errorCode ?: playlistsOutcome.status}"
+                else -> error = "歌单同步失败，检查网络后重试"
             }
-            (profileDeferred.await() as? KgApiResult.Success)?.let {
+            (profileResult as? KgApiResult.Success)?.let {
                 profile = it.value
                 prefs.accountNickname = it.value.nickname
                 // 空头像不覆盖已存值（登录时存的 pic 别被刷没）
@@ -128,28 +199,44 @@ class AccountController(
                     prefs.accountAvatarUrl = url
                 }
             }
-            (vipDeferred.await() as? KgApiResult.Success)?.let { vip = it.value }
-            (cloudDeferred.await() as? KgApiResult.Success)?.let {
+            (vipResult as? KgApiResult.Success)?.let { vip = it.value }
+            (cloudResult as? KgApiResult.Success)?.let {
                 cloudInfo = it.value.info
                 cloudCount = it.value.info.totalCount
             }
-            (followDeferred.await() as? KgApiResult.Success)?.let {
+            (followResult as? KgApiResult.Success)?.let {
                 follows = it.value
             }
+            val (state, failedParts) = syncOutcome(
+                listOf(
+                    "歌单" to (playlistsOutcome is KgApiResult.Success),
+                    "资料" to (profileResult is KgApiResult.Success),
+                    "VIP" to (vipResult is KgApiResult.Success),
+                    "云盘" to (cloudResult is KgApiResult.Success),
+                    "关注" to (followResult is KgApiResult.Success),
+                ),
+            )
+            syncState = state
+            syncFailedParts = failedParts
+            // 全成功才记上次同步时间，部分/全失败不假报已同步
+            if (state == SyncState.Ok) {
+                lastSyncMs = System.currentTimeMillis()
+            }
+            return state
+        } finally {
+            if (generation == refreshGeneration) loading = false
         }
-        lastSyncMs = System.currentTimeMillis()
-        loading = false
     }
 
     suspend fun refreshPlaylists(manual: Boolean = false): Boolean {
         if (!shouldSync(prefs.syncPlaylists, manual)) return false
         if (!isLoggedIn) return false
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.userPlaylistsAll(client)
         }.getOrNull()) {
             is KgApiResult.Success -> {
                 playlists = r.value
-                lastSyncMs = System.currentTimeMillis()
+                // 单路刷新不记 lastSync（那是全量同步成功的时间）
                 true
             }
             else -> false
@@ -157,32 +244,32 @@ class AccountController(
     }
 
     /**
-     * 确保我喜欢曲目已加载（心形状态/取消收藏用）。
-     * 同步关掉且尚未加载时不自动拉取（心形按未收藏显示，
-     * 点收藏走手动路径回读）；已加载缓存照常返回。
+     * null=加载失败/状态未知（与「确实没收藏」分开，N10）：
+     * 收藏开关据此明说同步失败，不误走加入分支假报已收藏。
      */
-    suspend fun ensureLikedSongs(force: Boolean = false): List<SongInfo> {
+    suspend fun ensureLikedSongs(force: Boolean = false): List<SongInfo>? {
         if (!force && !prefs.syncPlaylists && likedLoadedForListId == null) {
-            return likedSongs
+            return null
         }
         val liked = likedPlaylist ?: run {
             if (playlists.isEmpty()) refreshPlaylists(manual = force)
             likedPlaylist
-        } ?: return emptyList()
+        } ?: return null
         if (!force && likedLoadedForListId == liked.id) return likedSongs
-        val r = runCatching {
+        val r = runCatchingCancellable {
             ContentApi.playlistTracksAll(client, liked.id)
         }.getOrNull()
         if (r is KgApiResult.Success) {
             likedSongs = r.value.allSongs
             likedLoadedForListId = liked.id
+            return likedSongs
         }
-        return likedSongs
+        return null
     }
 
     suspend fun isFavorite(song: SongInfo): Boolean {
         if (!isLoggedIn || song.hash.isEmpty()) return false
-        return ensureLikedSongs().any { it.hash == song.hash }
+        return ensureLikedSongs()?.any { it.hash == song.hash } == true
     }
 
     /**
@@ -198,9 +285,10 @@ class AccountController(
         } ?: return "未找到「我喜欢」歌单，同步后重试"
         val listId = liked.listId ?: return "「我喜欢」缺少 listid，同步后重试"
         val current = ensureLikedSongs()
+            ?: return "收藏状态同步失败，稍后重试"
         val existing = current.firstOrNull { it.hash == song.hash }
         return if (existing != null) {
-            when (val r = runCatching {
+            when (val r = runCatchingCancellable {
                 LibraryApi.removeTracks(client, listId, listOf(existing))
             }.getOrNull()) {
                 is KgApiResult.Success -> {
@@ -212,7 +300,7 @@ class AccountController(
                 null -> "取消收藏失败，检查网络后重试"
             }
         } else {
-            when (val r = runCatching {
+            when (val r = runCatchingCancellable {
                 LibraryApi.addTracks(client, listId, listOf(song))
             }.getOrNull()) {
                 is KgApiResult.Success -> {
@@ -234,10 +322,12 @@ class AccountController(
             likedPlaylist
         } ?: return "未找到「我喜欢」歌单，同步后重试"
         val listId = liked.listId ?: return "「我喜欢」缺少 listid，同步后重试"
-        val existingHashes = ensureLikedSongs().map { it.hash }.toSet()
+        val existingHashes = (ensureLikedSongs()
+            ?: return "收藏状态同步失败，稍后重试")
+            .map { it.hash }.toSet()
         val toAdd = songs.filter { it.hash.isNotEmpty() && it.hash !in existingHashes }
         if (toAdd.isEmpty()) return "所选歌曲已在「我喜欢」中"
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.addTracks(client, listId, toAdd)
         }.getOrNull()) {
             is KgApiResult.Success -> {
@@ -258,7 +348,7 @@ class AccountController(
         val listId = playlist.listId ?: return "该歌单缺少 listid，同步后重试"
         val playable = songs.filter { it.hash.isNotEmpty() }
         if (playable.isEmpty()) return "没有可加入的歌曲"
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.addTracks(client, listId, playable)
         }.getOrNull()) {
             is KgApiResult.Success -> {
@@ -277,7 +367,7 @@ class AccountController(
         if (!isLoggedIn) return "登录后才能新建歌单"
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return "歌单名不能为空"
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.createPlaylist(client, trimmed)
         }.getOrNull()) {
             is KgApiResult.Success -> {
@@ -292,7 +382,7 @@ class AccountController(
     suspend fun collectPlaylist(name: String, gid: String): String {
         if (!isLoggedIn) return "登录后才能收藏歌单，点右上账号扫码登录"
         if (gid.isEmpty()) return "该歌单缺少全局 id，无法收藏"
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.collectPlaylist(client, name, gid)
         }.getOrNull()) {
             is KgApiResult.Success -> {
@@ -306,7 +396,7 @@ class AccountController(
 
     suspend fun collectAlbum(name: String, albumId: String, singerId: String): String {
         if (!isLoggedIn) return "登录后才能收藏专辑，点右上账号扫码登录"
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.collectAlbum(client, name, albumId, singerId)
         }.getOrNull()) {
             is KgApiResult.Success -> {
@@ -322,7 +412,7 @@ class AccountController(
     suspend fun deletePlaylist(playlist: PlaylistSummary): String {
         if (!isLoggedIn) return "登录后才能管理歌单"
         val listId = playlist.listId ?: return "该歌单缺少 listid，同步后重试"
-        return when (val r = runCatching {
+        return when (val r = runCatchingCancellable {
             LibraryApi.deletePlaylist(client, listId)
         }.getOrNull()) {
             is KgApiResult.Success -> {
@@ -349,5 +439,10 @@ class AccountController(
         likedSongs = emptyList()
         likedLoadedForListId = null
         error = null
+        lastSyncMs = null
+        syncState = SyncState.Never
+        syncFailedParts = emptyList()
+        refreshGeneration++
+        loading = false
     }
 }

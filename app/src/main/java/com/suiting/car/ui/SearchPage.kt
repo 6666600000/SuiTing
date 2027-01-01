@@ -452,12 +452,13 @@ fun SearchPage(
                                                     )
                                                 },
                                                 onPlayNext = {
-                                                    engine.playNext(
-                                                        listOf(song),
-                                                    )
-                                                    onNotice(
-                                                        "下一首播放「${song.name}」",
-                                                    )
+                                                    if (engine.playNext(listOf(song)) > 0) {
+                                                        onNotice(
+                                                            "下一首播放「${song.name}」",
+                                                        )
+                                                    } else {
+                                                        onNotice("这首歌暂不可播放")
+                                                    }
                                                 },
                                                 onOpenArtist = song.singers
                                                     .firstOrNull {

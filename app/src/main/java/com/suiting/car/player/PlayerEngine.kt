@@ -72,6 +72,9 @@ enum class PlayMode(val label: String) {
 /** 歌词加载状态（批5 半屏歌词页空/加载/错误同构，状态屏口径）。 */
 enum class LyricStatus { Idle, Loading, Ready, None, Error }
 
+/** EQ 应用结果：提示按真实结果报，不乐观报已开。 */
+enum class EqApplyResult { Applied, PendingSession, Failed }
+
 data class PlayerUiState(
     val queue: List<SongInfo> = emptyList(),
     /** 与 queue 平行的队列实例唯一标识（同曲重复入队也各异，列表 key 稳定不含 index）。 */
@@ -357,12 +360,13 @@ class PlayerEngine(
      * 多选批量「下一首」（car_song_list_actions.dart CarSelectionBottomBar）：
      * 插入当前曲之后；队列为空时等价整队播放。
      */
-    fun playNext(songs: List<SongInfo>) {
+    /** 返回实际加入数（过滤空 hash 后），提示按此报，不按选中数假报。 */
+    fun playNext(songs: List<SongInfo>): Int {
         val playable = songs.filter { it.hash.isNotEmpty() }
-        if (playable.isEmpty()) return
+        if (playable.isEmpty()) return 0
         if (player.mediaItemCount == 0) {
             playQueue(playable, 0)
-            return
+            return playable.size
         }
         playable.forEach { registry[it.hash] = it }
         val insertAt = (player.currentMediaItemIndex + 1)
@@ -378,18 +382,20 @@ class PlayerEngine(
         }
         refreshNeighborIndices()
         saveQueueSnapshot()
+        return playable.size
     }
 
     /**
      * 队列多选批量「下一首」：所选（当前曲不可选）整体移到当前曲之后，
      * 保持所选相对顺序（car_song_list_actions.dart 队列语义 replaceQueue）。
      */
-    fun moveQueueToNext(indices: Set<Int>) {
+    /** 返回实际移动数（当前曲/越界已剔除），提示按此报。 */
+    fun moveQueueToNext(indices: Set<Int>): Int {
         val state = _state.value
         val current = state.currentIndex
         val selected = indices.filter { it in state.queue.indices && it != current }
             .sorted()
-        if (selected.isEmpty() || current !in state.queue.indices) return
+        if (selected.isEmpty() || current !in state.queue.indices) return 0
         val order = state.queue.indices.toMutableList()
         val moved = selected.map { order[it] }
         order.removeAll(moved.toSet())
@@ -414,6 +420,7 @@ class PlayerEngine(
         }
         refreshNeighborIndices()
         saveQueueSnapshot()
+        return selected.size
     }
 
     /** 队列多选批量「移除」：当前曲不可移除（引擎侧再守卫一次）。 */
@@ -638,12 +645,20 @@ class PlayerEngine(
         pushEasState()
     }
 
-    /** 均衡器开关/曲线（设置页竖滑杆与预设共用，持久化 + 立即应用）。 */
-    fun setEqualizer(enabled: Boolean, presetName: String, levels10: List<Int>) {
+    /**
+     * 均衡器开关/曲线（设置页竖滑杆与预设共用，持久化 + 立即应用）。
+     * 返回应用结果供提示如实报：Applied 已生效 / PendingSession
+     * 尚无音频会话、播放开始后生效 / Failed 设备不支持。
+     */
+    fun setEqualizer(
+        enabled: Boolean,
+        presetName: String,
+        levels10: List<Int>,
+    ): EqApplyResult {
         prefs.eqEnabled = enabled
         prefs.eqPresetName = presetName
         prefs.eqLevels = levels10
-        applyEqualizer()
+        return applyEqualizer()
     }
 
     /**
@@ -651,14 +666,20 @@ class PlayerEngine(
      * 频率对数插值重采样（PlayerEqualizerLogic 口径），±1200 毫贝尔钳制
      * 且不超设备 bandLevelRange。设备不支持时静默（设置仍持久化）。
      */
-    private fun applyEqualizer() {
-        runCatching {
+    private fun applyEqualizer(): EqApplyResult {
+        return runCatching {
             val sessionId = player.audioSessionId
-            if (sessionId == 0) return
+            if (sessionId == 0) {
+                return@runCatching if (prefs.eqEnabled) {
+                    EqApplyResult.PendingSession
+                } else {
+                    EqApplyResult.Applied
+                }
+            }
             val eq = equalizer ?: android.media.audiofx.Equalizer(0, sessionId)
                 .also { equalizer = it }
             eq.enabled = prefs.eqEnabled
-            if (!prefs.eqEnabled) return
+            if (!prefs.eqEnabled) return@runCatching EqApplyResult.Applied
             val range = eq.bandLevelRange
             val centersHz = (0 until eq.numberOfBands.toInt()).map {
                 eq.getCenterFreq(it.toShort()) / 1000
@@ -670,7 +691,8 @@ class PlayerEngine(
                     level.coerceIn(range[0].toInt(), range[1].toInt()).toShort(),
                 )
             }
-        }
+            EqApplyResult.Applied
+        }.getOrElse { EqApplyResult.Failed }
     }
 
     fun clearError() = _state.update { it.copy(error = null) }

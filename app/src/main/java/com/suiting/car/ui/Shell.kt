@@ -413,10 +413,6 @@ private fun ShellContent(
     }
     val context = LocalContext.current
     val overlayState = remember { CanvasOverlayHostState() }
-    LaunchedEffect(Unit) {
-        // 启动即执行缓存上限（自查 C 段：不只切换档位当下清理）
-        enforceCacheLimit(context, prefs.cacheLimitMb)
-    }
     val scope = rememberCoroutineScope()
     // 启动自动播放：冷启恢复上次队列，安全确认开则仅启动弹一次
     // （home_page.dart：数据就绪才弹窗，取消/遮罩/返回=本次不播，队列已装载）

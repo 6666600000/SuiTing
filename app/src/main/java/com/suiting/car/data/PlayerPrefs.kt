@@ -127,14 +127,27 @@ class PlayerPrefs(context: Context) {
         ).apply()
 
     /**
-     * 缓存上限 MB（自查 C 段对合同三档 2/5/10GB，默认 5GB）。
-     * 旧档（256/512/1024/2048/0不限）读时迁移到最近新档：
-     * ≤2048→2048，≤5120→5120，其余（含 0 不限）→10240。
+     * EQ 自定义快照（「保存为自定义」存、点自定义 chip 应用）；
+     * 与 eqLevels（当前曲线，滑杆即时持久化）分开，保存才有真动作。
+     * null=从未保存。
      */
-    var cacheLimitMb: Int
-        get() = migrateCacheLimitMb(prefs.getInt(KEY_CACHE_LIMIT, 5120))
-        set(value) = prefs.edit()
-            .putInt(KEY_CACHE_LIMIT, migrateCacheLimitMb(value)).apply()
+    var eqCustomLevels: List<Int>?
+        get() {
+            val raw = prefs.getString(KEY_EQ_CUSTOM_LEVELS, null)
+                ?: return null
+            val parsed = raw.split(",").mapNotNull { it.trim().toIntOrNull() }
+            return if (parsed.size == 10) {
+                parsed.map { it.coerceIn(-1200, 1200) }
+            } else {
+                null
+            }
+        }
+        set(value) = prefs.edit().putString(
+            KEY_EQ_CUSTOM_LEVELS,
+            value?.take(10)?.joinToString(",") {
+                it.coerceIn(-1200, 1200).toString()
+            },
+        ).apply()
 
     var syncPlaylists: Boolean
         get() = prefs.getBoolean(KEY_SYNC_PLAYLISTS, true)
@@ -172,16 +185,9 @@ class PlayerPrefs(context: Context) {
         const val KEY_EQ_ENABLED = "eq_enabled"
         const val KEY_EQ_PRESET = "eq_preset_name"
         const val KEY_EQ_LEVELS = "eq_levels_millibel"
-        const val KEY_CACHE_LIMIT = "cache_limit_mb"
+        const val KEY_EQ_CUSTOM_LEVELS = "eq_custom_levels_millibel"
         const val KEY_SYNC_PLAYLISTS = "sync_playlists"
         const val KEY_ACCOUNT_NICKNAME = "account_nickname"
         const val KEY_ACCOUNT_AVATAR = "account_avatar_url"
     }
-}
-
-/** 缓存上限档位迁移纯逻辑（单测覆盖）。 */
-internal fun migrateCacheLimitMb(raw: Int): Int = when {
-    raw in 1..2048 -> 2048
-    raw in 2049..5120 -> 5120
-    else -> 10240
 }

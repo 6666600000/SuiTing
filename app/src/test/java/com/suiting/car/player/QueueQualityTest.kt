@@ -1,7 +1,6 @@
-// 自查 C 段：队列拖拽重排 / 音质自动档起始档 / 缓存上限迁移单测。
+// 自查 C 段：队列拖拽重排 / 音质自动档起始档单测。
 package com.suiting.car.player
 
-import com.suiting.car.data.migrateCacheLimitMb
 import com.suiting.car.kugou.api.AudioQuality
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -35,15 +34,5 @@ class QueueQualityTest {
             AudioQuality.High,
             qualityStartFor(auto = false, manual = AudioQuality.High),
         )
-    }
-
-    @Test
-    fun cacheLimitMigration() {
-        assertEquals(2048, migrateCacheLimitMb(256))
-        assertEquals(2048, migrateCacheLimitMb(512))
-        assertEquals(2048, migrateCacheLimitMb(2048))
-        assertEquals(5120, migrateCacheLimitMb(5120))
-        assertEquals(10240, migrateCacheLimitMb(0))
-        assertEquals(10240, migrateCacheLimitMb(10240))
     }
 }

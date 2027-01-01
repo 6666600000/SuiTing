@@ -135,13 +135,17 @@ fun LibraryPage(
             subtitle = when {
                 account == null || !account.isLoggedIn ->
                     "推荐与歌单可直接听，收藏/云盘需登录"
-                account.error != null -> account.error!!
                 account.loading -> "正在同步歌单与收藏…"
-                else -> "歌单与收藏已同步"
+                account.syncState == SyncState.Ok -> "歌单与收藏已同步"
+                account.syncState == SyncState.Partial ->
+                    "部分同步失败（${account.syncFailedParts.joinToString("、")}）"
+                account.syncState == SyncState.Failed ->
+                    account.error ?: "同步失败，检查网络后重试"
+                else -> "尚未同步，进入资料库时同步"
             },
             avatarUrl = account?.avatarUrl,
             vipLabel = if (account != null && account.isLoggedIn) {
-                account.vip?.displayLabel ?: "VIP 状态同步中"
+                account.vip?.displayLabel ?: if (account.loading) "VIP 状态同步中" else "VIP 状态未同步"
             } else {
                 null
             },
@@ -1062,7 +1066,7 @@ private fun AccountPage(
             },
             avatarUrl = account?.avatarUrl,
             vipLabel = if (account != null && account.isLoggedIn) {
-                account.vip?.displayLabel ?: "VIP 状态同步中"
+                account.vip?.displayLabel ?: if (account.loading) "VIP 状态同步中" else "VIP 状态未同步"
             } else {
                 null
             },
@@ -1100,11 +1104,19 @@ private fun AccountPage(
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    account.refreshAll(manual = true)
-                                    onNotice(
-                                        account.error
-                                            ?: "歌单与收藏已同步",
-                                    )
+                                    when (account.refreshAll(manual = true)) {
+                                        SyncState.Ok ->
+                                            onNotice("歌单与收藏已同步")
+                                        SyncState.Partial -> onNotice(
+                                            "部分同步失败（" +
+                                                account.syncFailedParts
+                                                    .joinToString("、") + "）",
+                                        )
+                                        else -> onNotice(
+                                            account.error
+                                                ?: "同步失败，检查网络后重试",
+                                        )
+                                    }
                                 }
                             },
                             modifier = Modifier.height(

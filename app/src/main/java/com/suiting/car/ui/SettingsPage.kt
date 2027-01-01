@@ -1,9 +1,9 @@
 // 批4 设置全集。规格：v14 设置屏（外观深浅 ButtonGroup/动态取色/种子色菜单、
 // 播放与车机）、均衡器屏（预设 Chip、五段竖滑杆偏差保留）、账号管理屏、
-// 存储与缓存屏（清理 tonal、上限 ButtonGroup）、关于与更新屏（手动检查、
+// 存储与缓存屏（真实占用/清理，批2改口径）、关于与更新屏（手动检查、
 // 不自动检测）、车载歌词屏（蓝牙/通知/HUD 三开关）、音质菜单屏（当前档勾选）。
 // 口径对原版：启动自动播放+安全确认仅启动弹、播放常亮仅播放中、
-// 方控开关、缓存上限 256/512/1G/2G/不限默认 512、检查更新仅手动。
+// 方控开关、无磁盘歌曲缓存（缓存页只报封面内存+临时文件）、检查更新仅手动。
 package com.suiting.car.ui
 
 import io.github.hlcaptain.symbols.Symbols
@@ -25,11 +25,9 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Info
 import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
 import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
 import io.github.hlcaptain.symbols.material.rounded.vectors.FormatSize
-import io.github.hlcaptain.symbols.material.rounded.vectors.Folder
 import io.github.hlcaptain.symbols.material.rounded.vectors.ExpandMore
 import io.github.hlcaptain.symbols.material.rounded.vectors.DirectionsCar
 import io.github.hlcaptain.symbols.material.rounded.vectors.Description
-import io.github.hlcaptain.symbols.material.rounded.vectors.DataUsage
 import io.github.hlcaptain.symbols.material.rounded.vectors.Contrast
 import io.github.hlcaptain.symbols.material.rounded.vectors.Colorize
 import io.github.hlcaptain.symbols.material.rounded.vectors.Bluetooth
@@ -104,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import com.google.gson.JsonParser
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.EqPresets
+import com.suiting.car.player.EqApplyResult
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.theme.PALETTE_STYLE_OPTIONS
 import com.suiting.car.ui.theme.styleSupportsSpec2025
@@ -181,7 +180,6 @@ fun SettingsPage(
             onBack = { subName = SettingsSub.Main.name },
         )
         SettingsSub.Cache -> CachePage(
-            prefs = prefs,
             onNotice = onNotice,
             onBack = { subName = SettingsSub.Main.name },
         )
@@ -300,7 +298,7 @@ private fun SettingsMain(
                 avatarUrl = account?.avatarUrl,
                 title = account?.displayName ?: "游客模式",
                 subtitle = if (account != null && account.isLoggedIn) {
-                    "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
+                    "酷狗账号已登录 · ${account.vip?.displayLabel ?: if (account.loading) "VIP 同步中" else "VIP 未同步"}"
                 } else {
                     "游客模式，收藏/云盘需登录"
                 },
@@ -627,7 +625,7 @@ private fun SettingsMain(
                 checked = playerState.easEnabled,
                 onCheckedChange = {
                     engine.setEasEnabled(it)
-                    onNotice("方向盘控制${if (it) "已开" else "已关"}")
+                    onNotice(if (it) "方向盘控制已开启，注册中" else "方向盘控制已关闭")
                 },
             )
             SettingsRow(
@@ -668,12 +666,12 @@ private fun SettingsMain(
                                 onSelectAuto = {
                                     qualityMenu = false
                                     engine.setQualityAuto(true)
-                                    onNotice("音质切到自动（按网络）")
+                                    onNotice("音质已设为自动，重新取流中")
                                 },
                                 onSelect = { quality ->
                                     qualityMenu = false
                                     engine.setQuality(quality)
-                                    onNotice("音质切到${quality.label}")
+                                    onNotice("音质已设为${quality.label}，重新取流中")
                                 },
                             )
                         }
@@ -707,7 +705,7 @@ private fun SettingsMain(
             SettingsNavRow(
                 icon = Symbols.Material.Rounded.Filled.Storage,
                 title = "存储与缓存",
-                subtitle = "缓存占用 / 清理 / 上限",
+                subtitle = "封面内存缓存 / 临时文件 / 清理",
                 onClick = { openSub(SettingsSub.Cache) },
             )
             SettingsNavRow(
@@ -736,6 +734,21 @@ internal fun EqualizerPage(
     var enabled by remember { mutableStateOf(prefs.eqEnabled) }
     var presetName by remember { mutableStateOf(prefs.eqPresetName) }
     var levels10 by remember { mutableStateOf(prefs.eqLevels) }
+    var customLevels by remember { mutableStateOf(prefs.eqCustomLevels) }
+
+    // EQ 开关提示按引擎真实应用结果报（三态，不乐观报已开）
+    fun eqNotice(on: Boolean) {
+        val result = engine.setEqualizer(on, presetName, levels10)
+        onNotice(
+            when {
+                !on -> "均衡器已关"
+                result == EqApplyResult.Applied -> "均衡器已开"
+                result == EqApplyResult.PendingSession ->
+                    "均衡器已开启，播放开始后生效"
+                else -> "均衡器开启失败，设备不支持"
+            },
+        )
+    }
     val uiLevels = EqPresets.uiLevels(levels10)
 
     fun apply(name: String, levels: List<Int>) {
@@ -764,8 +777,7 @@ internal fun EqualizerPage(
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
-                        engine.setEqualizer(it, presetName, levels10)
-                        onNotice("均衡器${if (it) "已开" else "已关"}")
+                        eqNotice(it)
                     },
                 )
             }
@@ -812,11 +824,19 @@ internal fun EqualizerPage(
                     },
                 )
             }
-            if (presetName == "自定义") {
+            if (presetName == "自定义" || customLevels != null) {
                 item(key = "eq-custom") {
                     FilterChip(
-                        selected = true,
-                        onClick = { onNotice("当前为自定义曲线") },
+                        selected = presetName == "自定义",
+                        onClick = {
+                            val snapshot = customLevels
+                            if (snapshot != null) {
+                                apply("自定义", snapshot)
+                                onNotice("已应用自定义曲线")
+                            } else {
+                                onNotice("尚未保存自定义曲线，调好后点保存为自定义")
+                            }
+                        },
                         modifier = animatedItemModifier(),
                         label = {
                             Text(
@@ -825,7 +845,27 @@ internal fun EqualizerPage(
                                     .labelLarge,
                             )
                         },
-                        leadingIcon = { ChipCheckIcon() },
+                        leadingIcon = {
+                            AnimatedVisibility(
+                                visible = presetName == "自定义",
+                                enter = expandHorizontally(
+                                    animationSpec =
+                                        chipMotion.defaultSpatialSpec(),
+                                ) + fadeIn(
+                                    animationSpec =
+                                        chipMotion.fastEffectsSpec(),
+                                ),
+                                exit = shrinkHorizontally(
+                                    animationSpec =
+                                        chipMotion.defaultSpatialSpec(),
+                                ) + fadeOut(
+                                    animationSpec =
+                                        chipMotion.fastEffectsSpec(),
+                                ),
+                            ) {
+                                ChipCheckIcon()
+                            }
+                        },
                     )
                 }
             }
@@ -877,8 +917,11 @@ internal fun EqualizerPage(
                 icon = Symbols.Material.Rounded.Filled.Save,
                 label = "保存为自定义",
                 onClick = {
-                    engine.setEqualizer(enabled, presetName, levels10)
-                    onNotice("已保存为$presetName")
+                    prefs.eqCustomLevels = levels10
+                    customLevels = levels10
+                    presetName = "自定义"
+                    engine.setEqualizer(enabled, "自定义", levels10)
+                    onNotice("已保存为自定义曲线")
                 },
             )
         }
@@ -899,8 +942,7 @@ internal fun EqualizerPage(
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
-                        engine.setEqualizer(it, presetName, levels10)
-                        onNotice("均衡器${if (it) "已开" else "已关"}")
+                        eqNotice(it)
                     },
                 )
             },
@@ -1058,7 +1100,7 @@ private fun CarLyricsPage(
                 checked = state.easEnabled,
                 onCheckedChange = {
                     engine.setEasEnabled(it)
-                    onNotice("方向盘控制${if (it) "已开" else "已关"}")
+                    onNotice(if (it) "方向盘控制已开启，注册中" else "方向盘控制已关闭")
                 },
             )
         }
@@ -1147,6 +1189,12 @@ private fun LyricSettingsPage(
 }
 
 // ---------------------------------------------------------------- 缓存
+//
+// 批2 假成功清零（D-H1 改口径）：本应用无磁盘歌曲缓存（播放直连取流、
+// OkHttp 无 Cache），旧页「歌曲与封面缓存 X + 2/5/10GB 上限」是假口径，
+// 且按 mtime 删任意文件含 codeCacheDir。改后只报真实两项：封面内存
+// 缓存（CoverLoader 字节 LRU，上限 32MB 自动淘汰）+ 应用临时文件
+// （cacheDir/externalCacheDir 实测）；清理按实际释放/失败数报。
 
 private fun dirSize(file: File?): Long {
     if (file == null || !file.exists()) return 0L
@@ -1154,91 +1202,68 @@ private fun dirSize(file: File?): Long {
     return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
 }
 
-private fun clearDir(file: File?) {
-    if (file == null || !file.exists()) return
+/** 清目录并回报（释放字节, 失败项数），不假报全清。 */
+private fun clearDir(file: File?): Pair<Long, Int> {
+    if (file == null || !file.exists()) return 0L to 0
+    var freed = 0L
+    var failed = 0
     file.listFiles()?.forEach { child ->
         if (child.isDirectory) {
-            clearDir(child)
-            child.delete()
+            val (childFreed, childFailed) = clearDir(child)
+            freed += childFreed
+            failed += childFailed
+            if (!child.delete() && child.exists()) failed++
         } else {
-            child.delete()
+            val length = child.length()
+            if (child.delete()) freed += length else failed++
         }
     }
+    return freed to failed
 }
 
-/**
- * 启动/进缓存页执行上限（自查 C 段）：按偏好档位清理缓存目录。
- */
-internal fun enforceCacheLimit(
-    context: android.content.Context,
-    limitMb: Int,
-) {
-    enforceCacheLimit(
-        listOf(context.cacheDir, context.externalCacheDir, context.codeCacheDir),
-        limitMb * 1024L * 1024L,
-    )
-}
-
-private fun enforceCacheLimit(dirs: List<File?>, limitBytes: Long) {
-    if (limitBytes <= 0) return
-    val files = mutableListOf<File>()
-    fun collect(file: File?) {
-        if (file == null || !file.exists()) return
-        if (file.isFile) {
-            files += file
-        } else {
-            file.listFiles()?.forEach { collect(it) }
-        }
+/** 清理结果文案（纯函数单测）：全成报释放量，部分失败明说。 */
+internal fun cacheClearNotice(freedBytes: Long, failedCount: Int): String =
+    if (failedCount <= 0) {
+        "缓存已清理，释放 ${formatBytes(freedBytes)}"
+    } else {
+        "部分缓存清理失败（$failedCount 项），已释放 ${formatBytes(freedBytes)}"
     }
-    dirs.forEach { collect(it) }
-    var total = files.sumOf { it.length() }
-    if (total <= limitBytes) return
-    for (file in files.sortedBy { it.lastModified() }) {
-        if (total <= limitBytes) break
-        val length = file.length()
-        if (file.delete()) total -= length
-    }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CachePage(
-    prefs: PlayerPrefs,
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var cacheBytes by remember { mutableLongStateOf(-1L) }
-    var limitMb by remember { mutableStateOf(prefs.cacheLimitMb) }
+    var tempBytes by remember { mutableLongStateOf(-1L) }
+    var coverStats by remember { mutableStateOf(coverCacheStats()) }
     var clearing by rememberSaveable { mutableStateOf(false) }
 
-    val cacheDirs = remember {
-        listOf(context.cacheDir, context.externalCacheDir, context.codeCacheDir)
+    val tempDirs = remember {
+        listOf(context.cacheDir, context.externalCacheDir)
     }
     fun refreshSize() {
+        coverStats = coverCacheStats()
         scope.launch(Dispatchers.IO) {
-            val size = cacheDirs.sumOf { dirSize(it) }
-            withContext(Dispatchers.Main) { cacheBytes = size }
+            val size = tempDirs.sumOf { dirSize(it) }
+            withContext(Dispatchers.Main) { tempBytes = size }
         }
     }
-    LaunchedEffect(Unit) {
-        // 进入缓存页也执行上限清理（自查 C 段，不只切换当下）
-        withContext(Dispatchers.IO) {
-            enforceCacheLimit(cacheDirs, limitMb * 1024L * 1024L)
-        }
-        refreshSize()
-    }
+    LaunchedEffect(Unit) { refreshSize() }
 
     SettingsScaffold("存储与缓存", onBack) {
         SettingsCard {
             SettingsRow(
                 icon = Symbols.Material.Rounded.Filled.Storage,
                 title = "缓存占用",
-                subtitle = if (cacheBytes < 0) {
+                subtitle = if (tempBytes < 0) {
                     "正在统计…"
                 } else {
-                    "歌曲与封面缓存 ${formatBytes(cacheBytes)}"
+                    "封面内存缓存 ${formatBytes(coverStats.first)} · " +
+                        "${coverStats.second} 张" +
+                        "（上限 ${formatBytes(COVER_CACHE_LIMIT_BYTES)}，" +
+                        "自动淘汰）\n应用临时文件 ${formatBytes(tempBytes)}"
                 },
                 trailing = {
                     FilledTonalButton(
@@ -1250,46 +1275,9 @@ private fun CachePage(
                 },
             )
             SettingsRow(
-                icon = Symbols.Material.Rounded.Filled.Folder,
-                title = "缓存位置",
-                subtitle = "车机内部存储",
-                value = "内部",
-                showChevron = true,
-            )
-            SettingsRow(
-                icon = Symbols.Material.Rounded.Filled.DataUsage,
-                title = "缓存上限",
-                subtitle = "达到后自动清理旧缓存",
-                trailing = {
-                    // 缓存上限 ButtonGroup 三档（v14 存储屏，自查 C 段）
-                    val tiers = listOf(
-                        2048 to "2 GB",
-                        5120 to "5 GB",
-                        10240 to "10 GB",
-                    )
-                    ConnectedTabGroup(
-                        tabs = tiers.map { it.second },
-                        selectedIndex = tiers.indexOfFirst {
-                            it.first == limitMb
-                        }.coerceAtLeast(0),
-                        onSelect = { index ->
-                            val (mb, label) = tiers[index]
-                            limitMb = mb
-                            prefs.cacheLimitMb = mb
-                            scope.launch(Dispatchers.IO) {
-                                enforceCacheLimit(
-                                    cacheDirs,
-                                    mb * 1024L * 1024L,
-                                )
-                                withContext(Dispatchers.Main) {
-                                    refreshSize()
-                                    onNotice("缓存上限：$label")
-                                }
-                            }
-                        },
-                        modifier = Modifier.width(320.dp),
-                    )
-                },
+                icon = Symbols.Material.Rounded.Filled.PlayCircle,
+                title = "歌曲缓存",
+                subtitle = "无磁盘歌曲缓存，在线取流播放，不占存储",
             )
         }
     }
@@ -1297,16 +1285,23 @@ private fun CachePage(
         ConfirmDialog(
             icon = Symbols.Material.Rounded.Filled.Storage,
             title = "清理缓存？",
-            text = "将删除歌曲与封面缓存 ${formatBytes(cacheBytes)}，不影响账号与收藏。",
+            text = "将清空封面内存缓存并删除应用临时文件，" +
+                "不影响账号与收藏。",
             confirmLabel = "清理",
             onConfirm = {
                 clearing = false
                 scope.launch(Dispatchers.IO) {
-                    cacheDirs.forEach { clearDir(it) }
+                    var freed = 0L
+                    var failed = 0
+                    tempDirs.forEach { dir ->
+                        val (dirFreed, dirFailed) = clearDir(dir)
+                        freed += dirFreed
+                        failed += dirFailed
+                    }
                     withContext(Dispatchers.Main) {
-                        clearCoverBitmapCache()
+                        freed += clearCoverBitmapCache()
                         refreshSize()
-                        onNotice("缓存已清理")
+                        onNotice(cacheClearNotice(freed, failed))
                     }
                 }
             },
@@ -1317,21 +1312,94 @@ private fun CachePage(
 
 // ---------------------------------------------------------------- 关于与更新
 
-private data class UpdateInfo(
+internal data class UpdateInfo(
     val tagName: String,
     val notes: String,
     val downloadUrl: String?,
     val htmlUrl: String?,
 )
 
-private fun compareVersions(a: String, b: String): Int {
-    val pa = a.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
-    val pb = b.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+/**
+ * 版本比较：剥 v 前缀与 -beta/+build 后缀，逐段取数字前缀。
+ * 任一侧无数字段返回 null（不可比），不许当 0 误判已是最新。
+ */
+internal fun compareVersions(a: String, b: String): Int? {
+    fun parts(v: String): List<Int>? {
+        val core = v.trim().removePrefix("v")
+            .substringBefore("-").substringBefore("+")
+        if (core.isEmpty()) return null
+        val segments = core.split(".")
+        val parsed = segments.map { segment ->
+            segment.takeWhile { it.isDigit() }.toIntOrNull()
+                ?: return null
+        }
+        return parsed
+    }
+    val pa = parts(a) ?: return null
+    val pb = parts(b) ?: return null
     for (i in 0 until maxOf(pa.size, pb.size)) {
         val diff = (pa.getOrNull(i) ?: 0) - (pb.getOrNull(i) ?: 0)
         if (diff != 0) return diff
     }
     return 0
+}
+
+/** 检查更新结果：失败与已是最新严格分开（D-H2）。 */
+internal sealed interface UpdateCheckResult {
+    data class Failed(val message: String) : UpdateCheckResult
+    data class UpToDate(val versionName: String) : UpdateCheckResult
+    data class Available(val info: UpdateInfo) : UpdateCheckResult
+}
+
+/**
+ * 解析 GitHub releases/latest 响应（纯函数单测）：
+ * 非 2xx、body 空/非 JSON、tag 缺失或不可比，一律 Failed，
+ * 不再落 else 报已是最新。
+ */
+internal fun parseUpdateCheck(
+    httpCode: Int,
+    body: String?,
+    currentVersion: String?,
+): UpdateCheckResult {
+    if (currentVersion.isNullOrBlank()) {
+        return UpdateCheckResult.Failed("无法读取当前版本，检查更新失败")
+    }
+    if (httpCode !in 200..299) {
+        return UpdateCheckResult.Failed(
+            "检查更新失败（HTTP $httpCode），稍后重试",
+        )
+    }
+    if (body.isNullOrBlank()) {
+        return UpdateCheckResult.Failed("检查更新失败，稍后重试")
+    }
+    val root = runCatching {
+        JsonParser.parseString(body).asJsonObject
+    }.getOrNull() ?: return UpdateCheckResult.Failed(
+        "检查更新失败，稍后重试",
+    )
+    val tag = root.get("tag_name")?.takeIf { it.isJsonPrimitive }
+        ?.asString?.takeIf { it.isNotBlank() }
+        ?: return UpdateCheckResult.Failed("检查更新失败，稍后重试")
+    val cmp = compareVersions(tag, currentVersion)
+        ?: return UpdateCheckResult.Failed("检查更新失败，稍后重试")
+    if (cmp <= 0) return UpdateCheckResult.UpToDate(currentVersion)
+    val assets = root.get("assets")?.takeIf { it.isJsonArray }?.asJsonArray
+    val apk = assets?.firstOrNull {
+        it.isJsonObject &&
+            it.asJsonObject.get("name")?.takeIf { n -> n.isJsonPrimitive }
+                ?.asString?.endsWith(".apk") == true
+    }?.asJsonObject
+    return UpdateCheckResult.Available(
+        UpdateInfo(
+            tagName = tag,
+            notes = root.get("body")?.takeIf { it.isJsonPrimitive }
+                ?.asString ?: "",
+            downloadUrl = apk?.get("browser_download_url")
+                ?.takeIf { it.isJsonPrimitive }?.asString,
+            htmlUrl = root.get("html_url")
+                ?.takeIf { it.isJsonPrimitive }?.asString,
+        ),
+    )
 }
 
 @Composable
@@ -1342,10 +1410,11 @@ private fun AboutPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 读不到版本明说未知，不硬编码兜底假版本参与比较
     val versionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "0.7.0"
+        }.getOrNull()
     }
     var checking by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -1356,7 +1425,7 @@ private fun AboutPage(
             SettingsRow(
                 icon = Symbols.Material.Rounded.Filled.Info,
                 title = "随听",
-                subtitle = "版本 $versionName · 车机版 · ${Contract.SLOGAN}",
+                subtitle = "版本 ${versionName ?: "未知"} · 车机版 · ${Contract.SLOGAN}",
             )
             SettingsRow(
                 icon = Symbols.Material.Rounded.Filled.SystemUpdate,
@@ -1368,7 +1437,7 @@ private fun AboutPage(
                             if (checking) return@FilledTonalButton
                             checking = true
                             scope.launch {
-                                val info = withContext(Dispatchers.IO) {
+                                val result = withContext(Dispatchers.IO) {
                                     runCatching {
                                         val request = Request.Builder()
                                             .url(
@@ -1379,40 +1448,26 @@ private fun AboutPage(
                                             .build()
                                         engine.kgClientRef.http.newCall(request)
                                             .execute().use { resp ->
-                                                val body = resp.body?.string()
-                                                    ?: return@use null
-                                                val root = JsonParser.parseString(body)
-                                                    .asJsonObject
-                                                val assets = root.get("assets")
-                                                    ?.takeIf { it.isJsonArray }
-                                                    ?.asJsonArray
-                                                val apk = assets?.firstOrNull {
-                                                    it.asJsonObject.get("name")
-                                                        ?.asString
-                                                        ?.endsWith(".apk") == true
-                                                }?.asJsonObject
-                                                UpdateInfo(
-                                                    tagName = root.get("tag_name")
-                                                        ?.asString ?: "",
-                                                    notes = root.get("body")
-                                                        ?.asString ?: "",
-                                                    downloadUrl = apk
-                                                        ?.get("browser_download_url")
-                                                        ?.asString,
-                                                    htmlUrl = root.get("html_url")
-                                                        ?.asString,
+                                                parseUpdateCheck(
+                                                    resp.code,
+                                                    resp.body?.string(),
+                                                    versionName,
                                                 )
                                             }
-                                    }.getOrNull()
+                                    }.getOrElse {
+                                        UpdateCheckResult.Failed(
+                                            "检查更新失败，检查网络后重试",
+                                        )
+                                    }
                                 }
                                 checking = false
-                                when {
-                                    info == null ->
-                                        onNotice("检查更新失败，检查网络后重试")
-                                    compareVersions(info.tagName, versionName) > 0 ->
-                                        update = info
-                                    else ->
-                                        onNotice("已是最新版本 $versionName")
+                                when (result) {
+                                    is UpdateCheckResult.Failed ->
+                                        onNotice(result.message)
+                                    is UpdateCheckResult.UpToDate ->
+                                        onNotice("已是最新版本 ${result.versionName}")
+                                    is UpdateCheckResult.Available ->
+                                        update = result.info
                                 }
                             }
                         },
@@ -1442,14 +1497,17 @@ private fun AboutPage(
             confirmLabel = "下载更新",
             onConfirm = {
                 val url = info.downloadUrl ?: info.htmlUrl
-                if (url != null) {
+                when {
+                    url == null ->
+                        onNotice("新版本没有可下载的安装包，稍后重试")
                     runCatching {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse(url)),
                         )
-                    }
+                    }.isSuccess -> update = null
+                    else ->
+                        onNotice("打开下载失败，检查浏览器后重试")
                 }
-                update = null
             },
         ) {
             Text(
@@ -1464,7 +1522,7 @@ private fun AboutPage(
     if (showNotes) {
         CanvasDialogScaffold(
             icon = Symbols.Material.Rounded.Filled.Description,
-            title = "本版变更 $versionName",
+            title = "本版变更 ${versionName ?: "未知版本"}",
             onDismiss = { showNotes = false },
             dismissLabel = null,
             confirmLabel = "知道了",

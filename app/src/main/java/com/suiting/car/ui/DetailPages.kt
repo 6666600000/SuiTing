@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.kugou.ArtistAlbum
@@ -901,7 +902,7 @@ private fun RankListPage(
                                 showMore = false,
                                 onClick = {
                                     engine.playQueue(songList, index)
-                                    onNotice("播放「${song.name}」")
+                                    onNotice("正在加载「${song.name}」")
                                 },
                             )
                         }
@@ -1075,7 +1076,7 @@ internal fun RadioPage(
                         onNotice("「${station.name}」暂无可播放歌曲")
                     } else {
                         engine.playQueue(r.value, 0)
-                        onNotice("播放「${station.name}」")
+                        onNotice("正在加载「${station.name}」")
                     }
                 }
                 is KgApiResult.Failure ->
@@ -1432,8 +1433,11 @@ private fun ArtistPage(
                         icon = Symbols.Material.Rounded.Filled.SkipNext,
                         enabled = selectedSongs.isNotEmpty(),
                         onClick = {
-                            engine.playNext(selectedSongs)
-                            onNotice("已加入下一首 ${selectedSongs.size} 首")
+                            val added = engine.playNext(selectedSongs)
+                            onNotice(
+                                if (added > 0) "已加入下一首 $added 首"
+                                else "没有可加入的歌曲",
+                            )
                             applySelection(selection.exit())
                         },
                     )
@@ -1487,7 +1491,7 @@ private fun ArtistPage(
                                 onNotice("暂无热门歌曲")
                             } else {
                                 engine.playQueue(hotSongs, 0)
-                                onNotice("播放热门 ${hotSongs.size} 首")
+                                onNotice("正在加载热门 ${hotSongs.size} 首")
                             }
                         },
                         onTrailing = {
@@ -1495,18 +1499,48 @@ private fun ArtistPage(
                                 onNotice("暂无热门歌曲")
                             } else {
                                 engine.playQueue(hotSongs.shuffled(), 0)
-                                onNotice("随机播放热门")
+                                onNotice("正在随机加载热门")
                             }
                         },
                     )
                     if (isFollowed) {
-                        HeroTonalButton(
-                            label = "已关注",
-                            icon = Symbols.Material.Rounded.Filled.Check,
-                            onClick = {
-                                onNotice("已关注该歌手（取关接口未接入）")
-                            },
-                        )
+                        // 静态状态标签（取关接口未接入，不做假按钮）：
+                        // 与 HeroTonalButton 同高同 tonal 色，无点击态
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme
+                                .secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme
+                                .onSecondaryContainer,
+                            modifier = Modifier.height(
+                                Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
+                            ),
+                        ) {
+                            Row(
+                                verticalAlignment =
+                                    Alignment.CenterVertically,
+                                modifier = Modifier.padding(
+                                    horizontal = 24.dp,
+                                ),
+                            ) {
+                                Icon(
+                                    Symbols.Material.Rounded.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(
+                                        Contract.ICON_SIZE_DP.dp,
+                                    ),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "已关注",
+                                    style = MaterialTheme.typography
+                                        .labelLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     ConnectedTabGroup(
@@ -1692,7 +1726,7 @@ private fun ArtistPage(
                                     isPlaying = playerState.isPlaying,
                                     onClick = {
                                         engine.playQueue(hotSongs, index)
-                                        onNotice("播放「${song.name}」")
+                                        onNotice("正在加载「${song.name}」")
                                     },
                                     // N8：艺人热门行无 more 钮
                                     showMore = false,
@@ -1704,10 +1738,13 @@ private fun ArtistPage(
                                         )
                                     },
                                     onPlayNext = {
-                                        engine.playNext(listOf(song))
-                                        onNotice(
-                                            "下一首播放「${song.name}」",
-                                        )
+                                        if (engine.playNext(listOf(song)) > 0) {
+                                            onNotice(
+                                                "下一首播放「${song.name}」",
+                                            )
+                                        } else {
+                                            onNotice("这首歌暂不可播放")
+                                        }
                                     },
                                     onOpenAlbum = song.albumId
                                         .takeIf {

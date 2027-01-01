@@ -169,7 +169,6 @@
     "album discover top_album and singer discover singer_list: requests ported verbatim from original rust, response parsing defensive (original Dart never parsed them), device verification owed (audit B)",
     "cover/Hero text uses inverseOnSurface on scrim gradient (audit C registered exception): constant-light text on artwork; QR card stays white/dark-gray for scan contrast",
     "FM thumb_down is local dislike-and-next (audit C): original core has no FM dislike write API, no fabricated server feedback",
-    "cache limit old tiers migrated to 2/5/10GB (audit C): 0=unlimited migrates to 10GB, default 5GB per contract",
     "fontScale locked 1f: system font scaling does not change contract type scale on car",
     "cleartext global true aligned with original shiyin AndroidManifest usesCleartextTraffic=true: runtime cover/play URLs are http on CDN hosts outside any allowlist; narrowing to two domains in 0.7.x broke playback (0.6.0 ok, 0.7.4 cannot play), gate asserts manifest stays true",
     "density scaling fills width (user 2027-01-01 screenshot fix): layout constant 1280x720dp at any screen width; taller panels centre vertically with surface-colour bands",
@@ -186,7 +185,9 @@
     "collected delete entry on card overflow (batch2 H9 deviation): contract collected screen has no delete affordance, delete/uncollect lives in card top-end more_vert 48 scrim button menu instead of under-card text button",
     "rank more-ranks secondary page (batch2 H10): single-screen btngroup shows three matched ranks, toolbtn 更多榜单 opens the former two-level rank list as secondary page for all other ranks",
     "search history single-item delete removed (batch2 H7): history chips carry no 48 delete box per contract screen, only 清空 clears all history",
-    "carousel degenerate sizes (batch2 N1/N2): contract only shows 3 cards; size2 keeps flex 1.9:.62 filling pane (main 561/small 183), size1 full-width 756, both registered here"
+    "carousel degenerate sizes (batch2 N1/N2): contract only shows 3 cards; size2 keeps flex 1.9:.62 filling pane (main 561/small 183), size1 full-width 756, both registered here",
+    "no disk song cache (batch2 fake-success D-H1): cache page reports cover memory cache (32MB byte LRU) + app temp files only; GB cache-limit tiers deleted as fake, codeCacheDir never wiped",
+    "CI signing fingerprint expected value lives in same repo contract.json (self-proof boundary, batch2 D-M5): gate catches drift, not a malicious same-commit change of both; lint/androidTest not in CI yet"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
@@ -307,7 +308,7 @@
     {
       "file": "app/src/main/java/com/suiting/car/ui/SettingsPage.kt",
       "value": 320,
-      "count": 5,
+      "count": 4,
       "reason": "update notes scroll height; settings searchbar 320 always visible (M13); theme/cache/contrast ButtonGroup width 320 (N19)"
     },
     {
@@ -446,11 +447,12 @@
         "note": "系统页隐身衔接自绘启动页只见一页; 底色为默认种子 surface 锚点, 用户改种子/动态取色时系统页固定此值; 桌面图标不受影响"
       }
     },
-    "cacheLimitTiersMb": [
-      2048,
-      5120,
-      10240
-    ],
+    "cachePolicy": {
+      "diskSongCache": "none (online streaming only, no fake GB tiers)",
+      "coverMemoryCacheLimitMb": 32,
+      "tempFiles": "cacheDir+externalCacheDir measured, codeCacheDir never deleted",
+      "source": "批2假成功清零 D-H1改口径: 旧2/5/10GB上限无磁盘缓存写入者为假口径, 删除"
+    },
     "libraryTile": {
       "iconDp": 44,
       "previewCoverDp": 52,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""门禁①：合同数值 vs 代码——查存在、查使用、查绕过（A 段加固）。
+"""门禁①：合同数值 vs 代码——查存在、查使用、查绕过（批2假成功清零扩）。
 
 - 注释/字符串剥离后解析：注释里写常量、字符串里提名字都不算数。
 - 每合同常量：Contract.kt 定义恰一处且数值相等（反向：Contract.kt 数值常量
@@ -126,7 +126,28 @@ via_default = contract.get("viaDefault", {})
 if not isinstance(via_default, dict):
     fail.append("viaDefault must be an object")
     via_default = {}
-all_code = "\n".join(code[f] for f in kt_files if f != contract_kt)
+def _strip_dead_blocks(text):
+    """剔除 if (false) { ... } 死分支：死代码里的引用不算使用。"""
+    out = []
+    i = 0
+    for m in re.finditer(r"\bif\s*\(\s*false\s*\)\s*\{", text):
+        if m.start() < i:
+            continue
+        depth, j = 1, m.end()
+        while j < len(text) and depth:
+            if text[j] == "{":
+                depth += 1
+            elif text[j] == "}":
+                depth -= 1
+            j += 1
+        out.append(text[i:m.start()])
+        i = j
+    out.append(text[i:])
+    return "".join(out)
+
+
+all_code = _strip_dead_blocks(
+    "\n".join(code[f] for f in kt_files if f != contract_kt))
 for name in contract["constants"]:
     refs = len(re.findall(rf"\b{name}\b", all_code))
     if refs:
@@ -167,12 +188,22 @@ found = collections.Counter()
 for f in kt_files:
     if f == contract_kt:
         continue
-    for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?)\.dp\b", code[f]):
-        value = float(m.group(1))
-        value = int(value) if value == int(value) else value
-        if value in allowed:
-            continue
-        found[(rel[f], value)] += 1
+    # 表达式形态一并扫：32.dp / 32f.dp / Dp(32f) / Dp(32)
+    for pattern in (r"(?<![\w.])(\d+(?:\.\d+)?)f?\.dp\b",
+                    r"\bDp\(\s*(\d+(?:\.\d+)?)f?\s*\)"):
+        for m in re.finditer(pattern, code[f]):
+            value = float(m.group(1))
+            value = int(value) if value == int(value) else value
+            if value in allowed:
+                continue
+            found[(rel[f], value)] += 1
+    # 两档相加凑大尺寸（16.dp + 16.dp）绕白名单：直接红，用常量
+    for m in re.finditer(
+            r"(\d+(?:\.\d+)?)\.dp\s*[+-]\s*(\d+(?:\.\d+)?)\.dp",
+            code[f]):
+        fail.append(
+            f"{rel[f]}: dp arithmetic {m.group(0)!r} bypasses whitelist; "
+            "use a Contract constant")
 for key, count in sorted(found.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
     if key not in expected:
         fail.append(
@@ -216,9 +247,18 @@ for slot, const_name in shape_slots.items():
     ):
         fail.append(f"Theme Shapes.{slot} not bound to Contract.{const_name}")
 for f in kt_files:
-    for m in re.finditer(r"RoundedCornerShape\(\s*(\d+(?:\.\d+)?)\.dp\s*\)", code[f]):
-        if float(m.group(1)) not in (ladder or []):
-            fail.append(f"{rel[f]}: RoundedCornerShape({m.group(1)}.dp) not in shapeLadderDp")
+    for m in re.finditer(r"RoundedCornerShape\(([^()]*)\)", code[f]):
+        args = m.group(1)
+        for lit in re.finditer(r"(\d+(?:\.\d+)?)f?\.dp\b", args):
+            if float(lit.group(1)) not in (ladder or []):
+                fail.append(
+                    f"{rel[f]}: RoundedCornerShape({lit.group(1)}.dp) "
+                    "not in shapeLadderDp")
+        pct = re.search(r"percent\s*=\s*(\d+)", args)
+        if pct and pct.group(1) != "50":
+            fail.append(
+                f"{rel[f]}: RoundedCornerShape(percent={pct.group(1)}) "
+                "bypasses shape ladder (only percent=50 full)")
 
 # --- 种子色 / Fidelity / SPEC_2021 精确赋值 ---
 seed = contract["seedColor"].lstrip("#").upper()
@@ -323,11 +363,25 @@ for spec in (
 if re.search(r"\bSuiTingMotion\b", all_code):
     fail.append("SuiTingMotion self-made motion tokens still present (须删)")
 for f in kt_files:
-    if re.search(r"(?<![\w.])spring\s*\(\s*stiffness", code[f]):
+    # spring 任意参数位自研数值都拦（stiffness/dampingRatio 非首参同样）
+    for m in re.finditer(r"(?<![\w.])spring\s*\(([^()]*)\)", code[f]):
+        if re.search(r"\b(?:stiffness|dampingRatio)\s*=", m.group(1)):
+            fail.append(
+                f"{rel[f]}: self-made spring({m.group(1).strip()[:40]}) "
+                "token; take specs from MaterialTheme.motionScheme")
+    # tween 字面时长 / infiniteRepeatable 自研动画：仅 Shell EqBars
+    # 登记一处（deviations eq-bar），其余全红
+    tween_sites = len(re.findall(r"\btween\s*\(", code[f]))
+    repeat_sites = len(re.findall(r"\binfiniteRepeatable\s*\(", code[f]))
+    if f.name == "Shell.kt":
+        if tween_sites != 1 or repeat_sites != 1:
+            fail.append(
+                f"{rel[f]}: EqBars tween/infiniteRepeatable sites "
+                f"{tween_sites}/{repeat_sites} != registered 1/1")
+    elif tween_sites or repeat_sites:
         fail.append(
-            f"{rel[f]}: self-made spring(stiffness=...) token; "
-            "take specs from MaterialTheme.motionScheme"
-        )
+            f"{rel[f]}: self-made tween/infiniteRepeatable animation; "
+            "take specs from MaterialTheme.motionScheme")
 if not re.search(r"\bAnimatedContent\s*\(", code[shell_kt]):
     fail.append("Shell.kt page transition is not AnimatedContent (换页无动画)")
 
@@ -347,8 +401,28 @@ hub_code = code[hub_kt]
 for fn in ("refreshAll", "refreshPlaylists"):
     if not re.search(rf"suspend fun {fn}\(manual: Boolean = false\)", hub_code):
         fail.append(f"AccountHub.{fn} must take manual flag (同步门控)")
-if len(re.findall(r"shouldSync\(prefs\.syncPlaylists, manual\)", hub_code)) < 2:
-    fail.append("AccountHub refresh paths do not gate on shouldSync(prefs.syncPlaylists, manual)")
+def _fun_body(text, name):
+    m = re.search(rf"suspend fun {name}\b", text)
+    if not m:
+        return ""
+    brace = text.find("{", m.end())
+    if brace < 0:
+        return ""
+    depth, j = 1, brace + 1
+    while j < len(text) and depth:
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+        j += 1
+    return text[brace:j]
+
+
+for fn in ("refreshAll", "refreshPlaylists"):
+    if "shouldSync(prefs.syncPlaylists, manual)" not in _fun_body(hub_code, fn):
+        fail.append(
+            f"AccountHub.{fn} body does not gate on "
+            "shouldSync(prefs.syncPlaylists, manual) (接线绑函数体)")
 
 # --- componentSpecs / typography / spacing / shapeFull / material3 (C 段) ---
 OFFICIAL_COMPONENT_SPECS = {
@@ -396,7 +470,12 @@ OFFICIAL_COMPONENT_SPECS = {
             "note": "系统页隐身衔接自绘启动页只见一页; 底色为默认种子 surface 锚点, 用户改种子/动态取色时系统页固定此值; 桌面图标不受影响",
         },
     },
-    "cacheLimitTiersMb": [2048, 5120, 10240],
+    "cachePolicy": {
+        "diskSongCache": "none (online streaming only, no fake GB tiers)",
+        "coverMemoryCacheLimitMb": 32,
+        "tempFiles": "cacheDir+externalCacheDir measured, codeCacheDir never deleted",
+        "source": "批2假成功清零 D-H1改口径: 旧2/5/10GB上限无磁盘缓存写入者为假口径, 删除",
+    },
     "libraryTile": {
         "iconDp": 44, "previewCoverDp": 52, "heightDp": 140, "cornerDp": 20,
         "source": "v15 .ptile 屏面实测 16+44+12+52+16=140（裁决C11，旧.tile死CSS 112/48作废）",
@@ -505,12 +584,12 @@ if 'composeBom = "2026.11.01"' not in toml:
 
 # 手势/刷新回归门禁（0.7.8）：下拉刷新须官方 PullToRefreshBox，
 # 禁自研 nestedScroll 抢横滑；轮播须横滑手势；EQ 抽屉须紧凑轨高。
-content_common = (root / "app/src/main/java/com/suiting/car/ui/ContentCommon.kt").read_text()
+content_common = code_str[root / "app/src/main/java/com/suiting/car/ui/ContentCommon.kt"]
 if "androidx.compose.material3.pulltorefresh.PullToRefreshBox" not in content_common:
     fail.append("pull refresh must use official material3 PullToRefreshBox")
 if "NestedScrollConnection" in content_common:
     fail.append("custom NestedScrollConnection pull-refresh is banned (steals horizontal swipe)")
-home_discover = (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt").read_text()
+home_discover = code_str[root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt"]
 if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" not in home_discover:
     fail.append("home carousel must keep horizontal swipe (carouselSwipeTarget)")
 # 轮播槽位动画门禁（批2 N1/N2，替代 0.7.12 权重形变）：BoxWithConstraints
@@ -544,10 +623,10 @@ for banned in ("carouselTargetWeight", "carouselSafeWeight",
                "xAnim", "widthAnim", "dragSettleToken"):
     if banned in home_discover:
         fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
-player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
+player_pane = code_str[root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt"]
 if "coverPagerSlotDp" not in player_pane:
     fail.append("cover switch must page (B 横向分页), no blank underlay")
-settings_page = (root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt").read_text()
+settings_page = code_str[root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt"]
 if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
     fail.append("equalizer sheet must use compact layout with EQ_SHEET_TRACK_HEIGHT_DP")
 
@@ -574,7 +653,7 @@ if "BackHandler(enabled = state.entries.isNotEmpty())" not in overlay_code:
     fail.append("overlay host must BackHandler-close top entry")
 if overlay_code.count("semantics { dialog() }") < 2:
     fail.append("overlay sheet+dialog must carry dialog() modal semantics")
-if raw[root / "app/src/main/java/com/suiting/car/ui/CanvasOverlay.kt"].count("拦截空白点击") < 2:
+if overlay_code.count("indication = null") < 2:
     fail.append("overlay content must consume blank clicks (no scrim/underlay passthrough)")
 shell_code = code[shell_kt]
 if not any("appearance-change mockup rule" in g for g in contract.get("registeredGaps", [])):
@@ -655,7 +734,8 @@ for f in kt_files:
 # 批2 形态断言：逐屏新形态 token + 旧形态禁用词（H3/H4/H5/H7/H8/H9/H10）。
 _ui = root / "app/src/main/java/com/suiting/car/ui"
 def _src(name):
-    return raw[_ui / name]
+    # 剥注释版（保留字符串）：注释里的 token 不算数（批2 N9）
+    return code_str[_ui / name]
 def _code(name):
     return code[_ui / name]
 # H3 资料库 ptile + quick + 游客 3 列 140
@@ -771,7 +851,7 @@ if _v31.exists():
 
 # 启动页下跳防线：SplashScreen 只能由整屏 SplashOverlay 调用，
 # 不得回到 CarCanvas 的 inset 避让区内（冷启 inset 后上报致居中下跳）
-_shell = (root / "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text()
+_shell = code_str[shell_kt]
 if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()") != 2:
     fail.append("splash jump: SplashScreen must be called once from SplashOverlay only")
 
@@ -1003,7 +1083,7 @@ for _name, _tokens in _batch4b_expect.items():
     for _tok in _tokens:
         if _tok not in _text:
             fail.append(f"batch4B {_name} missing form token {_tok}")
-_theme_text = raw[theme_kt]
+_theme_text = code_str[theme_kt]
 if _theme_text.count("by animateColorAsState") < 48:
     fail.append(
         f"batch4B A9 animateColorAsState x"
@@ -1086,7 +1166,7 @@ if "searchOpen" in _src("SettingsPage.kt"):
 if re.search(r"fun SecondaryHeader\([^)]*subtitle", _cc):
     fail.append("batch4C L9 SecondaryHeader subtitle regressed")
 # N19：Theme contrastLevel 映射三档
-_theme_c = raw[theme_kt]
+_theme_c = code_str[theme_kt]
 for _tok in ("contrastLevel = when (contrastLevel)", "1 -> 0.5", "2 -> 1.0"):
     if _tok not in _theme_c:
         fail.append(f"batch4C N19 Theme missing {_tok}")
@@ -1135,7 +1215,7 @@ for _name, _tokens in _batch4d_expect.items():
     for _tok in _tokens:
         if _tok not in _text:
             fail.append(f"batch4D {_name} missing form token {_tok}")
-_theme_d = raw[theme_kt]
+_theme_d = code_str[theme_kt]
 for _tok in ("MotionScheme.standard()", "animatorDurationScale",
              "ANIMATOR_DURATION_SCALE", "LocalReducedMotion",
              "fun reducedMotionEnabled("):
@@ -1180,9 +1260,8 @@ if "CoverLoader.load" not in _pp:
     fail.append("cover loader: PlayerPane not on unified loader")
 
 # 波浪 C 方案断言：官方默认不传 stroke 覆盖 + Slider thumb 常量
-_player = pathlib.Path("app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
-if "SNACKBAR_MAX_WIDTH_DP" not in pathlib.Path(
-        "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text():
+_player = _src("PlayerPane.kt")
+if "SNACKBAR_MAX_WIDTH_DP" not in code_str[shell_kt]:
     fail.append("snackbar: official max width 568 missing")
 if "haloWidthPx" in _player:
     fail.append("wave thumb: white halo background regressed")
@@ -1238,6 +1317,56 @@ if "if (lyric != null) EasNowPlaying.lyric" in _bridge:
     fail.append("playback batch1: EAS stale lyric clear regressed")
 if "main.post { register() }" in _bridge:
     fail.append("playback batch1: EAS register back on main thread")
+
+# 批2 假成功清零断言：假口径/乐观文案/别名绕计数/prefs无消费者全红
+_all_str = "\n".join(code_str[f] for f in kt_files)
+for _bad, _why in (
+    ("歌曲与封面缓存", "无磁盘歌曲缓存, 缓存口径假"),
+    ("enforceCacheLimit", "按mtime删任意文件已删"),
+    ("cacheLimitMb", "GB档位假上限已删"),
+    ("codeCacheDir", "不许删系统codeCache"),
+    ('onNotice("播放「', "取流未成功先报播放"),
+    ('onNotice("播放全部', "取流未成功先报播放"),
+    ('onNotice("随机播放', "取流未成功先报播放"),
+    ("取关接口未接入", "已关注假按钮已改静态标签"),
+    ("当前为自定义曲线", "EQ自定义chip只弹提示已改真应用"),
+    ("已保存为$presetName", "EQ保存重复写已改真快照"),
+):
+    if _bad in _all_str:
+        fail.append(f"fake-success regressed: {_bad!r} ({_why})")
+_settings_str = _src("SettingsPage.kt")
+for _tok in ("parseUpdateCheck", "coverCacheStats", "cacheClearNotice",
+             "eqCustomLevels", "EqApplyResult"):
+    if not re.search(rf"\b{_tok}\b", _settings_str):
+        fail.append(f"batch2 SettingsPage missing {_tok}")
+_hub_str = code_str[hub_kt]
+for _tok in ("SyncState", "syncOutcome", "syncFailedParts",
+             "runCatchingCancellable", "refreshGeneration"):
+    if not re.search(rf"\b{_tok}\b", _hub_str):
+        fail.append(f"batch2 AccountHub missing {_tok}")
+if "lastSyncMs = System.currentTimeMillis()" in _fun_body(hub_code, "refreshPlaylists"):
+    fail.append("refreshPlaylists must not stamp lastSyncMs (单路不假报全量同步)")
+# VIP 同步中只许 loading 时出现（同行守卫）
+for f in kt_files:
+    for _line in code_str[f].splitlines():
+        if "VIP" in _line and "同步中" in _line and "loading" not in _line:
+            fail.append(f"{rel[f]}: VIP同步中 without loading guard: {_line.strip()[:60]!r}")
+# Crossfade/pressClickable 别名导入绕计数
+for f in kt_files:
+    if re.search(r"import\s+[\w.]*\b(?:Crossfade|pressClickable)\s+as\b",
+                 code[f]):
+        fail.append(f"{rel[f]}: Crossfade/pressClickable alias import bypasses count lock")
+# LocalNotice/LocalOpenLogin 必须 Shell 真挂载（默认空实现已改 error）
+for _tok in ("LocalNotice provides", "LocalOpenLogin provides"):
+    if _tok not in code_str[shell_kt]:
+        fail.append(f"Shell.kt missing {_tok} (漏挂即死控件)")
+if re.search(r"compositionLocalOf<[^>]*>\s*\{\s*\{\s*\}\s*\}", _hub_str):
+    fail.append("AccountHub CompositionLocal default empty lambda (静默死控件)")
+# prefs 每键须有消费者（定义外至少一处引用）
+_prefs_code = code[prefs_kt]
+for _name in re.findall(r"^\s{4}var (\w+):", _prefs_code, re.M):
+    if not re.search(rf"\b{_name}\b", all_code):
+        fail.append(f"PlayerPrefs.{_name} has no consumer outside PlayerPrefs.kt")
 
 if fail:
     print("CONTRACT GATE FAIL:")

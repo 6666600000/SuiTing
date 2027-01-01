@@ -89,10 +89,17 @@ object CoverLoader {
     fun peek(url: String): ImageBitmap? =
         if (url.isEmpty()) null else cache[coverRequestUrl(url)]
 
+    /** 真实占用（字节, 张数），缓存页按此报，不估算。 */
     @Synchronized
-    fun clear() {
+    fun stats(): Pair<Long, Int> = cacheBytes to cache.size
+
+    /** 清空并返回释放字节数，清理提示按真实结果报。 */
+    @Synchronized
+    fun clear(): Long {
+        val freed = cacheBytes
         cache.clear()
         cacheBytes = 0L
+        return freed
     }
 
     suspend fun load(url: String): ImageBitmap? {
@@ -194,8 +201,14 @@ internal fun coverCacheEvictions(
     return evict
 }
 
-/** 设置「清理缓存」同步清封面内存缓存。 */
-fun clearCoverBitmapCache() = CoverLoader.clear()
+/** 设置「清理缓存」同步清封面内存缓存，返回释放字节。 */
+fun clearCoverBitmapCache(): Long = CoverLoader.clear()
+
+/** 封面内存缓存真实占用（字节, 张数）与上限，缓存页展示。 */
+fun coverCacheStats(): Pair<Long, Int> = CoverLoader.stats()
+
+const val COVER_CACHE_LIMIT_BYTES: Long =
+    CoverLoader.MAX_CACHE_BYTES.toLong()
 
 @Composable
 fun rememberCoverBitmapCached(url: String?): ImageBitmap? {

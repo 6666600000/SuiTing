@@ -126,7 +126,7 @@ internal suspend fun directPlayPlaylist(
                 onNotice("「${playlist.title}」暂无可播放歌曲")
             } else {
                 engine.playQueue(if (shuffle) songs.shuffled() else songs, 0)
-                onNotice("播放「${playlist.title}」${songs.size} 首")
+                onNotice("正在加载「${playlist.title}」${songs.size} 首")
             }
         }
         is KgApiResult.Failure ->
@@ -365,7 +365,7 @@ fun HomePage(
                                     onNotice("每日推荐暂无可播放歌曲")
                                 } else {
                                     engine.playQueue(songs, 0)
-                                    onNotice("播放每日推荐 ${songs.size} 首")
+                                    onNotice("正在加载每日推荐 ${songs.size} 首")
                                 }
                             },
                             onDirectPlay = { playlist ->
@@ -415,11 +415,14 @@ fun HomePage(
                                             engine.playQueue(
                                                 recommendedSongs, index,
                                             )
-                                            onNotice("播放「${song.name}」")
+                                            onNotice("正在加载「${song.name}」")
                                         },
                                         onPlayNext = {
-                                            engine.playNext(listOf(song))
-                                            onNotice("下一首播放「${song.name}」")
+                                            if (engine.playNext(listOf(song)) > 0) {
+                                                onNotice("下一首播放「${song.name}」")
+                                            } else {
+                                                onNotice("这首歌暂不可播放")
+                                            }
                                         },
                                         onOpenArtist = song.singers
                                             .firstOrNull { it.id.isNotEmpty() }
@@ -518,12 +521,13 @@ fun HomePage(
                                                     },
                                                     modifier = Modifier.weight(1f),
                                                     onPlayNext = {
-                                                        engine.playNext(
-                                                            listOf(song),
-                                                        )
-                                                        onNotice(
-                                                            "下一首播放「${song.name}」",
-                                                        )
+                                                        if (engine.playNext(listOf(song)) > 0) {
+                                                            onNotice(
+                                                                "下一首播放「${song.name}」",
+                                                            )
+                                                        } else {
+                                                            onNotice("这首歌暂不可播放")
+                                                        }
                                                     },
                                                 )
                                             }
@@ -557,7 +561,7 @@ fun HomePage(
                                         },
                                         onDirectPlay = {
                                             engine.playQueue(card.songs, 0)
-                                            onNotice("播放「${card.title}」")
+                                            onNotice("正在加载「${card.title}」")
                                         },
                                     )
                                 }
