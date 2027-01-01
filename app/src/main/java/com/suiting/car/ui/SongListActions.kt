@@ -10,7 +10,7 @@ import java.util.Locale
 
 /** car_song_list_actions.dart CarSongSortMode。 */
 enum class SongSortMode(val label: String) {
-    DefaultOrder("默认排序"),
+    DefaultOrder("默认顺序"),
     ByTitle("按歌名"),
     ByArtist("按歌手"),
     ByAlbum("按专辑"),

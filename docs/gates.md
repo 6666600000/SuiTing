@@ -22,3 +22,9 @@
 - 中/低全项落地见 UPDATE_NOTES 0.7.0；登记保留项（IME/手机触控/
   fontScale/cleartext 运行时域名/封面压字/二维码白卡/FM thumb_down
   本地动作/缓存旧档迁移）进 contract.json registeredGaps。
+
+## 批1共享件形态门禁（2027-01-01，本地未推未升版）
+
+- `SharedComponents.kt` 为 pane padding、SettingsCard/Row、AccountCard、toolbtn/tonal大档/Hero按钮/SplitPlayButton、HeroHeader/HeroBar、CanvasMenuItem/QualityMenuItems、CanvasDialogScaffold/ConfirmDialog 的唯一实现；`check_contract.py` 逐件断言定义恰一处且落点正确。
+- 旧件禁用词：`CanvasDropdownMenuItem`、`SectionLabel`、多选底部栏“播放所选”不得以代码形态残留；官方 `DropdownMenuItem`/`SplitButtonLayout` 只许在共享件，`DropdownMenu` 容器只许在 `CanvasOverlay.kt`。
+- pane 统一断言：页面不得 `.padding(32.dp)` 自填、不得纵向 `spacedBy(20.dp)` 自填 pane gap；rail 断言 `railOwner`、指示器 `animateDpAsState`、`selectable` 与 `Role.Tab` 选中语义齐备，二级页不熄灭选中。

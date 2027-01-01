@@ -9,7 +9,10 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
-import io.github.hlcaptain.symbols.material.rounded.vectors.Add
+import io.github.hlcaptain.symbols.material.rounded.vectors.Sync
+import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
+import io.github.hlcaptain.symbols.material.rounded.vectors.Logout
 import io.github.hlcaptain.symbols.material.rounded.vectors.Cloud
 import io.github.hlcaptain.symbols.material.rounded.vectors.Delete
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
@@ -27,7 +30,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,10 +44,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -65,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.data.LibraryStore
@@ -122,13 +121,9 @@ fun LibraryPage(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 24.dp,
-            bottom = 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -152,96 +147,40 @@ fun LibraryPage(
             }
         }
 
-        // 账号卡（头像/昵称/VIP/同步状态/账号管理）
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Row(
-                Modifier.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val avatar = account?.profile?.avatarUrl
-                    ?: account?.prefs?.accountAvatarUrl
-                if (account != null && account.isLoggedIn && !avatar.isNullOrEmpty()) {
-                    CoverImage(
-                        url = avatar,
-                        contentDescription = "头像",
-                        modifier = Modifier.size(64.dp).clip(CircleShape),
-                    )
-                } else {
-                    Surface(
-                        modifier = Modifier.size(64.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            account?.displayName ?: "游客模式",
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (account != null && account.isLoggedIn) {
-                            Spacer(Modifier.width(12.dp))
-                            Surface(
-                                shape = RoundedCornerShape(percent = 50),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                            ) {
-                                Text(
-                                    account.vip?.displayLabel ?: "VIP 状态同步中",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.padding(
-                                        horizontal = 10.dp,
-                                        vertical = 4.dp,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        when {
-                            account == null || !account.isLoggedIn ->
-                                "推荐与歌单可直接听，收藏/云盘需登录"
-                            account.error != null -> account.error!!
-                            account.loading -> "正在同步歌单与收藏…"
-                            else -> "歌单与收藏已同步"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        // 账号卡共享件（M11：acct c-low/28/ava64/vip描边chip/btn-out48）
+        AccountCard(
+            name = account?.displayName ?: "游客模式",
+            subtitle = when {
+                account == null || !account.isLoggedIn ->
+                    "推荐与歌单可直接听，收藏/云盘需登录"
+                account.error != null -> account.error!!
+                account.loading -> "正在同步歌单与收藏…"
+                else -> "歌单与收藏已同步"
+            },
+            avatarUrl = if (account != null && account.isLoggedIn) {
+                account.profile?.avatarUrl ?: account.prefs.accountAvatarUrl
+            } else {
+                null
+            },
+            vipLabel = if (account != null && account.isLoggedIn) {
+                account.vip?.displayLabel ?: "VIP 状态同步中"
+            } else {
+                null
+            },
+            actionLabel = if (account != null && account.isLoggedIn) {
+                "账号管理"
+            } else {
+                "扫码登录"
+            },
+            actionPrimary = account == null || !account.isLoggedIn,
+            onAction = {
                 if (account != null && account.isLoggedIn) {
-                    OutlinedButton(
-                        onClick = { openRoute(ContentRoute(RouteKind.Account)) },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("账号管理", style = MaterialTheme.typography.labelLarge)
-                    }
+                    openRoute(ContentRoute(RouteKind.Account))
                 } else {
-                    Button(
-                        onClick = onOpenLogin,
-                        modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
-                    ) {
-                        Text("扫码登录", style = MaterialTheme.typography.labelLarge)
-                    }
+                    onOpenLogin()
                 }
-            }
-        }
+            },
+        )
 
         // 预览磁贴（3 列，min-height 112）
         val groups = account?.groups
@@ -511,7 +450,10 @@ private fun CollectedPlaylistsPage(
     val created = account?.groups?.created.orEmpty()
     val collected = account?.groups?.collectedPlaylists.orEmpty()
 
-    Column(Modifier.fillMaxSize().padding(32.dp)) {
+    Column(
+        Modifier.fillMaxSize().panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 SecondaryHeader(
@@ -520,23 +462,19 @@ private fun CollectedPlaylistsPage(
                     onBack = onBack,
                 )
             }
-            FilledTonalButton(
+            TonalLargeButton(
+                label = "新建歌单",
+                icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
                 onClick = { creating = true },
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Icon(Symbols.Material.Rounded.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("新建歌单", style = MaterialTheme.typography.labelLarge)
-            }
+            )
         }
-        Spacer(Modifier.height(20.dp))
         when {
             account == null || !account.isLoggedIn ->
-                EmptyState("登录后同步收藏歌单")
+                EmptyState("登录后同步收藏歌单", modifier = Modifier.weight(1f))
             account.loading && created.isEmpty() && collected.isEmpty() ->
-                LoadingState("正在同步歌单…")
+                LoadingState("正在同步歌单…", Modifier.weight(1f))
             account.error != null && created.isEmpty() && collected.isEmpty() ->
-                ErrorState(account.error!!) {
+                ErrorState(account.error!!, Modifier.weight(1f)) {
                     scope.launch { account.refreshAll(manual = true) }
                 }
             created.isEmpty() && collected.isEmpty() &&
@@ -544,11 +482,12 @@ private fun CollectedPlaylistsPage(
                 EmptyState(
                     "自动同步已关闭",
                     "开启「同步歌单与收藏」或在资料库点同步键手动同步",
+                    Modifier.weight(1f),
                 )
             created.isEmpty() && collected.isEmpty() ->
-                EmptyState("暂无歌单，点右上新建")
+                EmptyState("暂无歌单，点右上新建", modifier = Modifier.weight(1f))
             else -> LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
                 contentPadding = PaddingValues(bottom = 32.dp),
             ) {
                 if (created.isNotEmpty()) {
@@ -595,6 +534,7 @@ private fun CollectedPlaylistsPage(
     }
     deleting?.let { playlist ->
         ConfirmDialog(
+            icon = Symbols.Material.Rounded.Filled.Delete,
             title = if (playlist.isCreatedPlaylist) "删除歌单？" else "取消收藏？",
             text = "「${playlist.title}」将从账号中移除。",
             confirmLabel = if (playlist.isCreatedPlaylist) "删除" else "取消收藏",
@@ -686,25 +626,31 @@ private fun CollectedAlbumsPage(
         }
     }
     val albums = account?.groups?.collectedAlbums.orEmpty()
-    Column(Modifier.fillMaxSize().padding(32.dp)) {
+    Column(
+        Modifier.fillMaxSize().panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
+    ) {
         SecondaryHeader(
             title = "收藏专辑",
             subtitle = "${albums.size} 张",
             onBack = onBack,
         )
-        Spacer(Modifier.height(20.dp))
         when {
-            account == null || !account.isLoggedIn -> EmptyState("登录后同步收藏专辑")
-            account.loading && albums.isEmpty() -> LoadingState("正在同步…")
+            account == null || !account.isLoggedIn ->
+                EmptyState("登录后同步收藏专辑", modifier = Modifier.weight(1f))
+            account.loading && albums.isEmpty() ->
+                LoadingState("正在同步…", Modifier.weight(1f))
             account.error != null && albums.isEmpty() ->
-                ErrorState(account.error!!) {
+                ErrorState(account.error!!, Modifier.weight(1f)) {
                     scope.launch { account.refreshAll(manual = true) }
                 }
             albums.isEmpty() && !account.prefs.syncPlaylists -> EmptyState(
                 "自动同步已关闭",
                 "开启「同步歌单与收藏」或在资料库点同步键手动同步",
+                Modifier.weight(1f),
             )
-            albums.isEmpty() -> EmptyState("暂无收藏专辑")
+            albums.isEmpty() ->
+                EmptyState("暂无收藏专辑", modifier = Modifier.weight(1f))
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -767,6 +713,7 @@ private fun CollectedAlbumsPage(
     }
     deleting?.let { album ->
         ConfirmDialog(
+            icon = Symbols.Material.Rounded.Filled.Delete,
             title = "取消收藏？",
             text = "专辑「${album.title}」将从收藏中移除。",
             confirmLabel = "取消收藏",
@@ -877,6 +824,7 @@ private fun RecentPage(
     }
     if (clearing) {
         ConfirmDialog(
+            icon = Symbols.Material.Rounded.Filled.RestartAlt,
             title = "清空最近播放？",
             text = "本机播放记录将被清空，不影响账号收藏。",
             confirmLabel = "清空",
@@ -905,25 +853,31 @@ private fun FollowsPage(
         }
     }
     val follows = account?.follows.orEmpty()
-    Column(Modifier.fillMaxSize().padding(32.dp)) {
+    Column(
+        Modifier.fillMaxSize().panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
+    ) {
         SecondaryHeader(
             title = "关注歌手",
             subtitle = "${follows.size} 位",
             onBack = onBack,
         )
-        Spacer(Modifier.height(20.dp))
         when {
-            account == null || !account.isLoggedIn -> EmptyState("登录后同步关注歌手")
-            account.loading && follows.isEmpty() -> LoadingState("正在同步…")
+            account == null || !account.isLoggedIn ->
+                EmptyState("登录后同步关注歌手", modifier = Modifier.weight(1f))
+            account.loading && follows.isEmpty() ->
+                LoadingState("正在同步…", Modifier.weight(1f))
             account.error != null && follows.isEmpty() ->
-                ErrorState(account.error!!) {
+                ErrorState(account.error!!, Modifier.weight(1f)) {
                     scope.launch { account.refreshAll(manual = true) }
                 }
             follows.isEmpty() && !account.prefs.syncPlaylists -> EmptyState(
                 "自动同步已关闭",
                 "开启「同步歌单与收藏」或在资料库点同步键手动同步",
+                Modifier.weight(1f),
             )
-            follows.isEmpty() -> EmptyState("暂无关注歌手")
+            follows.isEmpty() ->
+                EmptyState("暂无关注歌手", modifier = Modifier.weight(1f))
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -993,121 +947,106 @@ private fun AccountPage(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 24.dp,
-            bottom = 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         SecondaryHeader(title = "账号管理", onBack = onBack)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            account?.displayName ?: "游客模式",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+        // acct + 独立 set-card 两段构图（M11，旧合并单卡已删）
+        AccountCard(
+            name = account?.displayName ?: "游客模式",
+            subtitle = if (account != null && account.isLoggedIn) {
+                "酷狗账号已登录"
+            } else {
+                "游客模式，推荐与歌单可直接听"
+            },
+            avatarUrl = if (account != null && account.isLoggedIn) {
+                account.profile?.avatarUrl ?: account.prefs.accountAvatarUrl
+            } else {
+                null
+            },
+            vipLabel = if (account != null && account.isLoggedIn) {
+                account.vip?.displayLabel ?: "VIP 状态同步中"
+            } else {
+                null
+            },
+        )
+        SettingsCard {
+            if (account != null && account.isLoggedIn) {
+                SettingsSwitchRow(
+                    icon = Symbols.Material.Rounded.Filled.Sync,
+                    title = "同步歌单与收藏",
+                    subtitle = if (!syncEnabled) {
+                        "已关闭自动同步，资料库同步键仍可手动同步"
+                    } else {
+                        account.lastSyncMs?.let {
+                            "上次同步 ${java.text.SimpleDateFormat("HH:mm").format(it)}"
+                        } ?: "进入资料库时同步"
                     },
-                    supportingContent = {
-                        Text(
-                            style = MaterialTheme.typography.bodyMedium,
-                            text = if (account != null && account.isLoggedIn) {
-                                "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
-                            } else {
-                                "游客模式，推荐与歌单可直接听"
-                            },
-                        )
+                    checked = syncEnabled,
+                    onCheckedChange = {
+                        syncEnabled = it
+                        account.prefs.syncPlaylists = it
+                        onNotice("同步歌单与收藏${if (it) "已开" else "已关"}")
+                        if (it) {
+                            scope.launch {
+                                account.refreshAll(manual = true)
+                            }
+                        }
                     },
-                    leadingContent = {
-                        val avatar = account?.profile?.avatarUrl
-                            ?: account?.prefs?.accountAvatarUrl
-                        if (!avatar.isNullOrEmpty() &&
-                            account != null && account.isLoggedIn
+                )
+                SettingsNavRow(
+                    icon = Symbols.Material.Rounded.Filled.Cloud,
+                    title = "云盘",
+                    subtitle = account.cloudCount?.let {
+                        "$it 首 · ${formatBytes(account.cloudInfo?.usedBytes)}"
+                    } ?: "云端歌曲",
+                    value = "查看",
+                    onClick = { openRoute(ContentRoute(RouteKind.Cloud)) },
+                )
+                SettingsRow(
+                    icon = Symbols.Material.Rounded.Filled.Logout,
+                    title = "退出登录",
+                    subtitle = "退出后进入游客模式",
+                    trailing = {
+                        OutlinedButton(
+                            onClick = { loggingOut = true },
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
                         ) {
-                            CoverImage(
-                                url = avatar,
-                                contentDescription = "头像",
-                                modifier = Modifier.size(56.dp).clip(CircleShape),
-                            )
-                        } else {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
+                            Text(
+                                "退出",
+                                style = MaterialTheme.typography.labelLarge,
                             )
                         }
                     },
                 )
-                if (account != null && account.isLoggedIn) {
-                    SettingsSwitchRow(
-                        title = "同步歌单与收藏",
-                        subtitle = if (!syncEnabled) {
-                            "已关闭自动同步，资料库同步键仍可手动同步"
-                        } else {
-                            account.lastSyncMs?.let {
-                                "上次同步 ${java.text.SimpleDateFormat("HH:mm").format(it)}"
-                            } ?: "进入资料库时同步"
-                        },
-                        checked = syncEnabled,
-                        onCheckedChange = {
-                            syncEnabled = it
-                            account.prefs.syncPlaylists = it
-                            onNotice("同步歌单与收藏${if (it) "已开" else "已关"}")
-                            if (it) scope.launch { account.refreshAll(manual = true) }
-                        },
-                    )
-                    SettingsNavRow(
-                        title = "云盘",
-                        subtitle = account.cloudCount?.let {
-                            "$it 首 · ${formatBytes(account.cloudInfo?.usedBytes)}"
-                        } ?: "云端歌曲",
-                        value = "查看",
-                        onClick = { openRoute(ContentRoute(RouteKind.Cloud)) },
-                    )
-                    ListItem(
-                        headlineContent = {
-                            Text("退出登录", style = MaterialTheme.typography.titleMedium)
-                        },
-                        supportingContent = { Text("退出后进入游客模式", style = MaterialTheme.typography.titleMedium) },
-                        trailingContent = {
-                            FilledTonalButton(
-                                onClick = { loggingOut = true },
-                                modifier = Modifier.height(
-                                    Contract.TOUCH_TARGET_MIN_DP.dp,
-                                ),
-                            ) {
-                                Text("退出", style = MaterialTheme.typography.labelLarge)
-                            }
-                        },
-                    )
-                } else {
-                    ListItem(
-                        headlineContent = {
-                            Text("扫码登录", style = MaterialTheme.typography.titleMedium)
-                        },
-                        supportingContent = { Text("同步歌单、收藏与云盘", style = MaterialTheme.typography.titleMedium) },
-                        trailingContent = {
-                            Button(
-                                onClick = onOpenLogin,
-                                modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
-                            ) {
-                                Text("登录", style = MaterialTheme.typography.labelLarge)
-                            }
-                        },
-                    )
-                }
+            } else {
+                SettingsRow(
+                    icon = Symbols.Material.Rounded.Filled.Person,
+                    title = "扫码登录",
+                    subtitle = "同步歌单、收藏与云盘",
+                    trailing = {
+                        Button(
+                            onClick = onOpenLogin,
+                            modifier = Modifier.height(
+                                Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
+                            ),
+                        ) {
+                            Text(
+                                "登录",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
     if (loggingOut) {
         ConfirmDialog(
+            icon = Symbols.Material.Rounded.Filled.Logout,
             title = "退出登录？",
             text = "退出后进入游客模式，歌单与收藏不再同步，当前播放不受影响。",
             confirmLabel = "退出登录",

@@ -3,7 +3,7 @@
 // AlertDialog 是物理屏窗口，改为画布内 scrim + 居中弹窗（宽 440、
 // 圆角 extraLarge 28）/ 底部抽屉（宽 SHEET_WIDTH_DP 680、顶圆角 28、
 // 拖拽柄），形态对 v14 .dialog/.sheet/.scrim 稿面。菜单统一
-// CanvasDropdownMenu（圆角 medium 12）+ CanvasDropdownMenuItem
+// CanvasDropdownMenu（宽 300、圆角 medium 12）+ CanvasMenuItem
 // （行高 MENU_ROW_HEIGHT_DP 48）绑定合同，不靠官方默认值漂移。
 // 搜索框统一 CanvasSearchBar：官方 SearchBar + SearchBarDefaults.InputField
 // （锁定 material3 1.5.0 签名：SearchBar(state,inputField,...)、
@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -239,7 +238,11 @@ fun CanvasOverlayHost(state: CanvasOverlayHostState) {
     }
 }
 
-/** 统一菜单：圆角 medium 12 绑定合同（规格07 菜单）。 */
+/**
+ * 统一菜单容器（v15 .popmenu：宽 300、圆角 medium 12、底
+ * surfaceContainer）。行形态唯一实现见 SharedComponents
+ * CanvasMenuItem（M6/M16），旧 CanvasDropdownMenuItem 已删。
+ */
 @Composable
 fun CanvasDropdownMenu(
     expanded: Boolean,
@@ -249,28 +252,10 @@ fun CanvasDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.width(Contract.MENU_WIDTH_DP.dp),
         shape = RoundedCornerShape(Contract.MENU_CORNER_DP.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         content = { content() },
-    )
-}
-
-/** 统一菜单行：行高 MENU_ROW_HEIGHT_DP 48 绑定合同。 */
-@Composable
-fun CanvasDropdownMenuItem(
-    text: @Composable () -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    enabled: Boolean = true,
-) {
-    DropdownMenuItem(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.height(Contract.MENU_ROW_HEIGHT_DP.dp),
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        enabled = enabled,
     )
 }
 

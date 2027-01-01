@@ -14,6 +14,11 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.MoreVert
 import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
+import io.github.hlcaptain.symbols.material.rounded.vectors.Album
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
+import io.github.hlcaptain.symbols.material.rounded.vectors.Person
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
+import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +42,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -183,17 +187,27 @@ private fun StateScaffold(
     title: String,
     subtitle: String?,
     icon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
+    // emptywrap flex1 居中（M21）：有界父级传 fillMaxSize 真居中，
+    // Lazy/滚动父级内容高居中横排，不再纵48顶置。
+    Box(
+        modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 32.dp),
+        Modifier.padding(vertical = 24.dp, horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         icon()
         Text(
             title,
-            style = MaterialTheme.typography.titleLargeEmphasized,
+            style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                fontSize = Contract.STATE_TITLE_FONT_SP.sp,
+                fontWeight = FontWeight.Bold,
+            ),
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (!subtitle.isNullOrEmpty()) {
@@ -205,12 +219,14 @@ private fun StateScaffold(
         }
         action?.invoke()
     }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LoadingState(text: String = "正在加载…") {
+fun LoadingState(text: String = "正在加载…", modifier: Modifier = Modifier) {
     StateScaffold(
+        modifier = modifier,
         title = text,
         subtitle = null,
         icon = {
@@ -228,7 +244,7 @@ fun LoadingState(text: String = "正在加载…") {
 }
 
 @Composable
-fun ErrorState(message: String, onRetry: () -> Unit) {
+fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: () -> Unit) {
     // 错误态标题去原始串：标题只留用户语言，错误码降到副文
     val code = Regex("错误码\\s*(\\S+)").find(message)?.groupValues?.get(1)
     val cleanTitle = message
@@ -236,6 +252,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
         .trim()
         .ifEmpty { "加载失败" }
     StateScaffold(
+        modifier = modifier,
         title = cleanTitle,
         subtitle = if (code != null) {
             "错误码 $code · 播放不受影响，检查网络后重试"
@@ -259,25 +276,19 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
             }
         },
         action = {
-            FilledTonalButton(
+            TonalLargeButton(
+                label = "重新加载",
+                icon = Symbols.Material.Rounded.Filled.Refresh,
                 onClick = onRetry,
-                modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
-            ) {
-                Icon(
-                    Symbols.Material.Rounded.Filled.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("重新加载", style = MaterialTheme.typography.labelLarge)
-            }
+            )
         },
     )
 }
 
 @Composable
-fun EmptyState(text: String, subtitle: String? = null) {
+fun EmptyState(text: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     StateScaffold(
+        modifier = modifier,
         title = text,
         subtitle = subtitle,
         icon = {
@@ -570,42 +581,27 @@ fun SongRow(
                             onDismissRequest = { menuOpen = false },
                         ) {
                             if (onPlayNext != null) {
-                                CanvasDropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "下一首播放",
-                                            style = MaterialTheme.typography
-                                                .labelLarge,
-                                        )
-                                    },
+                                CanvasMenuItem(
+                                    label = "下一首播放",
+                                    icon = Symbols.Material.Rounded.Filled.SkipNext,
                                     onClick = {
                                         menuOpen = false
                                         onPlayNext()
                                     },
                                 )
                             }
-                            CanvasDropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "加入歌单",
-                                        style = MaterialTheme.typography
-                                            .labelLarge,
-                                    )
-                                },
-                                onClick = {
+                            CanvasMenuItem(
+                                    label = "加入歌单",
+                                    icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
+                                    onClick = {
                                     menuOpen = false
                                     addToPlaylistOpen = true
                                 },
                             )
-                            CanvasDropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "收藏到我喜欢",
-                                        style = MaterialTheme.typography
-                                            .labelLarge,
-                                    )
-                                },
-                                onClick = {
+                            CanvasMenuItem(
+                                    label = "收藏到我喜欢",
+                                    icon = Symbols.Material.Rounded.Filled.Favorite,
+                                    onClick = {
                                     menuOpen = false
                                     scope.launch {
                                         onNotice(
@@ -616,14 +612,9 @@ fun SongRow(
                                 },
                             )
                             if (onOpenArtist != null) {
-                                CanvasDropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "查看艺人",
-                                            style = MaterialTheme.typography
-                                                .labelLarge,
-                                        )
-                                    },
+                                CanvasMenuItem(
+                                    label = "查看艺人",
+                                    icon = Symbols.Material.Rounded.Filled.Person,
                                     onClick = {
                                         menuOpen = false
                                         onOpenArtist()
@@ -631,14 +622,9 @@ fun SongRow(
                                 )
                             }
                             if (onOpenAlbum != null) {
-                                CanvasDropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "查看专辑",
-                                            style = MaterialTheme.typography
-                                                .labelLarge,
-                                        )
-                                    },
+                                CanvasMenuItem(
+                                    label = "查看专辑",
+                                    icon = Symbols.Material.Rounded.Filled.Album,
                                     onClick = {
                                         menuOpen = false
                                         onOpenAlbum()
@@ -769,8 +755,9 @@ fun ConnectedTabGroup(
                     }
                 },
                 menuContent = { state ->
-                    CanvasDropdownMenuItem(
-                        text = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelLarge) },
+                    CanvasMenuItem(
+                        label = tab,
+                        selected = index == selectedIndex,
                         onClick = {
                             onSelect(index)
                             state.dismiss()

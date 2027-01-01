@@ -14,10 +14,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -27,7 +25,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.safeDrawing
@@ -48,7 +49,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -57,7 +57,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -261,12 +260,38 @@ fun CarCanvas(content: @Composable () -> Unit) {
     }
 }
 
-private enum class Destination(val label: String, val icon: ImageVector) {
+internal enum class Destination(val label: String, val icon: ImageVector) {
     Home("首页", Symbols.Material.Rounded.Filled.Home),
     Discover("发现", Symbols.Material.Rounded.Filled.Explore),
     Search("搜索", Symbols.Material.Rounded.Filled.Search),
     Library("资料库", Symbols.Material.Rounded.Filled.LibraryMusic),
     Settings("设置", Symbols.Material.Rounded.Filled.Settings),
+}
+
+/**
+ * rail 选中归属（裁决 C14，高12）：二级页保持所属目的地选中，
+ * 恒有一项选中。云盘/收藏/账号→资料库；排行/电台→发现；
+ * 艺人/专辑→来源目的地（设置来源落发现）；歌单/每日/新歌/卡片
+ * 保持来源；歌词/登录不传 route、保持进入前目的地。
+ */
+internal fun railOwner(
+    destination: Destination,
+    routeKind: RouteKind?,
+): Destination = when (routeKind) {
+    null -> destination
+    RouteKind.CollectedPlaylists, RouteKind.CollectedAlbums,
+    RouteKind.Cloud, RouteKind.Recent, RouteKind.Follows,
+    RouteKind.Account -> Destination.Library
+    RouteKind.RankList, RouteKind.Rank, RouteKind.Radio,
+    RouteKind.FmStation, RouteKind.PersonalFm -> Destination.Discover
+    RouteKind.Artist, RouteKind.Album ->
+        if (destination == Destination.Settings) {
+            Destination.Discover
+        } else {
+            destination
+        }
+    RouteKind.Playlist, RouteKind.Daily, RouteKind.NewSongs,
+    RouteKind.Card -> destination
 }
 
 /**
@@ -386,74 +411,115 @@ private fun ShellContent(
     ) {
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize()) {
-        // v14 .rail：宽80、padding20/0/16、gap12 紧凑顶排；
-        // .railitem 宽72 min-height56、指示器56×32 secondaryContainer、
-        // icon24、label12/600。官方 NavigationRail 默认分布使
-        // item pitch 约84dp（2027-01-01 截图量测），改合同紧凑
-        // 顶排（指示器形态/色角色与官方一致，账号入口在首页页头）。
-        Column(
+        // v15 .rail：宽80、padding20/0/16、gap12 紧凑顶排、无底色
+        // （surface）；.railitem 宽72 min-height56、指示器56×32
+        // secondaryContainer、icon24、label12/600。官方
+        // NavigationRail 默认分布使 item pitch 约84dp（2027-01-01
+        // 截图量测），改合同紧凑顶排（指示器形态/色角色与官方
+        // 一致，账号入口在首页页头）。批1：二级页选中保持所属
+        // 目的地（railOwner，裁决C14）、指示器单件滑移
+        // （defaultSpatialSpec）、selectable 选中语义（高12）。
+        val railSelected = railOwner(destination, currentRoute?.kind)
+        val railMotion = MaterialTheme.motionScheme
+        val indicatorOffset by animateDpAsState(
+            targetValue = (
+                Contract.RAIL_TOP_PADDING_DP +
+                    railSelected.ordinal *
+                    (Contract.RAIL_ITEM_MIN_HEIGHT_DP +
+                        Contract.RAIL_GAP_DP)
+                ).dp,
+            animationSpec = railMotion.defaultSpatialSpec(),
+            label = "railIndicator",
+        )
+        Box(
             Modifier
                 .width(Contract.RAIL_WIDTH_DP.dp)
-                .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(top = Contract.RAIL_TOP_PADDING_DP.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Contract.RAIL_GAP_DP.dp),
+                .fillMaxHeight(),
         ) {
-            Destination.entries.forEach { dest ->
-                val selected = destination == dest && !showLogin &&
-                    !showLyrics && currentRoute == null
-                Column(
-                    Modifier
-                        .width(Contract.RAIL_ITEM_WIDTH_DP.dp)
-                        .heightIn(min = Contract.RAIL_ITEM_MIN_HEIGHT_DP.dp)
-                        .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp))
-                        .clickable {
-                            destinationName = dest.name
-                            showLogin = false
-                            showLyrics = false
-                            routeStack = emptyList()
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = indicatorOffset)
+                    .size(
+                        width = Contract.RAIL_INDICATOR_WIDTH_DP.dp,
+                        height = Contract.RAIL_INDICATOR_HEIGHT_DP.dp,
+                    )
+                    .clip(CircleShape)
+                    .background(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = Contract.RAIL_TOP_PADDING_DP.dp,
+                        bottom = 16.dp,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(
+                    Contract.RAIL_GAP_DP.dp,
+                ),
+            ) {
+                Destination.entries.forEach { dest ->
+                    val selected = railSelected == dest
+                    Column(
                         Modifier
-                            .size(
-                                width = Contract.RAIL_INDICATOR_WIDTH_DP.dp,
-                                height = Contract.RAIL_INDICATOR_HEIGHT_DP.dp,
+                            .width(Contract.RAIL_ITEM_WIDTH_DP.dp)
+                            .heightIn(
+                                min = Contract.RAIL_ITEM_MIN_HEIGHT_DP.dp,
                             )
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    androidx.compose.ui.graphics.Color.Transparent
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
+                            .clip(
+                                RoundedCornerShape(
+                                    Contract.SHAPE_LARGE_DP.dp,
+                                ),
+                            )
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                            ) {
+                                destinationName = dest.name
+                                showLogin = false
+                                showLyrics = false
+                                routeStack = emptyList()
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(
-                            dest.icon,
-                            contentDescription = dest.label,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
+                        Box(
+                            Modifier.size(
+                                width = Contract.RAIL_INDICATOR_WIDTH_DP.dp,
+                                height =
+                                    Contract.RAIL_INDICATOR_HEIGHT_DP.dp,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                dest.icon,
+                                contentDescription = dest.label,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme
+                                        .onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                },
+                                modifier = Modifier.size(
+                                    Contract.ICON_SIZE_DP.dp,
+                                ),
+                            )
+                        }
+                        Text(
+                            dest.label,
+                            style = MaterialTheme.typography.labelMedium
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onSurface
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
                         )
                     }
-                    Text(
-                        dest.label,
-                        style = MaterialTheme.typography.labelMedium
-                            .copy(fontWeight = FontWeight.SemiBold),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
                 }
             }
         }

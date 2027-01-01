@@ -13,6 +13,7 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.FormatSize
 import io.github.hlcaptain.symbols.material.rounded.vectors.Add
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
@@ -133,8 +134,8 @@ fun LyricPage(
     }
 
     Column(
-        Modifier.fillMaxSize().padding(start = 28.dp, end = 32.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         // 页头 .pane-head：返回 tonal large 56 + 歌名 24/歌手 + 翻译/调节
         Row(
@@ -195,25 +196,27 @@ fun LyricPage(
                         modifier = Modifier.size(28.dp),
                     )
                 }
-                CanvasDropdownMenu(expanded = tuneMenu, onDismissRequest = { tuneMenu = false }) {
-                    listOf(0.7f, 0.85f, 1.0f, 1.15f, 1.3f, 1.5f).forEach { scale ->
-                        CanvasDropdownMenuItem(
-                            text = {
-                                Text(
-                                    style = MaterialTheme.typography.labelLarge,
-                                    text = "字号 ${(scale * 100).toInt()}%" +
-                                        if (scale == fontScale) "（当前）" else "",
-                                )
-                            },
-                            onClick = {
-                                tuneMenu = false
-                                fontScale = scale
-                                prefs.lyricFontScale = scale
-                                onNotice("歌词字号 ${(scale * 100).toInt()}%")
-                            },
-                            modifier = Modifier.height(Contract.MENU_ROW_HEIGHT_DP.dp),
-                        )
-                    }
+                CanvasDropdownMenu(
+                    expanded = tuneMenu,
+                    onDismissRequest = { tuneMenu = false },
+                ) {
+                    listOf(0.7f, 0.85f, 1.0f, 1.15f, 1.3f, 1.5f)
+                        .forEach { scale ->
+                            CanvasMenuItem(
+                                label = "字号 ${(scale * 100).toInt()}%",
+                                icon = Symbols.Material.Rounded.Filled
+                                    .FormatSize,
+                                selected = scale == fontScale,
+                                onClick = {
+                                    tuneMenu = false
+                                    fontScale = scale
+                                    prefs.lyricFontScale = scale
+                                    onNotice(
+                                        "歌词字号 ${(scale * 100).toInt()}%",
+                                    )
+                                },
+                            )
+                        }
                 }
             }
         }
@@ -223,18 +226,21 @@ fun LyricPage(
                 song == null -> EmptyState(
                     text = "还没有播放歌曲",
                     subtitle = "在首页或搜索选一首歌，这里显示歌词",
+                    modifier = Modifier.fillMaxSize(),
                 )
                 state.lyricStatus == LyricStatus.Loading && lines.isEmpty() ->
-                    LoadingState("正在加载歌词…")
+                    LoadingState("正在加载歌词…", Modifier.fillMaxSize())
                 state.lyricStatus == LyricStatus.Error && lines.isEmpty() ->
                     ErrorState(
                         message = state.lyricError?.let { "歌词加载失败：$it" }
                             ?: "歌词加载失败",
+                        modifier = Modifier.fillMaxSize(),
                         onRetry = { engine.retryLyric() },
                     )
                 lines.isEmpty() -> EmptyState(
                     text = "纯音乐，请欣赏",
                     subtitle = "这首歌没有歌词",
+                    modifier = Modifier.fillMaxSize(),
                 )
                 else -> LazyColumn(
                     state = listState,
@@ -326,49 +332,42 @@ fun LyricPage(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(
+            ToolButton(
+                icon = Symbols.Material.Rounded.Filled.Remove,
+                label = "歌词偏移 ${formatOffset(state.lyricOffsetMs)}",
                 onClick = {
                     engine.setLyricOffsetMs(
                         state.lyricOffsetMs - Contract.LYRIC_OFFSET_STEP_MS,
                     )
-                    onNotice("歌词偏移 ${formatOffset(engine.state.value.lyricOffsetMs)}")
+                    onNotice(
+                        "歌词偏移 " +
+                            formatOffset(engine.state.value.lyricOffsetMs),
+                    )
                 },
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Icon(Symbols.Material.Rounded.Filled.Remove, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("歌词偏移 ${formatOffset(state.lyricOffsetMs)}", style = MaterialTheme.typography.bodyMedium)
-            }
+            )
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(
+            ToolButton(
+                icon = Symbols.Material.Rounded.Filled.RestartAlt,
+                label = "重置",
                 onClick = {
                     engine.setLyricOffsetMs(0L)
                     onNotice("歌词偏移已重置")
                 },
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Icon(
-                    Symbols.Material.Rounded.Filled.RestartAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("重置", style = MaterialTheme.typography.bodyMedium)
-            }
+            )
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(
+            ToolButton(
+                icon = Symbols.Material.Rounded.Filled.Add,
+                label = "+0.5s",
                 onClick = {
                     engine.setLyricOffsetMs(
                         state.lyricOffsetMs + Contract.LYRIC_OFFSET_STEP_MS,
                     )
-                    onNotice("歌词偏移 ${formatOffset(engine.state.value.lyricOffsetMs)}")
+                    onNotice(
+                        "歌词偏移 " +
+                            formatOffset(engine.state.value.lyricOffsetMs),
+                    )
                 },
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-            ) {
-                Icon(Symbols.Material.Rounded.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("+0.5s", style = MaterialTheme.typography.bodyMedium)
-            }
+            )
         }
     }
 }

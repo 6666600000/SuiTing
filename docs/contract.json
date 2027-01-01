@@ -86,7 +86,16 @@
     "QUICK_SUBTITLE_FONT_SP": 13,
     "RAIL_ITEM_WIDTH_DP": 72,
     "DISCOVER_PLAYLIST_COVER_HEIGHT_DP": 130,
-    "HERO_TITLE_FONT_SP": 40
+    "HERO_TITLE_FONT_SP": 40,
+    "PANE_PADDING_VERTICAL_DP": 24,
+    "PANE_GAP_DP": 16,
+    "HERO_HEIGHT_COMPACT_DP": 220,
+    "HERO_HEIGHT_MULTISELECT_DP": 200,
+    "TONAL_LARGE_BUTTON_HEIGHT_DP": 52,
+    "SETTINGS_ROW_MIN_HEIGHT_DP": 64,
+    "ACCOUNT_AVATAR_DP": 64,
+    "MENU_WIDTH_DP": 300,
+    "STATE_TITLE_FONT_SP": 20
   },
   "shapeLadderDp": [
     4,
@@ -205,12 +214,6 @@
   "hardcodedDpExceptions": [
     {
       "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
-      "value": 48,
-      "count": 1,
-      "reason": "empty/error state vertical padding"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/ContentCommon.kt",
       "value": 44,
       "count": 1,
       "reason": "song-row rank number column width"
@@ -218,8 +221,8 @@
     {
       "file": "app/src/main/java/com/suiting/car/ui/DetailPages.kt",
       "value": 96,
-      "count": 2,
-      "reason": "rank category cover 96; multi-select bottom content padding 96"
+      "count": 1,
+      "reason": "rank category cover 96"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/DetailPages.kt",
@@ -241,21 +244,9 @@
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
-      "value": 64,
-      "count": 2,
-      "reason": "account header avatar / placeholder 64"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
       "value": 96,
       "count": 1,
       "reason": "followed artist avatar 96"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",
-      "value": 56,
-      "count": 1,
-      "reason": "guest/account row avatar 56"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/LibrarySheets.kt",
@@ -324,12 +315,6 @@
       "reason": "update notes scroll height; settings search max-width 320; theme/cache ButtonGroup width 320"
     },
     {
-      "file": "app/src/main/java/com/suiting/car/ui/SongListScaffold.kt",
-      "value": 96,
-      "count": 1,
-      "reason": "multi-select bottom content padding 96"
-    },
-    {
       "file": "app/src/main/java/com/suiting/car/ui/PlayerPane.kt",
       "value": 74,
       "count": 1,
@@ -340,6 +325,12 @@
       "value": 80,
       "count": 1,
       "reason": "HeroScrim gradient startY 80dp (v15 .hero::before transparent 60% approx start)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/DetailPages.kt",
+      "value": 200,
+      "count": 1,
+      "reason": "artist herobar btngroup width 200 (two tabs)"
     }
   ],
   "shapeFull": "full = CircleShape / RoundedCornerShape(percent=50), official full tier; code must use CircleShape or percent=50, no 999dp literal",
@@ -406,7 +397,8 @@
     },
     "menu": {
       "cornerDp": 12,
-      "rowHeightDp": 48
+      "rowHeightDp": 48,
+      "widthDp": 300
     },
     "dialog": {
       "widthDp": 440,
@@ -479,14 +471,48 @@
     "hero": {
       "widthDp": 756,
       "heightDp": 252,
+      "compactHeightDp": 220,
+      "multiselectHeightDp": 200,
       "cornerDp": 28,
-      "source": "裁决C6 pane内756宽四角28（pane 816-28-32=756），非通栏"
+      "source": "裁决C6 pane内756宽四角28（pane 816-28-32=756），非通栏；艺人/专辑220、多选200屏面内联"
     },
     "shapeUsage": {
       "largeCardDp": 28,
       "tileAndPlaylistCoverDp": 20,
       "cardDp": 16,
       "source": "裁决C8 大卡28/磁贴封面20/Card16"
+    },
+    "pane": {
+      "paddingDp": [
+        24,
+        32,
+        24,
+        28
+      ],
+      "gapDp": 16,
+      "source": "v15 .pane padding:24px 32px 24px 28px;gap:16"
+    },
+    "settingsCard": {
+      "cornerDp": 28,
+      "paddingDp": 8,
+      "rowMinHeightDp": 64,
+      "iconBoxDp": 48,
+      "source": "v15 .set-card c-low/28/padding8 + .srow min64/ic48（裁决C8）"
+    },
+    "accountCard": {
+      "cornerDp": 28,
+      "avatarDp": 64,
+      "paddingDp": [
+        20,
+        24
+      ],
+      "source": "v15 .acct c-low/28/padding20-24/ava64 tertiaryContainer"
+    },
+    "herobar": {
+      "overlapDp": 28,
+      "paddingHorizontalDp": 24,
+      "gapDp": 12,
+      "source": "v15 .herobar margin-top:-28;padding:0 24px;gap:12"
     }
   },
   "typography": {
@@ -579,7 +605,8 @@
       "start": 24
     },
     "panePaddingHorizontalDp": 32,
-    "panePaddingVerticalDp": 24
+    "panePaddingVerticalDp": 24,
+    "paneGapDp": 16
   },
   "railOwnership": {
     "rule": "二级页保持所属目的地选中",

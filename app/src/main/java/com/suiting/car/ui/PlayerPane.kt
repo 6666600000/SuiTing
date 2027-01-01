@@ -17,7 +17,6 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
 import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
 import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
 import io.github.hlcaptain.symbols.material.rounded.vectors.DragHandle
-import io.github.hlcaptain.symbols.material.rounded.vectors.Check
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import android.graphics.BitmapFactory
 import androidx.compose.animation.Crossfade
@@ -88,7 +87,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.suiting.car.kugou.api.AudioQuality
 import com.suiting.car.player.PlayMode
 import com.suiting.car.player.PlayerEngine
 import io.github.hlcaptain.symbols.Symbols
@@ -365,56 +363,20 @@ fun PlayerPane(
                         expanded = qualityMenu,
                         onDismissRequest = { qualityMenu = false },
                     ) {
-                        CanvasDropdownMenuItem(
-                            text = {
-                                Text(
-                                    "自动（无损优先）",
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            leadingIcon = if (state.qualityAuto) {
-                                {
-                                    Icon(
-                                        Symbols.Material.Rounded.Filled.Check,
-                                        contentDescription = "当前档",
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
+                        QualityMenuItems(
+                            current = state.quality,
+                            auto = state.qualityAuto,
+                            onSelectAuto = {
                                 qualityMenu = false
                                 engine.setQualityAuto(true)
-                                onNotice("音质切到自动（无损优先逐档降）")
+                                onNotice("音质切到自动（按网络）")
+                            },
+                            onSelect = { quality ->
+                                qualityMenu = false
+                                engine.setQuality(quality)
+                                onNotice("音质切到${quality.label}")
                             },
                         )
-                        AudioQuality.entries.forEach { quality ->
-                            CanvasDropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "${quality.label} ${quality.badge}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                },
-                                leadingIcon = if (
-                                    !state.qualityAuto && quality == state.quality
-                                ) {
-                                    {
-                                        Icon(
-                                            Symbols.Material.Rounded.Filled.Check,
-                                            contentDescription = "当前档",
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    qualityMenu = false
-                                    engine.setQuality(quality)
-                                    onNotice("音质切到${quality.label}")
-                                },
-                            )
-                        }
                     }
                 }
                 ToolTile(

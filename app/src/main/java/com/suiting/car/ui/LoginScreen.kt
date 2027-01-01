@@ -4,6 +4,7 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Person
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.CheckCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
@@ -25,11 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
@@ -53,7 +51,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.net.HttpURLConnection
 import java.net.URL
@@ -132,12 +129,7 @@ fun LoginScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 24.dp,
-            bottom = 24.dp,
-        ),
+        modifier = modifier.fillMaxSize().panePadding(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(
@@ -304,15 +296,21 @@ private fun MobileLoginDialog(
         }
     }
 
-    CanvasAlertDialog(onDismiss = onDismiss) {
-        Column(
-            Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                "手机号登录",
-                style = MaterialTheme.typography.titleLargeEmphasized,
-            )
+    CanvasDialogScaffold(
+        icon = Symbols.Material.Rounded.Filled.Person,
+        title = "手机号登录",
+        onDismiss = onDismiss,
+        dismissLabel = "取消",
+        confirmLabel = if (accounts.isEmpty()) {
+            if (busy) "登录中…" else "登录"
+        } else {
+            null
+        },
+        confirmEnabled = mobile.length >= 11 &&
+            code.isNotEmpty() && !busy,
+        onConfirm = { doLogin() },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (accounts.isEmpty()) {
                     OutlinedTextField(
                         value = mobile,
@@ -392,38 +390,6 @@ private fun MobileLoginDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.height(
-                        Contract.TOUCH_TARGET_MIN_DP.dp,
-                    ),
-                ) {
-                    Text(
-                        "取消",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                if (accounts.isEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = { doLogin() },
-                        enabled = mobile.length >= 11 &&
-                            code.isNotEmpty() && !busy,
-                        modifier = Modifier.height(
-                            Contract.TOUCH_TARGET_MIN_DP.dp,
-                        ),
-                    ) {
-                        Text(
-                            if (busy) "登录中…" else "登录",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
         }
     }
 }

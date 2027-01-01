@@ -204,6 +204,28 @@ object Contract {
     /** 详情 Hero 标题 40/800（.hero .ht h3，left32 bottom28）。 */
     const val HERO_TITLE_FONT_SP = 40
 
+    // 批1 共享件数值（v15 .pane/.hero/.set-card/.acct/.popmenu 屏面）
+    /** pane 纵向内边距 24 / 子项 gap 16（.pane padding 24/32/24/28、gap:16）。 */
+    const val PANE_PADDING_VERTICAL_DP = 24
+    const val PANE_GAP_DP = 16
+
+    /** Hero 高档：艺人/专辑 220、多选态 200（屏面内联 height）。 */
+    const val HERO_HEIGHT_COMPACT_DP = 220
+    const val HERO_HEIGHT_MULTISELECT_DP = 200
+
+    /** tonal 大档按钮高 52（裁决 C9：新建/多选/登录/重试）。 */
+    const val TONAL_LARGE_BUTTON_HEIGHT_DP = 52
+
+    /** 设置行 min-height 64（.srow）、账号卡头像 64（.acct .ava）。 */
+    const val SETTINGS_ROW_MIN_HEIGHT_DP = 64
+    const val ACCOUNT_AVATAR_DP = 64
+
+    /** 弹出菜单宽 300（.popmenu width:300）。 */
+    const val MENU_WIDTH_DP = 300
+
+    /** 空/错误态标题 20（状态屏内联 font-size:20px，场景字阶 stateTitle）。 */
+    const val STATE_TITLE_FONT_SP = 20
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

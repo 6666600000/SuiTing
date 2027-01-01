@@ -370,7 +370,7 @@ OFFICIAL_COMPONENT_SPECS = {
     "card": {"cornerDp": 16, "playButtonDp": 48},
     "switch": {"widthDp": 52, "heightDp": 32},
     "slider": {"trackHeightDp": 16},
-    "menu": {"cornerDp": 12, "rowHeightDp": 48},
+    "menu": {"cornerDp": 12, "rowHeightDp": 48, "widthDp": 300},
     "dialog": {"widthDp": 440, "cornerDp": 28},
     "bottomSheet": {
         "widthDp": 680,
@@ -401,8 +401,26 @@ OFFICIAL_COMPONENT_SPECS = {
         "note": "裁决C4：无CSS定义语义钩子，尺寸以此为准；likebtn/playtoggle/tog为JS钩子，mrow/qhead/loadshape/dialog/dacts/foot同为语义钩子",
     },
     "hero": {
-        "widthDp": 756, "heightDp": 252, "cornerDp": 28,
-        "source": "裁决C6 pane内756宽四角28（pane 816-28-32=756），非通栏",
+        "widthDp": 756, "heightDp": 252, "compactHeightDp": 220,
+        "multiselectHeightDp": 200, "cornerDp": 28,
+        "source": "裁决C6 pane内756宽四角28（pane 816-28-32=756），非通栏；艺人/专辑220、多选200屏面内联",
+    },
+    "pane": {
+        "paddingDp": [24, 32, 24, 28], "gapDp": 16,
+        "source": "v15 .pane padding:24px 32px 24px 28px;gap:16",
+    },
+    "settingsCard": {
+        "cornerDp": 28, "paddingDp": 8, "rowMinHeightDp": 64,
+        "iconBoxDp": 48,
+        "source": "v15 .set-card c-low/28/padding8 + .srow min64/ic48（裁决C8）",
+    },
+    "accountCard": {
+        "cornerDp": 28, "avatarDp": 64, "paddingDp": [20, 24],
+        "source": "v15 .acct c-low/28/padding20-24/ava64 tertiaryContainer",
+    },
+    "herobar": {
+        "overlapDp": 28, "paddingHorizontalDp": 24, "gapDp": 12,
+        "source": "v15 .herobar margin-top:-28;padding:0 24px;gap:12",
     },
     "shapeUsage": {
         "largeCardDp": 28, "tileAndPlaylistCoverDp": 20, "cardDp": 16,
@@ -456,6 +474,9 @@ if spacing.get("playerPaddingDp") != {
     fail.append(f"spacing.playerPaddingDp {spacing.get('playerPaddingDp')} != contract 28/4/24/24")
 if spacing.get("panePaddingHorizontalDp") != 32:
     fail.append("spacing.panePaddingHorizontalDp != 32")
+if spacing.get("panePaddingVerticalDp") != 24 \
+        or spacing.get("paneGapDp") != 16:
+    fail.append("spacing pane vertical/gap != 24/16 (批1 pane统一)")
 if "CircleShape" not in contract.get("shapeFull", ""):
     fail.append("shapeFull must register CircleShape/percent=50")
 if not re.search(r"\bCircleShape\b", all_code):
@@ -531,6 +552,75 @@ if not any("appearance-change mockup rule" in g for g in contract.get("registere
 if "WindowInsets.ime" not in shell_code or "availHeightPx / Contract.CANVAS_HEIGHT_DP" not in shell_code:
     fail.append("CarCanvas must deduct IME inset and cap density by height (IME裁切回归)")
 
+# 批1 形态断言：共享件唯一实现 + 旧自绘件禁用词 + pane/rail/herobar
+# 接线。防同类偏差再生（反复查证批4扩门禁提前到批1共享件）。
+shared_kt = root / "app/src/main/java/com/suiting/car/ui/SharedComponents.kt"
+if shared_kt not in code:
+    fail.append("SharedComponents.kt missing (批1共享件落点)")
+else:
+    shared_code = code[shared_kt]
+    for fn in (
+        "SettingsCard", "SettingsRow", "SettingsSwitchRow",
+        "SettingsNavRow", "AccountCard", "ToolButton",
+        "TonalLargeButton", "HeroTonalButton", "HeroIconButton",
+        "SplitPlayButton", "HeroHeader", "HeroBar", "CanvasMenuItem",
+        "QualityMenuItems", "CanvasDialogScaffold", "ConfirmDialog",
+        "panePadding", "paneContentPadding",
+    ):
+        defs = [
+            rel[f] for f in kt_files
+            if re.search(rf"\bfun (?:Modifier\.)?{fn}\s*\(", code[f])
+        ]
+        if defs != [rel[shared_kt]]:
+            fail.append(
+                f"shared component {fn} must be defined once in "
+                f"SharedComponents.kt, found {defs}"
+            )
+    for token in (
+        "surfaceContainerLow", "SHAPE_EXTRA_LARGE_DP",
+        "SETTINGS_ROW_MIN_HEIGHT_DP", "ACCOUNT_AVATAR_DP",
+        "TONAL_LARGE_BUTTON_HEIGHT_DP", "SplitButtonLayout",
+        "MENU_ROW_HEIGHT_DP", "TOUCH_TARGET_MIN_DP",
+    ):
+        if token not in shared_code:
+            fail.append(f"SharedComponents.kt missing form token {token}")
+# 旧件禁用词：定义与调用都不得残留（注释已剥离，不误伤说明文字）
+for banned in ("CanvasDropdownMenuItem", "SectionLabel"):
+    for f in kt_files:
+        if re.search(rf"\b{banned}\b", code[f]):
+            fail.append(f"{rel[f]}: banned legacy component {banned} (批1已删)")
+# 官方原语只许在共享件/宿主出现：菜单行、分割钮、弹窗宿主
+for primitive, allowed_file in (
+    ("DropdownMenuItem", "SharedComponents.kt"),
+    ("SplitButtonLayout", "SharedComponents.kt"),
+    ("DropdownMenu", "CanvasOverlay.kt"),
+):
+    for f in kt_files:
+        if f.name == allowed_file:
+            continue
+        if re.search(rf"\b{primitive}\s*\(", code[f]):
+            fail.append(
+                f"{rel[f]}: {primitive} outside {allowed_file} "
+                "(共享件唯一实现)"
+            )
+# pane padding/gap 统一：页面不得自填 32 全边或 gap20（N6）
+for f in kt_files:
+    if re.search(r"\.padding\(32\.dp\)", code[f]):
+        fail.append(f"{rel[f]}: .padding(32.dp) pane自填 (用 panePadding)")
+    if re.search(r"verticalArrangement\s*=\s*Arrangement\.spacedBy\(20\.dp\)", code[f]):
+        fail.append(f"{rel[f]}: vertical spacedBy(20.dp) pane gap自填 (合同16)")
+# rail 选中保持+滑移+语义（高12/裁决C14）
+for token in ("railOwner(", "animateDpAsState", "selectable(", "Role.Tab"):
+    if token not in shell_code:
+        fail.append(f"Shell.kt rail missing {token} (选中保持/滑移/语义)")
+if "currentRoute == null" in shell_code and "selected = destination" in shell_code:
+    fail.append("Shell.kt rail selected must not extinguish on subpages")
+# herobar 多选/详情同构：底部悬浮批量栏禁用词
+for f in kt_files:
+    if "播放所选" in code_str[f]:
+        fail.append(f"{rel[f]}: multiselect bottom bar label 播放所选 (M15 herobar)")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -541,5 +631,6 @@ print(
     f"({len(via_default)} viaDefault), seed/style/spec exact, "
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
-    "registeredGaps, sync gate wiring, componentSpecs/typography/spacing"
+    "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
+    "batch1 shared-component form assertions"
 )

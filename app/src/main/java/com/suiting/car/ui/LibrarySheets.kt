@@ -7,9 +7,9 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
-import io.github.hlcaptain.symbols.material.rounded.vectors.Add
 import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,10 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.kugou.SongInfo
@@ -147,14 +143,11 @@ fun AddToPlaylistSheet(
                 }
                 else -> {
                     val editable = account.playlists.filter { it.canEditTracks }
-                    FilledTonalButton(
+                    TonalLargeButton(
+                        label = "新建歌单",
+                        icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
                         onClick = { creating = true },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Icon(Symbols.Material.Rounded.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("新建歌单", style = MaterialTheme.typography.labelLarge)
-                    }
+                    )
                     Spacer(Modifier.height(12.dp))
                     if (editable.isEmpty()) {
                         when {
@@ -243,122 +236,34 @@ fun AddToPlaylistSheet(
     }
 }
 
-/**
- * 通用确认弹窗（画布内 overlay 居中圆角 28 宽 440，安全确认/登出/
- * 清理/删除共用；自查 C 段锚定画布，不再物理屏 AlertDialog）。
- */
-@Composable
-fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    dismissLabel: String = "取消",
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    CanvasAlertDialog(onDismiss = onDismiss) {
-        Column(Modifier.padding(24.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.height(
-                        Contract.TOUCH_TARGET_MIN_DP.dp,
-                    ),
-                ) {
-                    Text(
-                        dismissLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = onConfirm,
-                    modifier = Modifier.height(
-                        Contract.TOUCH_TARGET_MIN_DP.dp,
-                    ),
-                ) {
-                    Text(
-                        confirmLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 新建歌单弹窗（画布内 overlay，收藏列表页用）。 */
+/** 新建歌单弹窗（画布内 overlay，收藏列表页用；弹窗共享件 M17）。 */
 @Composable
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    CanvasAlertDialog(onDismiss = onDismiss) {
-        Column(Modifier.padding(24.dp)) {
-            Text(
-                "新建歌单",
-                style = MaterialTheme.typography.titleLargeEmphasized,
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = {
-                    Text(
-                        "歌单名",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.height(
-                        Contract.TOUCH_TARGET_MIN_DP.dp,
-                    ),
-                ) {
-                    Text(
-                        "取消",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = { onCreate(name) },
-                    enabled = name.isNotBlank(),
-                    modifier = Modifier.height(
-                        Contract.TOUCH_TARGET_MIN_DP.dp,
-                    ),
-                ) {
-                    Text(
-                        "新建",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-        }
+    CanvasDialogScaffold(
+        icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
+        title = "新建歌单",
+        onDismiss = onDismiss,
+        confirmLabel = "新建",
+        confirmEnabled = name.isNotBlank(),
+        onConfirm = { onCreate(name) },
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = {
+                Text(
+                    "歌单名",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -370,59 +275,5 @@ fun formatBytes(bytes: Long?): String {
         bytes >= 1_000_000L -> "%.1f MB".format(bytes / 1_000_000.0)
         bytes >= 1_000L -> "%.1f KB".format(bytes / 1_000.0)
         else -> "$bytes B"
-    }
-}
-
-@Composable
-internal fun SettingsSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    ListItem(
-        headlineContent = {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-        },
-        supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
-        trailingContent = {
-            androidx.compose.material3.Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
-        },
-    )
-}
-
-@Composable
-internal fun SettingsNavRow(
-    title: String,
-    subtitle: String,
-    value: String? = null,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        ListItem(
-            headlineContent = {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            },
-            supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!value.isNullOrEmpty()) {
-                        Text(
-                            value,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Icon(Symbols.Material.Rounded.Filled.ChevronRight, contentDescription = null)
-                }
-            },
-        )
     }
 }

@@ -245,13 +245,8 @@ fun SearchPage(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(
-                start = Contract.PANE_PADDING_START_DP.dp,
-                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-                top = 24.dp,
-                bottom = 24.dp,
-            ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         Text(
             "搜索",
@@ -333,12 +328,15 @@ fun SearchPage(
                         }
                     }
                 }
-                searching -> LoadingState("正在搜索…")
-                searchError != null -> ErrorState(searchError!!) {
+                searching -> LoadingState("正在搜索…", Modifier.fillMaxSize())
+                searchError != null -> ErrorState(
+                    searchError!!,
+                    Modifier.fillMaxSize(),
+                ) {
                     doSearch(searchedKeyword, tab)
                 }
                 searchedKeyword.isEmpty() -> {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp)) {
                         if (history.isNotEmpty()) {
                             item {
                                 Row(

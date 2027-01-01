@@ -1,4 +1,4 @@
-// 批3 详情与二级页。规格：v14 歌单详情屏（通栏 Hero 252 + 浮动操作条）、
+// 批3 详情与二级页。规格：v15 歌单详情屏（pane内 Hero 756×252 + herobar）、
 // 排行榜屏（名次 tertiary 强调前三）、电台屏（私人 FM 宽卡 + 主题电台网格）、
 // 艺人屏（Hero + 热门/专辑）、专辑屏（Hero + 曲目序号）；
 // 定位/排序/多选矩阵照 KuPlay 规则（歌单类三者都有，其余定位+多选）。
@@ -10,13 +10,19 @@ import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
+import io.github.hlcaptain.symbols.material.rounded.vectors.SelectAll
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
+import io.github.hlcaptain.symbols.material.rounded.vectors.MyLocation
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
+import io.github.hlcaptain.symbols.material.rounded.vectors.Close
+import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.ThumbDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,22 +33,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,12 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.ArtistAlbum
 import com.suiting.car.kugou.ArtistDetail
 import com.suiting.car.kugou.FmClassGroup
@@ -179,6 +173,7 @@ private fun PlaylistDetailPage(
         heroKicker = "歌单",
         showFilter = true,
         extraActionLabel = "收藏歌单",
+        extraActionIcon = Symbols.Material.Rounded.Filled.Favorite,
         onExtraAction = {
             scope.launch {
                 onNotice(
@@ -608,8 +603,10 @@ private fun AlbumPage(
         onNotice = onNotice,
         openRoute = openRoute,
         heroKicker = "专辑",
+        heroHeightDp = Contract.HERO_HEIGHT_COMPACT_DP,
         showNumbers = true,
         extraActionLabel = "收藏专辑",
+        extraActionIcon = Symbols.Material.Rounded.Filled.Favorite,
         onExtraAction = {
             scope.launch {
                 onNotice(
@@ -664,10 +661,7 @@ private fun RankListPage(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            horizontal = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            vertical = 24.dp,
-        ),
+        contentPadding = paneContentPadding(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { SecondaryHeader(title = "排行榜", onBack = onBack) }
@@ -891,8 +885,12 @@ internal fun RadioPage(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = if (embedded) {
+            paneContentPadding(topDp = Contract.PANE_GAP_DP)
+        } else {
+            paneContentPadding()
+        },
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         // 发现页电台页签嵌入时不重复页头（自查 B 段四页签）
         if (!embedded) {
@@ -926,95 +924,48 @@ internal fun RadioPage(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    // SplitButton（v14 电台屏，自查 C 段）：主「开始收听」
+                    // SplitButton 共享件（批1）：主「开始收听」
                     // + 侧 thumb_down。thumb_down 真实动作=本地不喜欢当前
                     // 曲并切下一首（原版核心无 FM 不喜欢写接口，不编造
                     // 服务端反馈；无播放时明示）。
-                    SplitButtonLayout(
-                        leadingButton = {
-                            SplitButtonDefaults.LeadingButton(
-                                onClick = {
-                                    scope.launch {
-                                        onNotice("正在为你选歌…")
-                                        when (val r = runCatching {
-                                            ContentApi.personalFm(
-                                                engine.kgClientRef,
-                                            )
-                                        }.getOrNull()) {
-                                            is KgApiResult.Success -> {
-                                                if (r.value.isEmpty()) {
-                                                    onNotice("私人 FM 暂无推荐")
-                                                } else {
-                                                    engine.playQueue(r.value, 0)
-                                                    onNotice("开始收听私人 FM")
-                                                }
-                                            }
-                                            is KgApiResult.Failure -> onNotice(
-                                                "私人 FM 加载失败 " +
-                                                    "错误码 ${r.errorCode ?: r.status}",
-                                            )
-                                            null -> onNotice(
-                                                "私人 FM 加载失败，检查网络后重试",
-                                            )
+                    SplitPlayButton(
+                        label = "开始收听",
+                        trailingIcon = Symbols.Material.Rounded.Filled
+                            .ThumbDown,
+                        trailingDescription = "不喜欢当前曲",
+                        onPlay = {
+                            scope.launch {
+                                onNotice("正在为你选歌…")
+                                when (val r = runCatching {
+                                    ContentApi.personalFm(
+                                        engine.kgClientRef,
+                                    )
+                                }.getOrNull()) {
+                                    is KgApiResult.Success -> {
+                                        if (r.value.isEmpty()) {
+                                            onNotice("私人 FM 暂无推荐")
+                                        } else {
+                                            engine.playQueue(r.value, 0)
+                                            onNotice("开始收听私人 FM")
                                         }
                                     }
-                                },
-                                modifier = Modifier.height(
-                                    Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
-                                ),
-                                shapes = SplitButtonDefaults
-                                    .leadingButtonShapesFor(
-                                        Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
-                                    ),
-                                contentPadding = SplitButtonDefaults
-                                    .leadingButtonContentPaddingFor(
-                                        Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
-                                    ),
-                            ) {
-                                Icon(
-                                    Symbols.Material.Rounded.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(
-                                        Contract.ICON_SIZE_DP.dp,
-                                    ),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "开始收听",
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
+                                    is KgApiResult.Failure -> onNotice(
+                                        "私人 FM 加载失败 " +
+                                            "错误码 ${r.errorCode ?: r.status}",
+                                    )
+                                    null -> onNotice(
+                                        "私人 FM 加载失败，检查网络后重试",
+                                    )
+                                }
                             }
                         },
-                        trailingButton = {
-                            SplitButtonDefaults.TrailingButton(
-                                onClick = {
-                                    val current = engine.state.value.current
-                                    if (current == null) {
-                                        onNotice("先开始收听，再滑掉不喜欢的")
-                                    } else {
-                                        onNotice("不喜欢「${current.name}」，切下一首")
-                                        engine.next()
-                                    }
-                                },
-                                modifier = Modifier.height(
-                                    Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
-                                ),
-                                shapes = SplitButtonDefaults
-                                    .trailingButtonShapesFor(
-                                        Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
-                                    ),
-                                contentPadding = SplitButtonDefaults
-                                    .trailingButtonContentPaddingFor(
-                                        Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
-                                    ),
-                            ) {
-                                Icon(
-                                    Symbols.Material.Rounded.Filled.ThumbDown,
-                                    contentDescription = "不喜欢当前曲",
-                                    modifier = Modifier.size(
-                                        Contract.ICON_SIZE_DP.dp,
-                                    ),
-                                )
+                        onTrailing = {
+                            val current = engine.state.value.current
+                            if (current == null) {
+                                onNotice("先开始收听，再滑掉不喜欢的")
+                            } else {
+                                onNotice("不喜欢「${current.name}」，切下一首")
+                                engine.next()
                             }
                         },
                     )
@@ -1202,379 +1153,87 @@ private fun ArtistPage(
     }
 
     val artist = detail
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = if (selecting) 96.dp else 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(Contract.HERO_HEIGHT_DP.dp)
-                        .clip(
-                            RoundedCornerShape(
-                                bottomStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-                                bottomEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
-                            ),
-                        ),
-                ) {
-                    CoverBackdrop(url = artist?.avatarUrl ?: route.coverUrl)
-                    HeroScrim()
-                    Surface(
-                        modifier = Modifier
-                            .padding(20.dp)
-                            .size(Contract.SIDE_BUTTON_DP.dp)
-                            .clickable { onBack() },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.ArrowBack,
-                                contentDescription = "返回",
-                                tint = coverTextColor(),
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
-                    Column(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 32.dp, vertical = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            "歌手",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.14.em,
-                            ),
-                            color = coverTextColor(0.9f),
-                        )
-                        Text(
-                            artist?.name?.takeIf { it.isNotEmpty() } ?: route.title,
-                            style = MaterialTheme.typography.headlineLargeEmphasized
-                            .copy(
-                                fontSize = Contract.HERO_TITLE_FONT_SP.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                            color = coverTextColor(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val meta = listOfNotNull(
-                            "已关注".takeIf { isFollowed },
-                            "${albums.size} 张专辑".takeIf { albums.isNotEmpty() },
-                            "${hotSongs.size} 首热门".takeIf { hotSongs.isNotEmpty() },
-                            artist?.birthday?.takeIf { it.isNotEmpty() },
-                        ).joinToString(" · ")
-                        if (meta.isNotEmpty()) {
-                            Text(
-                                meta,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = coverTextColor(0.92f),
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                Row(
-                    Modifier.padding(horizontal = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = {
-                            if (hotSongs.isEmpty()) {
-                                onNotice("暂无热门歌曲")
-                            } else {
-                                engine.playQueue(hotSongs, 0)
-                                onNotice("播放热门 ${hotSongs.size} 首")
-                            }
-                        },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Icon(
-                            Symbols.Material.Rounded.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("播放热门", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (hotSongs.isEmpty()) {
-                                onNotice("暂无热门歌曲")
-                            } else {
-                                engine.playQueue(hotSongs.shuffled(), 0)
-                                onNotice("随机播放热门")
-                            }
-                        },
-                        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("随机", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (tab == "hot" && !selecting) {
-                        TextButton(
-                            onClick = {
-                                val index = locateCurrentIndex(
-                                    hotSongs,
-                                    playerState.current?.hash,
-                                )
-                                if (index < 0) {
-                                    onNotice("当前播放不在此列表")
-                                } else {
-                                    scope.launch {
-                                        listState.animateScrollToItem(index + 3)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                        ) {
-                            Text("定位", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        TextButton(
-                            onClick = { applySelection(selection.enter()) },
-                            enabled = hotSongs.isNotEmpty(),
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                        ) {
-                            Text("多选", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+    val selectedSongs = selection.selectedSongs(hotSongs)
+    var addToPlaylistOpen by rememberSaveable { mutableStateOf(false) }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = paneContentPadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
+    ) {
+        item {
+            // 艺人 Hero 220 pane 内四角 28（M22）；多选态 Hero200
+            // close + 已选 N 首（M15 同构）。
+            val meta = listOfNotNull(
+                "已关注".takeIf { isFollowed },
+                "${albums.size} 张专辑".takeIf { albums.isNotEmpty() },
+                "${hotSongs.size} 首热门".takeIf { hotSongs.isNotEmpty() },
+                artist?.birthday?.takeIf { it.isNotEmpty() },
+            ).joinToString(" · ")
+            HeroHeader(
+                coverUrl = artist?.avatarUrl ?: route.coverUrl,
+                kicker = if (selecting) {
+                    "多选模式"
+                } else if (isFollowed) {
+                    "歌手 · 已关注"
+                } else {
+                    "歌手"
+                },
+                title = if (selecting) {
+                    "已选 ${selection.count(hotSongs)} 首"
+                } else {
+                    artist?.name?.takeIf { it.isNotEmpty() } ?: route.title
+                },
+                subtitle = if (selecting) {
+                    "${artist?.name ?: route.title} · 共 ${hotSongs.size} 首"
+                } else {
+                    meta.ifEmpty { null }
+                },
+                onBack = {
                     if (selecting) {
-                        Checkbox(
-                            checked = selection.allSelected(hotSongs),
-                            onCheckedChange = {
-                                applySelection(selection.toggleSelectAll(hotSongs))
-                            },
-                        )
-                        Text("全选", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "已选 ${selection.count(hotSongs)} 首",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            onClick = { applySelection(selection.exit()) },
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                        ) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("完成", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-            item {
-                Row(
-                    Modifier.padding(horizontal = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    listOf("hot" to "热门", "albums" to "专辑").forEach { (key, label) ->
-                        FilterChip(
-                            selected = tab == key,
-                            onClick = { tab = key },
-                            label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-                            leadingIcon = if (tab == key) {
-                                { ChipCheckIcon() }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-            }
-            when {
-                loading -> item { LoadingState() }
-                error != null && hotSongs.isEmpty() && albums.isEmpty() -> item {
-                    ErrorState(error!!) { reloadKey++ }
-                }
-                tab == "albums" -> {
-                    if (albums.isEmpty()) {
-                        item { EmptyState("暂无专辑") }
+                        applySelection(selection.exit())
                     } else {
-                        items(albums.chunked(4)) { rowAlbums ->
-                            Row(
-                                Modifier.padding(horizontal = 32.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                rowAlbums.forEach { album ->
-                                    Column(
-                                        Modifier
-                                            .weight(1f)
-                                            .clickable {
-                                                openRoute(
-                                                    ContentRoute(
-                                                        kind = RouteKind.Album,
-                                                        id = album.id,
-                                                        title = album.name,
-                                                        coverUrl = album.coverUrl,
-                                                        subtitle = album.authorName
-                                                            ?: route.title,
-                                                    ),
-                                                )
-                                            },
-                                    ) {
-                                        CoverImage(
-                                            url = album.coverUrl,
-                                            contentDescription = album.name,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(
-                                                    Contract.PLAYLIST_COVER_HEIGHT_DP.dp,
-                                                )
-                                                .clip(
-                                                    RoundedCornerShape(
-                                                        Contract
-                                                            .SHAPE_LARGE_INCREASED_DP.dp,
-                                                    ),
-                                                ),
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            album.name,
-                                            style = MaterialTheme.typography.titleMediumEmphasized,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val subtitle = listOfNotNull(
-                                            album.publishDate?.take(4)
-                                                ?.takeIf { it.isNotEmpty() },
-                                            album.language?.takeIf { it.isNotEmpty() },
-                                        ).joinToString(" · ")
-                                        if (subtitle.isNotEmpty()) {
-                                            Text(
-                                                subtitle,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme
-                                                    .onSurfaceVariant,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                }
-                                repeat(4 - rowAlbums.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
+                        onBack()
                     }
-                }
-                else -> {
-                    val intro = artist?.introText.orEmpty()
-                    if (intro.isNotEmpty()) {
-                        item {
-                            Text(
-                                intro,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 32.dp),
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (hotSongs.isEmpty()) {
-                        item { EmptyState("暂无热门歌曲") }
-                    } else {
-                        val hotSongKeys = stableSongKeys(hotSongs)
-                        itemsIndexed(
-                            hotSongs,
-                            key = { index, _ -> hotSongKeys[index] },
-                        ) { index, song ->
-                            SongRow(
-                                groupIndex = index,
-                                groupCount = hotSongs.size,
-                                song = song,
-                                isCurrent = song.hash.isNotEmpty() &&
-                                    song.hash == playerState.current?.hash,
-                                isPlaying = playerState.isPlaying,
-                                onClick = {
-                                    engine.playQueue(hotSongs, index)
-                                    onNotice("播放「${song.name}」")
-                                },
-                                modifier = Modifier.padding(horizontal = 32.dp),
-                                selecting = selecting,
-                                selected = selection.isSelected(song),
-                                onToggleSelect = {
-                                    applySelection(selection.toggle(song))
-                                },
-                                onPlayNext = {
-                                    engine.playNext(listOf(song))
-                                    onNotice("下一首播放「${song.name}」")
-                                },
-                                onOpenAlbum = song.albumId
-                                    .takeIf { it.isNotEmpty() && it != "0" }
-                                    ?.let { albumId ->
-                                        {
-                                            openRoute(
-                                                ContentRoute(
-                                                    kind = RouteKind.Album,
-                                                    id = albumId,
-                                                    title = song.albumName,
-                                                    coverUrl = song.image
-                                                        .takeIf { it.isNotEmpty() },
-                                                    subtitle = song.singer,
-                                                ),
-                                            )
-                                        }
-                                    },
-                            )
-                        }
-                    }
-                }
-            }
+                },
+                heightDp = if (selecting) {
+                    Contract.HERO_HEIGHT_MULTISELECT_DP
+                } else {
+                    Contract.HERO_HEIGHT_COMPACT_DP
+                },
+                backIcon = if (selecting) {
+                    Symbols.Material.Rounded.Filled.Close
+                } else {
+                    Symbols.Material.Rounded.Filled.ArrowBack
+                },
+                backDescription = if (selecting) "退出多选" else "返回",
+            )
         }
-        var addToPlaylistOpen by rememberSaveable { mutableStateOf(false) }
-        if (selecting) {
-            val selectedSongs = selection.selectedSongs(hotSongs)
-            val account = LocalAccount.current
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 16.dp),
-                shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 8.dp,
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+        item {
+            if (selecting) {
+                HeroBar(
+                    contentHeightDp = Contract.TONAL_LARGE_BUTTON_HEIGHT_DP,
                 ) {
-                    FilledTonalButton(
+                    TonalLargeButton(
+                        label = "下一首播放",
+                        icon = Symbols.Material.Rounded.Filled.SkipNext,
+                        enabled = selectedSongs.isNotEmpty(),
                         onClick = {
                             engine.playNext(selectedSongs)
                             onNotice("已加入下一首 ${selectedSongs.size} 首")
                             applySelection(selection.exit())
                         },
+                    )
+                    TonalLargeButton(
+                        label = "加入歌单",
+                        icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
                         enabled = selectedSongs.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("下一首", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    FilledTonalButton(
                         onClick = { addToPlaylistOpen = true },
+                    )
+                    TonalLargeButton(
+                        label = "收藏",
+                        icon = Symbols.Material.Rounded.Filled.Favorite,
                         enabled = selectedSongs.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("加入歌单", style = MaterialTheme.typography.labelLarge)
-                    }
-                    FilledTonalButton(
                         onClick = {
                             scope.launch {
                                 onNotice(
@@ -1584,37 +1243,269 @@ private fun ArtistPage(
                                 applySelection(selection.exit())
                             }
                         },
-                        enabled = selectedSongs.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("收藏", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Button(
-                        onClick = {
-                            engine.playQueue(selectedSongs, 0)
-                            onNotice("播放所选 ${selectedSongs.size} 首")
-                            applySelection(selection.exit())
+                    )
+                    Spacer(Modifier.weight(1f))
+                    ToolButton(
+                        icon = Symbols.Material.Rounded.Filled.SelectAll,
+                        label = if (selection.allSelected(hotSongs)) {
+                            "取消全选"
+                        } else {
+                            "全选"
                         },
-                        enabled = selectedSongs.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                    ) {
-                        Text("播放所选", style = MaterialTheme.typography.bodyMedium)
+                        selected = selection.allSelected(hotSongs),
+                        onClick = {
+                            applySelection(
+                                selection.toggleSelectAll(hotSongs),
+                            )
+                        },
+                    )
+                }
+            } else {
+                // herobar（M22）：SplitButton 播放热门 + 已关注
+                // tonal56（真关注态才明示，写接口缺口登记不做假钮）
+                // + btngroup 热门/专辑同条（相似歌手无接口登记省略）
+                // + 定位/多选 toolbtn。
+                HeroBar {
+                    SplitPlayButton(
+                        label = "播放热门",
+                        onPlay = {
+                            if (hotSongs.isEmpty()) {
+                                onNotice("暂无热门歌曲")
+                            } else {
+                                engine.playQueue(hotSongs, 0)
+                                onNotice("播放热门 ${hotSongs.size} 首")
+                            }
+                        },
+                        onTrailing = {
+                            if (hotSongs.isEmpty()) {
+                                onNotice("暂无热门歌曲")
+                            } else {
+                                engine.playQueue(hotSongs.shuffled(), 0)
+                                onNotice("随机播放热门")
+                            }
+                        },
+                    )
+                    if (isFollowed) {
+                        HeroTonalButton(
+                            label = "已关注",
+                            icon = Symbols.Material.Rounded.Filled.Check,
+                            onClick = {
+                                onNotice("已关注该歌手（取关接口未接入）")
+                            },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    ConnectedTabGroup(
+                        tabs = listOf("热门", "专辑"),
+                        selectedIndex = if (tab == "albums") 1 else 0,
+                        onSelect = { index ->
+                            tab = if (index == 1) "albums" else "hot"
+                        },
+                        modifier = Modifier.width(200.dp),
+                    )
+                    if (tab == "hot") {
+                        ToolButton(
+                            icon = Symbols.Material.Rounded.Filled
+                                .MyLocation,
+                            label = "定位",
+                            onClick = {
+                                val index = locateCurrentIndex(
+                                    hotSongs,
+                                    playerState.current?.hash,
+                                )
+                                if (index < 0) {
+                                    onNotice("当前播放不在此列表")
+                                } else {
+                                    scope.launch {
+                                        listState.animateScrollToItem(
+                                            index + 2,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        ToolButton(
+                            icon = Symbols.Material.Rounded.Filled
+                                .Checklist,
+                            label = "多选",
+                            enabled = hotSongs.isNotEmpty(),
+                            onClick = {
+                                applySelection(selection.enter())
+                            },
+                        )
                     }
                 }
             }
         }
-        if (addToPlaylistOpen) {
-            AddToPlaylistSheet(
-                songs = selection.selectedSongs(hotSongs),
-                onDismiss = {
-                    addToPlaylistOpen = false
-                    applySelection(selection.exit())
-                },
-            )
+        when {
+            loading -> item { LoadingState() }
+            error != null && hotSongs.isEmpty() && albums.isEmpty() -> item {
+                ErrorState(error!!) { reloadKey++ }
+            }
+            tab == "albums" -> {
+                if (albums.isEmpty()) {
+                    item { EmptyState("暂无专辑") }
+                } else {
+                    items(albums.chunked(4)) { rowAlbums ->
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(16.dp),
+                        ) {
+                            rowAlbums.forEach { album ->
+                                Column(
+                                    Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            openRoute(
+                                                ContentRoute(
+                                                    kind = RouteKind.Album,
+                                                    id = album.id,
+                                                    title = album.name,
+                                                    coverUrl = album.coverUrl,
+                                                    subtitle =
+                                                        album.authorName
+                                                            ?: route.title,
+                                                ),
+                                            )
+                                        },
+                                ) {
+                                    CoverImage(
+                                        url = album.coverUrl,
+                                        contentDescription = album.name,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(
+                                                Contract
+                                                    .PLAYLIST_COVER_HEIGHT_DP
+                                                    .dp,
+                                            )
+                                            .clip(
+                                                RoundedCornerShape(
+                                                    Contract
+                                                        .SHAPE_LARGE_INCREASED_DP
+                                                        .dp,
+                                                ),
+                                            ),
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        album.name,
+                                        style = MaterialTheme.typography
+                                            .titleMediumEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val subtitle = listOfNotNull(
+                                        album.publishDate?.take(4)
+                                            ?.takeIf { it.isNotEmpty() },
+                                        album.language
+                                            ?.takeIf { it.isNotEmpty() },
+                                    ).joinToString(" · ")
+                                    if (subtitle.isNotEmpty()) {
+                                        Text(
+                                            subtitle,
+                                            style = MaterialTheme.typography
+                                                .bodyMedium,
+                                            color = MaterialTheme.colorScheme
+                                                .onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(4 - rowAlbums.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                val intro = artist?.introText.orEmpty()
+                if (intro.isNotEmpty()) {
+                    item {
+                        Text(
+                            intro,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (hotSongs.isEmpty()) {
+                    item { EmptyState("暂无热门歌曲") }
+                } else {
+                    // glist gap2 分段组（pane gap16 只隔 Hero/herobar/简介）
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            hotSongs.forEachIndexed { index, song ->
+                                SongRow(
+                                    groupIndex = index,
+                                    groupCount = hotSongs.size,
+                                    song = song,
+                                    isCurrent = song.hash.isNotEmpty() &&
+                                        song.hash ==
+                                        playerState.current?.hash,
+                                    isPlaying = playerState.isPlaying,
+                                    onClick = {
+                                        engine.playQueue(hotSongs, index)
+                                        onNotice("播放「${song.name}」")
+                                    },
+                                    selecting = selecting,
+                                    selected = selection.isSelected(song),
+                                    onToggleSelect = {
+                                        applySelection(
+                                            selection.toggle(song),
+                                        )
+                                    },
+                                    onPlayNext = {
+                                        engine.playNext(listOf(song))
+                                        onNotice(
+                                            "下一首播放「${song.name}」",
+                                        )
+                                    },
+                                    onOpenAlbum = song.albumId
+                                        .takeIf {
+                                            it.isNotEmpty() && it != "0"
+                                        }
+                                        ?.let { albumId ->
+                                            {
+                                                openRoute(
+                                                    ContentRoute(
+                                                        kind =
+                                                            RouteKind.Album,
+                                                        id = albumId,
+                                                        title =
+                                                            song.albumName,
+                                                        coverUrl = song.image
+                                                            .takeIf {
+                                                                it.isNotEmpty()
+                                                            },
+                                                        subtitle =
+                                                            song.singer,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+    if (addToPlaylistOpen) {
+        AddToPlaylistSheet(
+            songs = selectedSongs,
+            onDismiss = {
+                addToPlaylistOpen = false
+                applySelection(selection.exit())
+            },
+        )
     }
 }

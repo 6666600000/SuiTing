@@ -28,7 +28,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,11 +42,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
@@ -71,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -250,13 +245,10 @@ fun HomePage(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             // .pane padding:24px 32px 24px 28px、gap:16
-            contentPadding = PaddingValues(
-                start = Contract.PANE_PADDING_START_DP.dp,
-                end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-                top = 24.dp,
-                bottom = 24.dp,
+            contentPadding = paneContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(
+                Contract.PANE_GAP_DP.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 // 页头 + account_circle 账号入口（v14；rail 无账号键）
@@ -1205,9 +1197,11 @@ fun DiscoverPage(
             Modifier.padding(
                 start = Contract.PANE_PADDING_START_DP.dp,
                 end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-                top = 24.dp,
+                top = Contract.PANE_PADDING_VERTICAL_DP.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(
+                Contract.PANE_GAP_DP.dp,
+            ),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1313,13 +1307,8 @@ private fun DiscoverPlaylistsTab(
     val scope = rememberCoroutineScope()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 16.dp,
-            bottom = 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = paneContentPadding(topDp = Contract.PANE_GAP_DP),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         item {
             // 全部 + 分组标签（主题/语种/风格/年代/心情/场景，接口下发顺序）
@@ -1406,13 +1395,8 @@ private fun DiscoverAlbumsTab(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 16.dp,
-            bottom = 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = paneContentPadding(topDp = Contract.PANE_GAP_DP),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         item { SectionTitle("新碟上架", showActionIcon = false) }
         when {
@@ -1490,13 +1474,8 @@ private fun DiscoverSingersTab(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 16.dp,
-            bottom = 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = paneContentPadding(topDp = Contract.PANE_GAP_DP),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         item { SectionTitle("热门歌手", showActionIcon = false) }
         when {
@@ -1649,26 +1628,11 @@ private fun FeaturedWideCard(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = onPlay,
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("播放", style = MaterialTheme.typography.bodyMedium)
-                }
-                FilledTonalButton(
-                    onClick = onShuffle,
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Text("随机", style = MaterialTheme.typography.labelLarge)
-                }
-            }
+            SplitPlayButton(
+                label = "播放",
+                onPlay = onPlay,
+                onTrailing = onShuffle,
+            )
         }
     }
 }

@@ -1,0 +1,956 @@
+// 批1 共享件（2027-01-01 反复查证批1）：同组件一处实现全站复用，
+// 旧自绘件删除不留双轨。形态出处 music-md3ex-car-design-v15.html
+// 屏面 CSS（.pane/.set-card/.srow/.acct/.hero/.herobar/.splitbtn/
+// .toolbtn/.btn-tonal/.btn-out/.popmenu/.mrow/.dialog）+ 批0裁决
+// 全B（Hero pane内756四角28、设置卡28/c-low、按钮52 tonal大档）。
+// 官方组件优先：SplitButtonLayout/Switch/Button/DropdownMenuItem
+// 均为锁定 material3 1.5.0（composeBom 2026.11.01）签名，
+// SplitButton 用法与 DetailPages 私人 FM 既有编译用法一致。
+package com.suiting.car.ui
+
+import io.github.hlcaptain.symbols.Symbols
+import io.github.hlcaptain.symbols.material.Filled
+import io.github.hlcaptain.symbols.material.Material
+import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import io.github.hlcaptain.symbols.material.rounded.vectors.AutoMode
+import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
+import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
+import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
+import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
+import io.github.hlcaptain.symbols.material.rounded.vectors.WorkspacePremium
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.suiting.car.kugou.api.AudioQuality
+
+// ---------------------------------------------------------------- pane
+
+/**
+ * 内容窗格内边距唯一实现（v15 .pane padding:24px 32px 24px 28px）。
+ * 页面根 Column 用此 modifier，LazyColumn 用 [paneContentPadding]，
+ * 子项间距统一 [Contract.PANE_GAP_DP]（.pane gap:16），
+ * 不许各页自填 32 全边/gap20（N6）。
+ */
+fun Modifier.panePadding(): Modifier = padding(
+    start = Contract.PANE_PADDING_START_DP.dp,
+    end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+    top = Contract.PANE_PADDING_VERTICAL_DP.dp,
+    bottom = Contract.PANE_PADDING_VERTICAL_DP.dp,
+)
+
+/** LazyColumn 版 pane 内边距；页签嵌入等场景可调 top/bottom，左右恒 28/32。 */
+fun paneContentPadding(
+    topDp: Int = Contract.PANE_PADDING_VERTICAL_DP,
+    bottomDp: Int = Contract.PANE_PADDING_VERTICAL_DP,
+): PaddingValues = PaddingValues(
+    start = Contract.PANE_PADDING_START_DP.dp,
+    end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
+    top = topDp.dp,
+    bottom = bottomDp.dp,
+)
+
+// ---------------------------------------------------------------- 设置系
+
+/** .srow .ic 四色档（ic-a/b/c/d，v15 CSS）。 */
+enum class SettingsIconTone { A, B, C, D }
+
+/**
+ * 设置卡（v15 .set-card：surfaceContainerLow、圆角 extraLarge 28、
+ * padding 8；分区标题卡内 h4 14/700 ls.06em primary padding 12/16/4）。
+ * 旧 SettingsPage 私有 SettingsCard（16/surfaceContainer）与卡外
+ * SectionLabel 已删，全站设置系/账号管理共用这一处（高2）。
+ */
+@Composable
+fun SettingsCard(
+    title: String? = null,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            if (title != null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.06.em,
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 4.dp,
+                    ),
+                )
+            }
+            content()
+        }
+    }
+}
+
+/**
+ * 设置行（v15 .srow：min-height 64、padding 8/16、圆角 large 16、
+ * ic 48×48 圆角 16 四色档、标题 16/600、副 14 onSurfaceVariant、
+ * val 14/700 onSurfaceVariant + chevron）。trailing 槽给
+ * Switch/ButtonGroup/按钮等合同屏面尾件；无 trailing 时按
+ * value/showChevron 渲染 val 形态（N12，不许裸文字尾件）。
+ */
+@Composable
+fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    iconTone: SettingsIconTone = SettingsIconTone.A,
+    value: String? = null,
+    showChevron: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val (iconContainer, iconContent) = when (iconTone) {
+        SettingsIconTone.A -> scheme.secondaryContainer to
+            scheme.onSecondaryContainer
+        SettingsIconTone.B -> scheme.tertiaryContainer to
+            scheme.onTertiaryContainer
+        SettingsIconTone.C -> scheme.errorContainer to
+            scheme.onErrorContainer
+        SettingsIconTone.D -> scheme.surfaceContainerHighest to
+            scheme.onSurface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Contract.SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+            .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable { onClick() }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+            color = iconContainer,
+            contentColor = iconContent,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium
+                    .copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrEmpty()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        when {
+            trailing != null -> trailing()
+            value != null || showChevron -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (!value.isNullOrEmpty()) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodyMedium
+                            .copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                if (showChevron) {
+                    Icon(
+                        Symbols.Material.Rounded.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 设置开关行：SettingsRow + 官方 Switch（52×32 默认档，viaDefault 登记）。 */
+@Composable
+fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    iconTone: SettingsIconTone = SettingsIconTone.A,
+) {
+    SettingsRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        iconTone = iconTone,
+        trailing = {
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        },
+    )
+}
+
+/** 设置导航行：SettingsRow + val 14/700 + chevron（N12）。 */
+@Composable
+fun SettingsNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    value: String? = null,
+    onClick: () -> Unit,
+    iconTone: SettingsIconTone = SettingsIconTone.A,
+) {
+    SettingsRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        iconTone = iconTone,
+        value = value,
+        showChevron = true,
+        onClick = onClick,
+    )
+}
+
+// ---------------------------------------------------------------- 账号卡
+
+/**
+ * 账号卡（v15 .acct：surfaceContainerLow、圆角 28、padding 20/24、
+ * ava 64 tertiaryContainer 首字 24/800、名 22/700 + vip 描边 chip
+ * 高 32 圆角 8 图标 16、副 14、尾 btn-out 48）。有真实头像 URL 时
+ * 头像图替首字（同 64 正圆）；资料库/账号管理共用（M11），
+ * 旧两处自绘账号卡已删。
+ */
+@Composable
+fun AccountCard(
+    name: String,
+    subtitle: String,
+    avatarUrl: String? = null,
+    vipLabel: String? = null,
+    actionLabel: String? = null,
+    actionPrimary: Boolean = false,
+    onAction: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+        color = scheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (!avatarUrl.isNullOrEmpty()) {
+                CoverImage(
+                    url = avatarUrl,
+                    contentDescription = "头像",
+                    modifier = Modifier
+                        .size(Contract.ACCOUNT_AVATAR_DP.dp)
+                        .clip(CircleShape),
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(Contract.ACCOUNT_AVATAR_DP.dp),
+                    shape = CircleShape,
+                    color = scheme.tertiaryContainer,
+                    contentColor = scheme.onTertiaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            name.take(1).ifEmpty { "客" },
+                            style = MaterialTheme.typography.headlineSmall
+                                .copy(fontWeight = FontWeight.ExtraBold),
+                        )
+                    }
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.titleLargeEmphasized
+                            .copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!vipLabel.isNullOrEmpty()) {
+                        Spacer(Modifier.width(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(
+                                Contract.SHAPE_SMALL_DP.dp,
+                            ),
+                            color = scheme.surface,
+                            border = BorderStroke(1.dp, scheme.outlineVariant),
+                            contentColor = scheme.onSurfaceVariant,
+                        ) {
+                            Row(
+                                Modifier
+                                    .height(32.dp)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Symbols.Material.Rounded.Filled
+                                        .WorkspacePremium,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    vipLabel,
+                                    style = MaterialTheme.typography
+                                        .bodyMedium
+                                        .copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (actionLabel != null && onAction != null) {
+                if (actionPrimary) {
+                    Button(
+                        onClick = onAction,
+                        modifier = Modifier.height(
+                            Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
+                        ),
+                    ) {
+                        Text(
+                            actionLabel,
+                            style = MaterialTheme.typography.labelLarge
+                                .copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onAction,
+                        modifier = Modifier.height(
+                            Contract.TOUCH_TARGET_MIN_DP.dp,
+                        ),
+                    ) {
+                        Text(
+                            actionLabel,
+                            style = MaterialTheme.typography.labelLarge
+                                .copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 按钮族
+
+/**
+ * toolbtn（v15 .toolbtn：高 48、padding 0/20、全圆、surfaceContainerHigh
+ * 底 onSurface 字、图标 20、文案 14/700；sel 档 secondaryContainer）。
+ * herobar 定位/排序/多选/全选与歌词偏移工具栏共用，旧 TextButton/
+ * FilledTonalButton 自绘形态已删。
+ */
+@Composable
+fun ToolButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (selected) {
+                scheme.secondaryContainer
+            } else {
+                scheme.surfaceContainerHigh
+            },
+            contentColor = if (selected) {
+                scheme.onSecondaryContainer
+            } else {
+                scheme.onSurface
+            },
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge
+                .copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * tonal 大档按钮（裁决 C9：高 52，.btn-tonal 内联 52 屏面——
+ * 多选三钮/新建歌单/错误重试）。图标 24、文案 14/700。
+ */
+@Composable
+fun TonalLargeButton(
+    label: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(Contract.TONAL_LARGE_BUTTON_HEIGHT_DP.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge
+                .copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * herobar tonal 56 钮（.btn-tonal height:56px 屏面：艺人已关注、
+ * 收藏/加载更多/换一批/清空等 extraAction 文字档）。
+ */
+@Composable
+fun HeroTonalButton(
+    label: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.height(Contract.SPLIT_BUTTON_HEIGHT_DP.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge
+                .copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+        )
+    }
+}
+
+/** herobar likebtn（.iconbtn.tonal.large：56 tonal 图标钮，Q1）。 */
+@Composable
+fun HeroIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(Contract.ICON_BUTTON_LARGE_DP.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+        )
+    }
+}
+
+/**
+ * SplitButton 播放钮（v15 .splitbtn：高 56、主钮图标 24 + 文案 16/700、
+ * 侧钮 shuffle；官方 SplitButtonLayout + SplitButtonDefaults 56 档
+ * shapes/contentPadding）。详情/艺人/专辑 herobar、发现 feat、
+ * 私人 FM 共用，旧 Button+随机文字 tonal 双钮已删（高1/M22）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SplitPlayButton(
+    label: String,
+    onPlay: () -> Unit,
+    onTrailing: () -> Unit,
+    trailingIcon: ImageVector = Symbols.Material.Rounded.Filled.Shuffle,
+    trailingDescription: String = "随机播放",
+    enabled: Boolean = true,
+) {
+    val height = Contract.SPLIT_BUTTON_HEIGHT_DP.dp
+    SplitButtonLayout(
+        leadingButton = {
+            SplitButtonDefaults.LeadingButton(
+                onClick = onPlay,
+                enabled = enabled,
+                modifier = Modifier.height(height),
+                shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
+                contentPadding = SplitButtonDefaults
+                    .leadingButtonContentPaddingFor(height),
+            ) {
+                Icon(
+                    Symbols.Material.Rounded.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleMedium
+                        .copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
+        },
+        trailingButton = {
+            SplitButtonDefaults.TrailingButton(
+                onClick = onTrailing,
+                enabled = enabled,
+                modifier = Modifier.height(height),
+                shapes = SplitButtonDefaults.trailingButtonShapesFor(height),
+                contentPadding = SplitButtonDefaults
+                    .trailingButtonContentPaddingFor(height),
+            ) {
+                Icon(
+                    trailingIcon,
+                    contentDescription = trailingDescription,
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+            }
+        },
+    )
+}
+
+// ---------------------------------------------------------------- Hero
+
+/**
+ * 详情 Hero（裁决 C6：pane 内宽 756 = 816−28−32、四角 28；
+ * 高 252/220/200 三档；back 56 scrim 45% 图标 28 于 20,20；
+ * ht left32 bottom28，kicker 12/700 ls.14em、标题 40/800 单行、
+ * 副 14）。歌单/艺人/专辑/云盘等详情共用，旧通栏仅下两角
+ * 自绘 Hero 已删（高1）。
+ */
+@Composable
+fun HeroHeader(
+    coverUrl: String?,
+    kicker: String?,
+    title: String,
+    subtitle: String?,
+    onBack: () -> Unit,
+    heightDp: Int = Contract.HERO_HEIGHT_DP,
+    backIcon: ImageVector = Symbols.Material.Rounded.Filled.ArrowBack,
+    backDescription: String = "返回",
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp)),
+    ) {
+        CoverBackdrop(url = coverUrl, modifier = Modifier.fillMaxSize())
+        HeroScrim()
+        Surface(
+            modifier = Modifier
+                .padding(20.dp)
+                .size(Contract.SIDE_BUTTON_DP.dp)
+                .clickable { onBack() },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    backIcon,
+                    contentDescription = backDescription,
+                    tint = coverTextColor(),
+                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
+                )
+            }
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 32.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!kicker.isNullOrEmpty()) {
+                Text(
+                    kicker,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.14.em,
+                    ),
+                    color = coverTextColor(0.9f),
+                    maxLines = 1,
+                )
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineLargeEmphasized
+                    .copy(
+                        fontSize = Contract.HERO_TITLE_FONT_SP.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                color = coverTextColor(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrEmpty()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = coverTextColor(0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * herobar（v15 .herobar：无底、margin-top:-28、padding 0/24、gap 12）。
+ * pane gap 16 与 -28 叠加净重叠 Hero 底 12；布局高 = 内容高−28，
+ * 视觉上移 28，下方仍留 pane gap 16 接列表（旧胶囊条 offset
+ * 只移视觉留 28 空档已删，高1）。须紧跟 [HeroHeader] 之后、
+ * 父级间距为 [Contract.PANE_GAP_DP]。
+ */
+@Composable
+fun HeroBar(
+    contentHeightDp: Int = Contract.SPLIT_BUTTON_HEIGHT_DP,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height((contentHeightDp - 28).dp),
+    ) {
+        Row(
+            Modifier
+                .offset(y = (-28).dp)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 菜单行
+
+/**
+ * 菜单行唯一实现（v15 .popmenu/.mrow：行高 48、行图标 24、
+ * 文案 16/600、当前项 check 右端 primary；M6/M16/L8/N17）。
+ * 旧 CanvasDropdownMenuItem（labelLarge 14、无图标、check 位置
+ * 各异）已删；菜单容器见 CanvasDropdownMenu（宽 300 圆角 12）。
+ */
+@Composable
+fun CanvasMenuItem(
+    label: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium
+                    .copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        onClick = onClick,
+        modifier = Modifier
+            .height(Contract.MENU_ROW_HEIGHT_DP.dp)
+            .semantics { this.selected = selected },
+        leadingIcon = when {
+            leadingContent != null -> leadingContent
+            icon != null -> {
+                {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                    )
+                }
+            }
+            else -> null
+        },
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    Symbols.Material.Rounded.Filled.Check,
+                    contentDescription = "当前项",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+            }
+        } else {
+            null
+        },
+        enabled = enabled,
+    )
+}
+
+/**
+ * 音质菜单项（v15 音质选择菜单屏：顺序 无损/高品质 320k/标准 128k/
+ * 自动（按网络），行图标 high_quality/graphic_eq/music_note/
+ * auto_mode，当前档 check 右端）。播放器与设置共用（M6/N17），
+ * 旧两处自绘顺序/文案已删。
+ */
+@Composable
+fun QualityMenuItems(
+    current: AudioQuality,
+    auto: Boolean,
+    onSelectAuto: () -> Unit,
+    onSelect: (AudioQuality) -> Unit,
+) {
+    val tiers = listOf(
+        Triple(
+            AudioQuality.Lossless,
+            "无损",
+            Symbols.Material.Rounded.Filled.HighQuality,
+        ),
+        Triple(
+            AudioQuality.High,
+            "高品质 320k",
+            Symbols.Material.Rounded.Filled.GraphicEq,
+        ),
+        Triple(
+            AudioQuality.Standard,
+            "标准 128k",
+            Symbols.Material.Rounded.Filled.MusicNote,
+        ),
+    )
+    tiers.forEach { (quality, label, icon) ->
+        CanvasMenuItem(
+            label = label,
+            icon = icon,
+            selected = !auto && quality == current,
+            onClick = { onSelect(quality) },
+        )
+    }
+    CanvasMenuItem(
+        label = "自动（按网络）",
+        icon = Symbols.Material.Rounded.Filled.AutoMode,
+        selected = auto,
+        onClick = onSelectAuto,
+    )
+}
+
+// ---------------------------------------------------------------- 弹窗
+
+/**
+ * 弹窗共享件（v15 安全确认弹窗屏 + .dialog 语义钩子：宽 440 圆角 28
+ * 由 CanvasAlertDialog 宿主定，dic 图标 24、标题 22、正文 14、
+ * 动作 btn-out 取消 + primary 继续各高 48 文案 14/700）。
+ * 确认/新建歌单/手机号登录/更新/更新日志共用（M17/O2），
+ * 旧各弹窗自绘标题+TextButton+Button 尾行已删。
+ */
+@Composable
+fun CanvasDialogScaffold(
+    icon: ImageVector,
+    title: String,
+    onDismiss: () -> Unit,
+    dismissLabel: String? = "取消",
+    confirmLabel: String? = null,
+    onConfirm: (() -> Unit)? = null,
+    confirmEnabled: Boolean = true,
+    content: (@Composable () -> Unit)? = null,
+) {
+    CanvasAlertDialog(onDismiss = onDismiss) {
+        Column(
+            Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+            )
+            content?.invoke()
+            if (dismissLabel != null || confirmLabel != null) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    if (dismissLabel != null) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
+                        ) {
+                            Text(
+                                dismissLabel,
+                                style = MaterialTheme.typography.labelLarge
+                                    .copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                    }
+                    if (confirmLabel != null && onConfirm != null) {
+                        if (dismissLabel != null) {
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Button(
+                            onClick = onConfirm,
+                            enabled = confirmEnabled,
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
+                        ) {
+                            Text(
+                                confirmLabel,
+                                style = MaterialTheme.typography.labelLarge
+                                    .copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 通用确认弹窗（安全确认/登出/清理/删除共用，M17）。
+ * icon 按场景传（安全 play_circle、删除 delete、退出 logout…），
+ * 默认 play_circle 对 v15 安全确认屏。
+ */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    dismissLabel: String = "取消",
+    icon: ImageVector = Symbols.Material.Rounded.Filled.PlayCircle,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CanvasDialogScaffold(
+        icon = icon,
+        title = title,
+        onDismiss = onDismiss,
+        dismissLabel = dismissLabel,
+        confirmLabel = confirmLabel,
+        onConfirm = onConfirm,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

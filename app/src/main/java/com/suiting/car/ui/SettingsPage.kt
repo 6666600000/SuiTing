@@ -11,8 +11,29 @@ import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person
+import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
+import io.github.hlcaptain.symbols.material.rounded.vectors.SystemUpdate
+import io.github.hlcaptain.symbols.material.rounded.vectors.Storage
+import io.github.hlcaptain.symbols.material.rounded.vectors.Shield
+import io.github.hlcaptain.symbols.material.rounded.vectors.Schedule
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.Palette
+import io.github.hlcaptain.symbols.material.rounded.vectors.Notifications
+import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
+import io.github.hlcaptain.symbols.material.rounded.vectors.LightMode
+import io.github.hlcaptain.symbols.material.rounded.vectors.Info
+import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
+import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
+import io.github.hlcaptain.symbols.material.rounded.vectors.FormatSize
+import io.github.hlcaptain.symbols.material.rounded.vectors.Folder
+import io.github.hlcaptain.symbols.material.rounded.vectors.ExpandMore
+import io.github.hlcaptain.symbols.material.rounded.vectors.DirectionsCar
+import io.github.hlcaptain.symbols.material.rounded.vectors.Description
+import io.github.hlcaptain.symbols.material.rounded.vectors.DataUsage
+import io.github.hlcaptain.symbols.material.rounded.vectors.Contrast
+import io.github.hlcaptain.symbols.material.rounded.vectors.Colorize
+import io.github.hlcaptain.symbols.material.rounded.vectors.Bluetooth
 import io.github.hlcaptain.symbols.material.rounded.vectors.Search
-import io.github.hlcaptain.symbols.material.rounded.vectors.Check
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -43,7 +64,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -69,12 +89,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.google.gson.JsonParser
 import com.suiting.car.data.PlayerPrefs
-import com.suiting.car.kugou.api.AudioQuality
 import com.suiting.car.player.EqPresets
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.theme.PALETTE_STYLE_OPTIONS
@@ -171,13 +189,9 @@ private fun SettingsScaffold(
     content: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
-            start = Contract.PANE_PADDING_START_DP.dp,
-            end = Contract.PANE_PADDING_HORIZONTAL_DP.dp,
-            top = 24.dp,
-            bottom = 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         if (onBack != null) {
             SecondaryHeader(title = title, onBack = onBack)
@@ -198,24 +212,6 @@ private fun SettingsScaffold(
     }
 }
 
-@Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Contract.CARD_CORNER_DP.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(Modifier.padding(vertical = 8.dp)) { content() }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleLargeEmphasized,
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -277,42 +273,42 @@ private fun SettingsMain(
         ) {
             EmptyState("没有匹配「$query」的设置", subtitle = "换个关键词试试")
         }
-        // 账号行
+        // 账号行（SettingsRow 共享件，ic 图标盒补齐 Q3）
         if (matches("账号", "登录", "游客")) SettingsCard {
-            ListItem(
-                headlineContent = {
-                    Text(
-                        account?.displayName ?: "游客模式",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Person,
+                title = account?.displayName ?: "游客模式",
+                subtitle = if (account != null && account.isLoggedIn) {
+                    "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
+                } else {
+                    "游客模式，收藏/云盘需登录"
                 },
-                supportingContent = {
-                    Text(
-                        style = MaterialTheme.typography.bodyMedium,
-                        text = if (account != null && account.isLoggedIn) {
-                            "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"
-                        } else {
-                            "游客模式，收藏/云盘需登录"
-                        },
-                    )
-                },
-                leadingContent = {
-                    Icon(Symbols.Material.Rounded.Filled.Person, contentDescription = null)
-                },
-                trailingContent = {
+                trailing = {
                     if (account != null && account.isLoggedIn) {
                         OutlinedButton(
-                            onClick = { openRoute(ContentRoute(RouteKind.Account)) },
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                            onClick = {
+                                openRoute(ContentRoute(RouteKind.Account))
+                            },
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
                         ) {
-                            Text("账号管理", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "账号管理",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                         }
                     } else {
                         Button(
                             onClick = onOpenLogin,
-                            modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
+                            modifier = Modifier.height(
+                                Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
+                            ),
                         ) {
-                            Text("扫码登录", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "扫码登录",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                         }
                     }
                 },
@@ -320,15 +316,13 @@ private fun SettingsMain(
         }
 
         if (matches("外观", "深浅色", "动态取色", "种子色", "配色风格")) {
-        SectionLabel("外观")
-        SettingsCard {
-            ListItem(
-                headlineContent = {
-                    Text("深浅色", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = { Text("跟随系统 / 浅色 / 深色", style = MaterialTheme.typography.bodyMedium) },
-                trailingContent = {
-                    // 深浅色 ButtonGroup（v14 设置屏，自查 C 段）
+        SettingsCard(title = "外观") {
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Contrast,
+                title = "深浅色",
+                subtitle = "跟随系统 / 浅色 / 深色",
+                trailing = {
+                    // 深浅色 ButtonGroup（v15 设置屏）
                     val modes = listOf(-1 to "跟随系统", 0 to "浅色", 1 to "深色")
                     ConnectedTabGroup(
                         tabs = modes.map { it.second },
@@ -345,6 +339,7 @@ private fun SettingsMain(
                 },
             )
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.Palette,
                 title = "动态取色",
                 subtitle = "种子取自壁纸，角色映射不变（Android 12+）",
                 checked = theme.dynamicColor,
@@ -353,22 +348,18 @@ private fun SettingsMain(
                     onNotice("动态取色${if (it) "已开" else "已关"}")
                 },
             )
-            ListItem(
-                headlineContent = {
-                    Text("种子色", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = {
-                    Text(
-                        style = MaterialTheme.typography.titleMedium,
-                        text = "${PALETTE_STYLE_OPTIONS.firstOrNull { it.first == theme.paletteStyle }?.second ?: theme.paletteStyle}" +
-                            " · ${theme.colorSpec}",
-                    )
-                },
-                trailingContent = {
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Colorize,
+                title = "种子色",
+                subtitle = "${PALETTE_STYLE_OPTIONS.firstOrNull { it.first == theme.paletteStyle }?.second ?: theme.paletteStyle}" +
+                    " · ${theme.colorSpec}",
+                trailing = {
                     Box {
                         FilledTonalButton(
                             onClick = { seedMenu = true },
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
                         ) {
                             Surface(
                                 modifier = Modifier.size(20.dp),
@@ -377,10 +368,16 @@ private fun SettingsMain(
                             ) {}
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 text = SEED_OPTIONS.firstOrNull {
                                     it.second == theme.seedColorArgb
                                 }?.first ?: "自定义",
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Symbols.Material.Rounded.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         CanvasDropdownMenu(
@@ -388,23 +385,21 @@ private fun SettingsMain(
                             onDismissRequest = { seedMenu = false },
                         ) {
                             SEED_OPTIONS.forEach { (name, argb) ->
-                                CanvasDropdownMenuItem(
-                                    text = { Text(name, style = MaterialTheme.typography.labelLarge) },
-                                    leadingIcon = {
+                                CanvasMenuItem(
+                                    label = name,
+                                    selected = argb == theme.seedColorArgb,
+                                    leadingContent = {
                                         Surface(
                                             modifier = Modifier.size(20.dp),
                                             shape = CircleShape,
                                             color = Color(argb),
                                         ) {}
                                     },
-                                    trailingIcon = if (argb == theme.seedColorArgb) {
-                                        { ChipCheckIcon() }
-                                    } else {
-                                        null
-                                    },
                                     onClick = {
                                         seedMenu = false
-                                        onThemeChange(theme.copy(seedColorArgb = argb))
+                                        onThemeChange(
+                                            theme.copy(seedColorArgb = argb),
+                                        )
                                         onNotice("种子色：$name")
                                     },
                                 )
@@ -413,21 +408,15 @@ private fun SettingsMain(
                     }
                 },
             )
-            ListItem(
-                headlineContent = {
-                    Text("配色风格", style = MaterialTheme.typography.titleMedium)
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Palette,
+                title = "配色风格",
+                subtitle = if (styleSupportsSpec2025(theme.paletteStyle)) {
+                    "色彩规范可选 2021 / 2025"
+                } else {
+                    "保真/内容官方仅支持 SPEC_2021"
                 },
-                supportingContent = {
-                    Text(
-                        style = MaterialTheme.typography.titleMedium,
-                        text = if (styleSupportsSpec2025(theme.paletteStyle)) {
-                            "色彩规范可选 2021 / 2025"
-                        } else {
-                            "保真/内容官方仅支持 SPEC_2021"
-                        },
-                    )
-                },
-                trailingContent = {
+                trailing = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -440,24 +429,32 @@ private fun SettingsMain(
                                 ),
                             ) {
                                 Text(
-                                    style = MaterialTheme.typography.labelLarge,
-                                    text = PALETTE_STYLE_OPTIONS.firstOrNull {
-                                        it.first == theme.paletteStyle
-                                    }?.second ?: theme.paletteStyle,
+                                    style = MaterialTheme.typography
+                                        .labelLarge,
+                                    text = PALETTE_STYLE_OPTIONS
+                                        .firstOrNull {
+                                            it.first == theme.paletteStyle
+                                        }?.second ?: theme.paletteStyle,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Symbols.Material.Rounded.Filled
+                                        .ExpandMore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                             CanvasDropdownMenu(
                                 expanded = styleMenu,
                                 onDismissRequest = { styleMenu = false },
                             ) {
-                                PALETTE_STYLE_OPTIONS.forEach { (name, label) ->
-                                    CanvasDropdownMenuItem(
-                                        text = { Text(label, style = MaterialTheme.typography.labelLarge) },
-                                        trailingIcon = if (name == theme.paletteStyle) {
-                                            { ChipCheckIcon() }
-                                        } else {
-                                            null
-                                        },
+                                PALETTE_STYLE_OPTIONS.forEach {
+                                    (name, label) ->
+                                    CanvasMenuItem(
+                                        label = label,
+                                        icon = Symbols.Material.Rounded
+                                            .Filled.Palette,
+                                        selected = name == theme.paletteStyle,
                                         onClick = {
                                             styleMenu = false
                                             // 色彩规范过滤：保真/内容强制 2021
@@ -474,7 +471,9 @@ private fun SettingsMain(
                                                     colorSpec = spec,
                                                 ),
                                             )
-                                            onNotice("配色风格：$label · $spec")
+                                            onNotice(
+                                                "配色风格：$label · $spec",
+                                            )
                                         },
                                     )
                                 }
@@ -486,11 +485,19 @@ private fun SettingsMain(
                             FilterChip(
                                 selected = theme.colorSpec == spec,
                                 onClick = {
-                                    onThemeChange(theme.copy(colorSpec = spec))
+                                    onThemeChange(
+                                        theme.copy(colorSpec = spec),
+                                    )
                                     onNotice("色彩规范：$spec")
                                 },
                                 enabled = enabled,
-                                label = { Text(spec.removePrefix("SPEC_"), style = MaterialTheme.typography.labelLarge) },
+                                label = {
+                                    Text(
+                                        spec.removePrefix("SPEC_"),
+                                        style = MaterialTheme.typography
+                                            .labelLarge,
+                                    )
+                                },
                                 leadingIcon = if (theme.colorSpec == spec) {
                                     { ChipCheckIcon() }
                                 } else {
@@ -505,9 +512,9 @@ private fun SettingsMain(
 
         }
         if (matches("播放", "自动播放", "常亮", "方向盘", "音质", "均衡器", "歌词", "车机")) {
-        SectionLabel("播放与车机")
-        SettingsCard {
+        SettingsCard(title = "播放与车机") {
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.PlayCircle,
                 title = "启动自动播放",
                 subtitle = "安全确认后继续上次队列",
                 checked = autoPlay,
@@ -519,6 +526,7 @@ private fun SettingsMain(
             )
             if (autoPlay) {
                 SettingsSwitchRow(
+                    icon = Symbols.Material.Rounded.Filled.Shield,
                     title = "安全确认",
                     subtitle = "仅启动自动播放时弹窗确认",
                     checked = autoPlayConfirm,
@@ -530,6 +538,7 @@ private fun SettingsMain(
                 )
             }
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.LightMode,
                 title = "播放时保持屏幕常亮",
                 subtitle = "仅播放中常亮，暂停后交回系统休眠",
                 checked = keepScreen,
@@ -540,6 +549,7 @@ private fun SettingsMain(
                 },
             )
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.DirectionsCar,
                 title = "方向盘与 HUD",
                 subtitle = "Flyme Auto EAS 媒体中心方控与 HUD",
                 checked = playerState.easEnabled,
@@ -548,77 +558,71 @@ private fun SettingsMain(
                     onNotice("方向盘控制${if (it) "已开" else "已关"}")
                 },
             )
-            ListItem(
-                headlineContent = {
-                    Text("播放音质", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = { Text("按账号权益可选，取流失败逐档降", style = MaterialTheme.typography.bodyMedium) },
-                trailingContent = {
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.HighQuality,
+                title = "播放音质",
+                subtitle = "按账号权益可选，取流失败逐档降",
+                trailing = {
                     Box {
                         FilledTonalButton(
                             onClick = { qualityMenu = true },
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                            modifier = Modifier.height(
+                                Contract.TOUCH_TARGET_MIN_DP.dp,
+                            ),
                         ) {
                             Text(
                                 if (playerState.qualityAuto) {
                                     "自动"
                                 } else {
                                     playerState.quality.label
+                                        .removeSuffix("音质")
                                 },
                                 style = MaterialTheme.typography.labelLarge,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Symbols.Material.Rounded.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         CanvasDropdownMenu(
                             expanded = qualityMenu,
                             onDismissRequest = { qualityMenu = false },
                         ) {
-                            CanvasDropdownMenuItem(
-                                text = { Text("自动（无损优先）", style = MaterialTheme.typography.labelLarge) },
-                                trailingIcon = if (playerState.qualityAuto) {
-                                    { ChipCheckIcon() }
-                                } else {
-                                    null
-                                },
-                                onClick = {
+                            QualityMenuItems(
+                                current = playerState.quality,
+                                auto = playerState.qualityAuto,
+                                onSelectAuto = {
                                     qualityMenu = false
                                     engine.setQualityAuto(true)
-                                    onNotice("音质切到自动（无损优先逐档降）")
+                                    onNotice("音质切到自动（按网络）")
+                                },
+                                onSelect = { quality ->
+                                    qualityMenu = false
+                                    engine.setQuality(quality)
+                                    onNotice("音质切到${quality.label}")
                                 },
                             )
-                            AudioQuality.entries.forEach { quality ->
-                                CanvasDropdownMenuItem(
-                                    text = { Text("${quality.label} ${quality.badge}", style = MaterialTheme.typography.labelLarge) },
-                                    trailingIcon = if (
-                                        !playerState.qualityAuto &&
-                                        quality == playerState.quality
-                                    ) {
-                                        { ChipCheckIcon() }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        qualityMenu = false
-                                        engine.setQuality(quality)
-                                        onNotice("音质切到${quality.label}")
-                                    },
-                                )
-                            }
                         }
                     }
                 },
             )
             SettingsNavRow(
-                title = "均衡器",
+                icon = Symbols.Material.Rounded.Filled.GraphicEq,
+                    title = "均衡器",
                 subtitle = "预设与五段竖滑杆",
                 value = prefs.eqPresetName,
                 onClick = { openSub(SettingsSub.Equalizer) },
             )
             SettingsNavRow(
+                icon = Symbols.Material.Rounded.Filled.Bluetooth,
                 title = "车载歌词",
                 subtitle = "蓝牙 / 通知 / HUD 三开关",
                 onClick = { openSub(SettingsSub.CarLyrics) },
             )
             SettingsNavRow(
+                icon = Symbols.Material.Rounded.Filled.Lyrics,
                 title = "歌词设置",
                 subtitle = "字号 / 偏移 / 翻译",
                 value = "调整",
@@ -628,14 +632,15 @@ private fun SettingsMain(
 
         }
         if (matches("存储", "缓存", "关于", "更新")) {
-        SectionLabel("存储与关于")
-        SettingsCard {
+        SettingsCard(title = "存储与关于") {
             SettingsNavRow(
+                icon = Symbols.Material.Rounded.Filled.Storage,
                 title = "存储与缓存",
                 subtitle = "缓存占用 / 清理 / 上限",
                 onClick = { openSub(SettingsSub.Cache) },
             )
             SettingsNavRow(
+                icon = Symbols.Material.Rounded.Filled.Info,
                 title = "关于与更新",
                 subtitle = "手动检查更新，不自动检测",
                 onClick = { openSub(SettingsSub.About) },
@@ -695,6 +700,7 @@ internal fun EqualizerPage(
         } else {
             SettingsCard {
                 SettingsSwitchRow(
+                    icon = Symbols.Material.Rounded.Filled.GraphicEq,
                     title = "均衡器",
                     subtitle = "关闭时平直输出，曲线保留",
                     checked = enabled,
@@ -945,6 +951,7 @@ private fun CarLyricsPage(
     SettingsScaffold("车载歌词", onBack) {
         SettingsCard {
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.Bluetooth,
                 title = "蓝牙歌词",
                 subtitle = "当前行写入标题，提前约 400ms 滚动",
                 checked = state.bluetoothLyrics,
@@ -954,6 +961,7 @@ private fun CarLyricsPage(
                 },
             )
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.Notifications,
                 title = "通知栏歌词",
                 subtitle = "通知副标题显示当前行",
                 checked = state.notificationLyrics,
@@ -963,6 +971,7 @@ private fun CarLyricsPage(
                 },
             )
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.DirectionsCar,
                 title = "HUD 歌词",
                 subtitle = "仪表/HUD 卡片显示当前行",
                 checked = state.hudLyrics,
@@ -972,6 +981,7 @@ private fun CarLyricsPage(
                 },
             )
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.DirectionsCar,
                 title = "方向盘与 HUD",
                 subtitle = "Flyme Auto EAS 媒体中心总开关",
                 checked = state.easEnabled,
@@ -1001,13 +1011,10 @@ private fun LyricSettingsPage(
 
     SettingsScaffold("歌词设置", onBack) {
         SettingsCard {
-            ListItem(
-                headlineContent = {
-                    Text("歌词字号", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = {
-                    Text("${(fontScale * 100).roundToInt()}%（70–150%）", style = MaterialTheme.typography.titleMedium)
-                },
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.FormatSize,
+                title = "歌词字号",
+                subtitle = "${(fontScale * 100).roundToInt()}%（70–150%）",
             )
             Slider(
                 value = fontScale,
@@ -1022,17 +1029,12 @@ private fun LyricSettingsPage(
                 steps = 15,
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
-            ListItem(
-                headlineContent = {
-                    Text("歌词偏移", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = {
-                    Text(
-                        style = MaterialTheme.typography.titleMedium,
-                        text = "全局偏移 %+.1f 秒（正=提前显示，±20 秒）".format(offsetSec),
-                    )
-                },
-                trailingContent = {
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Schedule,
+                title = "歌词偏移",
+                subtitle = "全局偏移 %+.1f 秒（正=提前显示，±20 秒）"
+                    .format(offsetSec),
+                trailing = {
                     TextButton(
                         onClick = {
                             offsetSec = 0f
@@ -1059,6 +1061,7 @@ private fun LyricSettingsPage(
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
             SettingsSwitchRow(
+                icon = Symbols.Material.Rounded.Filled.Translate,
                 title = "歌词翻译",
                 subtitle = "双语歌词显示翻译行",
                 checked = translation,
@@ -1158,21 +1161,15 @@ private fun CachePage(
 
     SettingsScaffold("存储与缓存", onBack) {
         SettingsCard {
-            ListItem(
-                headlineContent = {
-                    Text("缓存占用", style = MaterialTheme.typography.titleMedium)
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Storage,
+                title = "缓存占用",
+                subtitle = if (cacheBytes < 0) {
+                    "正在统计…"
+                } else {
+                    "歌曲与封面缓存 ${formatBytes(cacheBytes)}"
                 },
-                supportingContent = {
-                    Text(
-                        style = MaterialTheme.typography.titleMedium,
-                        text = if (cacheBytes < 0) {
-                            "正在统计…"
-                        } else {
-                            "歌曲与封面缓存 ${formatBytes(cacheBytes)}"
-                        },
-                    )
-                },
-                trailingContent = {
+                trailing = {
                     FilledTonalButton(
                         onClick = { clearing = true },
                         modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
@@ -1181,25 +1178,18 @@ private fun CachePage(
                     }
                 },
             )
-            ListItem(
-                headlineContent = {
-                    Text("缓存位置", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = { Text("车机内部存储", style = MaterialTheme.typography.bodyMedium) },
-                trailingContent = {
-                    Text(
-                        "内部",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Folder,
+                title = "缓存位置",
+                subtitle = "车机内部存储",
+                value = "内部",
+                showChevron = true,
             )
-            ListItem(
-                headlineContent = {
-                    Text("缓存上限", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = { Text("达到后自动清理旧缓存", style = MaterialTheme.typography.bodyMedium) },
-                trailingContent = {
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.DataUsage,
+                title = "缓存上限",
+                subtitle = "达到后自动清理旧缓存",
+                trailing = {
                     // 缓存上限 ButtonGroup 三档（v14 存储屏，自查 C 段）
                     val tiers = listOf(
                         2048 to "2 GB",
@@ -1234,6 +1224,7 @@ private fun CachePage(
     }
     if (clearing) {
         ConfirmDialog(
+            icon = Symbols.Material.Rounded.Filled.Storage,
             title = "清理缓存？",
             text = "将删除歌曲与封面缓存 ${formatBytes(cacheBytes)}，不影响账号与收藏。",
             confirmLabel = "清理",
@@ -1291,18 +1282,16 @@ private fun AboutPage(
 
     SettingsScaffold("关于与更新", onBack) {
         SettingsCard {
-            ListItem(
-                headlineContent = {
-                    Text("随听", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = { Text("版本 $versionName · 车机版 · ${Contract.SLOGAN}", style = MaterialTheme.typography.bodyMedium) },
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.Info,
+                title = "随听",
+                subtitle = "版本 $versionName · 车机版 · ${Contract.SLOGAN}",
             )
-            ListItem(
-                headlineContent = {
-                    Text("检查更新", style = MaterialTheme.typography.titleMedium)
-                },
-                supportingContent = { Text("手动检查，不自动检测", style = MaterialTheme.typography.bodyMedium) },
-                trailingContent = {
+            SettingsRow(
+                icon = Symbols.Material.Rounded.Filled.SystemUpdate,
+                title = "检查更新",
+                subtitle = "手动检查，不自动检测",
+                trailing = {
                     FilledTonalButton(
                         onClick = {
                             if (checking) return@FilledTonalButton
@@ -1364,6 +1353,7 @@ private fun AboutPage(
                 },
             )
             SettingsNavRow(
+                icon = Symbols.Material.Rounded.Filled.Description,
                 title = "更新日志",
                 subtitle = "本版变更",
                 value = "查看",
@@ -1372,101 +1362,57 @@ private fun AboutPage(
         }
     }
     update?.let { info ->
-        CanvasAlertDialog(onDismiss = { update = null }) {
-            Column(Modifier.padding(24.dp)) {
-                Text(
-                    "发现新版本 ${info.tagName}",
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    style = MaterialTheme.typography.bodyMedium,
-                    text = info.notes.ifEmpty { "新版本已发布。" },
-                    modifier = Modifier
-                        .height(320.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        onClick = { update = null },
-                        modifier = Modifier.height(
-                            Contract.TOUCH_TARGET_MIN_DP.dp,
-                        ),
-                    ) {
-                        Text(
-                            "稍后",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val url = info.downloadUrl ?: info.htmlUrl
-                            if (url != null) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url)),
-                                    )
-                                }
-                            }
-                            update = null
-                        },
-                        modifier = Modifier.height(
-                            Contract.TOUCH_TARGET_MIN_DP.dp,
-                        ),
-                    ) {
-                        Text(
-                            "下载更新",
-                            style = MaterialTheme.typography.labelLarge,
+        // 更新弹窗共享件（O2 登记形态：dic + btn-out 稍后 +
+        // primary 下载更新，与确认弹窗同构）
+        CanvasDialogScaffold(
+            icon = Symbols.Material.Rounded.Filled.SystemUpdate,
+            title = "发现新版本 ${info.tagName}",
+            onDismiss = { update = null },
+            dismissLabel = "稍后",
+            confirmLabel = "下载更新",
+            onConfirm = {
+                val url = info.downloadUrl ?: info.htmlUrl
+                if (url != null) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url)),
                         )
                     }
                 }
-            }
+                update = null
+            },
+        ) {
+            Text(
+                style = MaterialTheme.typography.bodyMedium,
+                text = info.notes.ifEmpty { "新版本已发布。" },
+                modifier = Modifier
+                    .height(320.dp)
+                    .verticalScroll(rememberScrollState()),
+            )
         }
     }
     if (showNotes) {
-        CanvasAlertDialog(onDismiss = { showNotes = false }) {
-            Column(Modifier.padding(24.dp)) {
-                Text(
-                    "本版变更 $versionName",
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    style = MaterialTheme.typography.bodyMedium,
-                    text = "自查全修收尾：官方 SearchBar 与 SegmentedListItem " +
-                        "分段圆角组、图标单库实心、emphasized 字阶、" +
-                        "弹窗/底抽屉锚定画布、启动 slogan 整屏、Snackbar " +
-                        "通知、首页快捷入口对合同、排行榜两级、" +
-                        "电台 SplitButton、排序补按时长/按添加时间、" +
-                        "队列拖拽重排、游客整屏、音质自动档、" +
-                        "存储上限三档 ButtonGroup、设置搜索、" +
-                        "cleartext 收窄两域名；动效为 Material Expressive " +
-                        "原生六档（MotionScheme.expressive）。",
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Button(
-                        onClick = { showNotes = false },
-                        modifier = Modifier.height(
-                            Contract.TOUCH_TARGET_MIN_DP.dp,
-                        ),
-                    ) {
-                        Text(
-                            "知道了",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
+        CanvasDialogScaffold(
+            icon = Symbols.Material.Rounded.Filled.Description,
+            title = "本版变更 $versionName",
+            onDismiss = { showNotes = false },
+            dismissLabel = null,
+            confirmLabel = "知道了",
+            onConfirm = { showNotes = false },
+        ) {
+            Text(
+                style = MaterialTheme.typography.bodyMedium,
+                text = "自查全修收尾：官方 SearchBar 与 SegmentedListItem " +
+                    "分段圆角组、图标单库实心、emphasized 字阶、" +
+                    "弹窗/底抽屉锚定画布、启动 slogan 整屏、Snackbar " +
+                    "通知、首页快捷入口对合同、排行榜两级、" +
+                    "电台 SplitButton、排序补按时长/按添加时间、" +
+                    "队列拖拽重排、游客整屏、音质自动档、" +
+                    "存储上限三档 ButtonGroup、设置搜索、" +
+                    "cleartext 收窄两域名；动效为 Material Expressive " +
+                    "原生六档（MotionScheme.expressive）。",
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
         }
     }
 }
