@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,7 @@ import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.Clear
+import io.github.hlcaptain.symbols.material.rounded.vectors.Mic
 import io.github.hlcaptain.symbols.material.rounded.vectors.Search
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -271,6 +273,7 @@ fun CanvasSearchBar(
     onSearch: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    onVoiceClick: (() -> Unit)? = null,
 ) {
     val searchBarState = rememberSearchBarState()
     val textFieldState = rememberTextFieldState(value)
@@ -303,21 +306,42 @@ fun CanvasSearchBar(
                         contentDescription = null,
                     )
                 },
-                trailingIcon = if (value.isNotEmpty()) {
+                // 批2 H7：传 onVoiceClick 时内置 mic48 + close48 并列
+                // （搜索页语音收回框内）；不传参形态与旧版一致
+                // （详情内搜/设置搜索只有 close）。
+                trailingIcon = if (onVoiceClick != null || value.isNotEmpty()) {
                     {
-                        IconButton(
-                            onClick = {
-                                textFieldState.setTextAndPlaceCursorAtEnd("")
-                                onValueChange("")
-                            },
-                            modifier = Modifier.size(
-                                Contract.TOUCH_TARGET_MIN_DP.dp,
-                            ),
-                        ) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.Clear,
-                                contentDescription = "清空",
-                            )
+                        Row {
+                            if (onVoiceClick != null) {
+                                IconButton(
+                                    onClick = onVoiceClick,
+                                    modifier = Modifier.size(
+                                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                                    ),
+                                ) {
+                                    Icon(
+                                        Symbols.Material.Rounded.Filled.Mic,
+                                        contentDescription = "语音搜索",
+                                    )
+                                }
+                            }
+                            if (value.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        textFieldState
+                                            .setTextAndPlaceCursorAtEnd("")
+                                        onValueChange("")
+                                    },
+                                    modifier = Modifier.size(
+                                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                                    ),
+                                ) {
+                                    Icon(
+                                        Symbols.Material.Rounded.Filled.Clear,
+                                        contentDescription = "清空",
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {

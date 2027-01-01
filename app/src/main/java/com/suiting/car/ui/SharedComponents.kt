@@ -24,6 +24,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
 import io.github.hlcaptain.symbols.material.rounded.vectors.WorkspacePremium
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SplitButtonDefaults
@@ -620,6 +623,179 @@ fun SplitPlayButton(
             }
         },
     )
+}
+
+
+// ---------------------------------------------------------------- 快捷卡/精选卡
+
+/** quick/ptile 图标四形状四色档（v15 sh-a/b/c/d，官方 MaterialShapes 映射登记）。 */
+enum class QuickShape { A, B, C, D }
+
+/** 四形状图标盒配色唯一实现：形状 + container/onContainer 角色。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun quickShapeStyle(
+    shape: QuickShape,
+): Triple<androidx.compose.ui.graphics.Shape, androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
+    val scheme = MaterialTheme.colorScheme
+    return when (shape) {
+        QuickShape.A -> Triple(
+            MaterialShapes.Cookie4Sided.toShape(),
+            scheme.secondaryContainer,
+            scheme.onSecondaryContainer,
+        )
+        QuickShape.B -> Triple(
+            MaterialShapes.Clover4Leaf.toShape(),
+            scheme.tertiaryContainer,
+            scheme.onTertiaryContainer,
+        )
+        QuickShape.C -> Triple(
+            MaterialShapes.Heart.toShape(),
+            scheme.errorContainer,
+            scheme.onErrorContainer,
+        )
+        QuickShape.D -> Triple(
+            MaterialShapes.PuffyDiamond.toShape(),
+            scheme.surfaceContainerHighest,
+            scheme.onSurface,
+        )
+    }
+}
+
+/**
+ * 快捷入口卡（v15 .quick：min72、padding12/14、圆角20、ic48 四形状、
+ * b15/700、span13）。首页 quickrow 与资料库云盘/关注歌手共用（批2 H3），
+ * 旧 HomeDiscover 私有 QuickEntry 渲染已删。
+ */
+@Composable
+fun QuickEntryCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    shape: QuickShape,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (iconShape, container, onContainer) = quickShapeStyle(shape)
+    Surface(
+        modifier = modifier
+            .height(Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(Contract.TOUCH_TARGET_MIN_DP.dp)
+                    .clip(iconShape)
+                    .background(container),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = onContainer,
+                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                )
+            }
+            Column {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMediumEmphasized
+                        .copy(
+                            fontSize = Contract.QUICK_TITLE_FONT_SP.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = Contract.QUICK_SUBTITLE_FONT_SP.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 精选横卡（v15 .feat：surfaceContainerLow、圆角28、padding20、gap20；
+ * 封面120 圆角16；标签12/700 ls.12em tertiary、标题22/800、副14）。
+ * 发现编辑精选与电台私人 FM 共用（批2 H5），旧 FeaturedWideCard 与
+ * FM primaryContainer 纵排宽卡已删。trailing 槽放 SplitPlayButton。
+ */
+@Composable
+fun FeatCard(
+    coverUrl: String?,
+    label: String,
+    title: String,
+    subtitle: String?,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onOpen() },
+        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CoverImage(
+                url = coverUrl,
+                contentDescription = title,
+                modifier = Modifier
+                    .size(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                    .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp)),
+            )
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.12.em,
+                    ),
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 1,
+                )
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLargeEmphasized
+                        .copy(fontWeight = FontWeight.ExtraBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            trailing()
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Hero

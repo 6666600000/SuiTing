@@ -9,6 +9,7 @@ import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.Delete
 import io.github.hlcaptain.symbols.material.rounded.vectors.CloudOff
 import io.github.hlcaptain.symbols.material.rounded.vectors.MoreVert
 import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -393,7 +395,11 @@ fun PlaylistCard(
     onDirectPlay: () -> Unit,
     modifier: Modifier = Modifier,
     coverHeightDp: Int = Contract.PLAYLIST_COVER_HEIGHT_DP,
+    subtitleOverride: String? = null,
+    deleteLabel: String? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     Column(modifier.clickable { onOpen() }) {
         Box(
             Modifier
@@ -423,6 +429,41 @@ fun PlaylistCard(
                     )
                 }
             }
+            // 收藏删除入口（批2 H9 登记偏差）：卡右上 more_vert 48
+            // scrim 圆钮 → 菜单，旧卡下挂删除 TextButton 已删。
+            if (deleteLabel != null && onDelete != null) {
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    Surface(
+                        modifier = Modifier
+                            .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                            .clickable { menuOpen = true },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.scrim
+                            .copy(alpha = 0.45f),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Symbols.Material.Rounded.Filled.MoreVert,
+                                contentDescription = "更多操作",
+                                tint = coverTextColor(),
+                            )
+                        }
+                    }
+                    CanvasDropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        CanvasMenuItem(
+                            label = deleteLabel,
+                            icon = Symbols.Material.Rounded.Filled.Delete,
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -431,7 +472,7 @@ fun PlaylistCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val subtitle = listOfNotNull(
+        val subtitle = subtitleOverride ?: listOfNotNull(
             playlist.songCount?.takeIf { it > 0 }?.let { "${it}首" },
             playlist.subtitleWithPlayCount().takeIf { it.isNotEmpty() },
         ).joinToString(" · ")
@@ -474,6 +515,7 @@ fun SongRow(
     onOpenAlbum: (() -> Unit)? = null,
     groupIndex: Int = 0,
     groupCount: Int = 1,
+    showMore: Boolean = true,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var addToPlaylistOpen by remember { mutableStateOf(false) }
@@ -523,6 +565,7 @@ fun SongRow(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.width(44.dp),
                     )
                 }
@@ -563,7 +606,7 @@ fun SongRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (!selecting && !unavailable) {
+                if (showMore && !selecting && !unavailable) {
                     Box {
                         IconButton(
                             onClick = { menuOpen = true },
@@ -747,7 +790,9 @@ fun ConnectedTabGroup(
                         icon = null,
                     ) {
                         Text(
-                            style = MaterialTheme.typography.bodyMedium,
+                            // btngroup 文案 14/700（批2 H4/N10）
+                            style = MaterialTheme.typography.labelLarge
+                                .copy(fontWeight = FontWeight.Bold),
                             text = tab,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

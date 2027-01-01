@@ -226,6 +226,22 @@ object Contract {
     /** 空/错误态标题 20（状态屏内联 font-size:20px，场景字阶 stateTitle）。 */
     const val STATE_TITLE_FONT_SP = 20
 
+    // 批2 逐屏数值（v15 ptile/电台/收藏/云盘屏面，见 contract.json）
+    /** ptile 预览封面/more 盒 52（.ptile .prev 3×52+more52，圆角 8 gap8）。 */
+    const val LIBRARY_TILE_PREVIEW_DP = 52
+
+    /** ptile 副标题 13（.ptile .ph span，与标题 16/700 同行）。 */
+    const val LIBRARY_TILE_SUBTITLE_FONT_SP = 13
+
+    /** 电台/游客网格封面高 140（裁决 C12 radioAndGuest 3 列档）。 */
+    const val RADIO_GUEST_COVER_HEIGHT_DP = 140
+
+    /** 收藏网格封面高 150（裁决 C12 collected 3 列档）。 */
+    const val COLLECTED_COVER_HEIGHT_DP = 150
+
+    /** 云盘 pane-head 内搜 searchbar 宽 300（v15 云盘屏 max300）。 */
+    const val CLOUD_SEARCH_BAR_WIDTH_DP = 300
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

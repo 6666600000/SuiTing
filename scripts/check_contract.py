@@ -383,7 +383,8 @@ OFFICIAL_COMPONENT_SPECS = {
     "sideButtonDp": 56,
     "splash": {
         "blobDp": 120, "iconDp": 64,
-        # 系统 splash 隐身（照 OneBox Neo，用户 2027-01-01 拍板）：
+        
+# 系统 splash 隐身（照 OneBox Neo，用户 2027-01-01 拍板）：
         # 透明图标 + 同 surface 底色，衔接自绘启动页只见一页。
         "systemSplash": {
             "mode": "hidden-transparent-icon (照 OneBox Neo, 用户 2027-01-01 拍板)",
@@ -512,21 +513,19 @@ if "NestedScrollConnection" in content_common:
 home_discover = (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt").read_text()
 if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" not in home_discover:
     fail.append("home carousel must keep horizontal swipe (carouselSwipeTarget)")
-# 轮播大小卡形变门禁（0.7.12）：每卡权重须 animateFloatAsState
-# + expressive spatial 弹簧连续形变（carouselCardWeight +
-# carouselTargetWeight），禁整行滑动/硬跳回退；封面切歌须 Crossfade。
-if "\"carouselCardWeight\"" not in home_discover \
-        or "carouselTargetWeight" not in home_discover \
+# 轮播槽位动画门禁（批2 N1/N2，替代 0.7.12 权重形变）：BoxWithConstraints
+# + 每卡 Animatable x/width 向 carouselSlot 目标形变，width 钳制 ≥0；
+# 旧权重/padding 动画与 carouselSafe* 禁用词不得残留。
+if "carouselSlot" not in home_discover \
+        or "BoxWithConstraints" not in home_discover \
+        or "Animatable" not in home_discover \
+        or "carouselClampWidthDp(widthAnim.value)" not in home_discover \
         or "defaultSpatialSpec" not in home_discover:
-    fail.append("home carousel must morph card weights (carouselCardWeight + carouselTargetWeight + spatial spring)")
-# 轮播弹簧过冲钳制门禁（0.7.14）：spatial 弹簧阻尼<1 过冲负值，
-# gap 未钳制进 padding 抛 IllegalArgumentException 滑动闪退
-# （0.7.13 实机）。weight/padding 必须过 carouselSafe* 钳制，
-# 禁裸 gap.dp / 裸 weight(weight)。
-if "carouselSafeGapDp(gap).dp" not in home_discover \
-        or "carouselSafeWeight(weight)" not in home_discover \
-        or "padding(end = gap.dp)" in home_discover:
-    fail.append("carousel spring values must be clamped (carouselSafeWeight/carouselSafeGapDp), raw gap.dp crashes on overshoot")
+    fail.append("home carousel must use slot animation (carouselSlot + BoxWithConstraints + Animatable + clamp)")
+for banned in ("carouselTargetWeight", "carouselSafeWeight",
+               "carouselSafeGapDp", "carouselCardWeight"):
+    if banned in home_discover:
+        fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
 player_pane = (root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
 if "\"coverCrossfade\"" not in player_pane:
     fail.append("cover switch must crossfade (coverCrossfade), no hard swap")
@@ -634,6 +633,89 @@ for f in kt_files:
         fail.append(f"{rel[f]}: multiselect bottom bar label 播放所选 (M15 herobar)")
 
 
+
+# 批2 形态断言：逐屏新形态 token + 旧形态禁用词（H3/H4/H5/H7/H8/H9/H10）。
+_ui = root / "app/src/main/java/com/suiting/car/ui"
+def _src(name):
+    return raw[_ui / name]
+def _code(name):
+    return code[_ui / name]
+# H3 资料库 ptile + quick + 游客 3 列 140
+_lib = _src("LibraryPage.kt")
+for token in ("LIBRARY_TILE_PREVIEW_DP", "LIBRARY_TILE_SUBTITLE_FONT_SP",
+              "QuickEntryCard", "RADIO_GUEST_COVER_HEIGHT_DP",
+              "chunked(2)", "chunked(3)"):
+    if token not in _lib:
+        fail.append(f"batch2 H3 LibraryPage missing {token}")
+if "chunked(3).forEach { rowTiles" in _lib or ".size(36.dp)" in _lib:
+    fail.append("batch2 H3 legacy 3-col tile / 36dp preview still present")
+# H4 发现标签单行 + 删排行榜钮/重复 secrow + 页签 14/700
+for token in ("animateScrollToItem", "group-$groupName"):
+    if token not in home_discover:
+        fail.append(f"batch2 H4 discover missing {token}")
+if "TagChipRow" in home_discover or 'SectionTitle("编辑精选")' in home_discover:
+    fail.append("batch2 H4 legacy TagChipRow / duplicate 编辑精选 secrow present")
+if 'Text("排行榜", style' in home_discover:
+    fail.append("batch2 H4 discover head rank button must be deleted (home quick kept)")
+_cc = _src("ContentCommon.kt")
+if "labelLarge" not in _cc.split("fun ConnectedTabGroup")[1]:
+    fail.append("batch2 H4 ConnectedTabGroup label must be labelLarge 14/700")
+# H5 电台 FeatCard + 3 列 140，旧 FM 纵排宽卡禁用
+_detail = _src("DetailPages.kt")
+for token in ("FeatCard", "RADIO_GUEST_COVER_HEIGHT_DP", "chunked(3)",
+              "开始收听", "recommended.firstOrNull()?.artworkUrl"):
+    if token not in _detail:
+        fail.append(f"batch2 H5 radio missing {token}")
+if "160.dp" in _detail or "FeaturedWideCard" in home_discover:
+    fail.append("batch2 H5 legacy FM 160 wide card / FeaturedWideCard present")
+_shared = _src("SharedComponents.kt")
+for fn in ("QuickEntryCard", "FeatCard"):
+    defs = [rel[f] for f in kt_files
+            if re.search(rf"\bfun {fn}\s*\(", code[f])]
+    if defs != ["app/src/main/java/com/suiting/car/ui/SharedComponents.kt"]:
+        fail.append(f"batch2 shared {fn} must be defined once in SharedComponents, found {defs}")
+# H7 搜索：删标题/tonal 搜索钮/mic 内置/热搜 chip/单 LazyColumn/历史无单删
+_search = _src("SearchPage.kt")
+for token in ("onVoiceClick", "TrendingUp", "tertiaryContainer",
+              "hotKeywords", "FilledTonalButton"):
+    if token not in _search:
+        fail.append(f"batch2 H7 search missing {token}")
+if 'paneTitleStyle()' in _search or "historyStore.remove" in _search:
+    fail.append("batch2 H7 legacy search title / history single-delete present")
+_overlay = _src("CanvasOverlay.kt")
+if "onVoiceClick" not in _overlay or "Filled.Mic" not in _overlay:
+    fail.append("batch2 H7 CanvasSearchBar must support onVoiceClick mic48")
+# H8 云盘 PaneHead
+_scaffold = _src("SongListScaffold.kt")
+for token in ("SongListHeaderMode", "PaneHead", "CLOUD_SEARCH_BAR_WIDTH_DP"):
+    if token not in _scaffold:
+        fail.append(f"batch2 H8 SongListScaffold missing {token}")
+if "SongListHeaderMode.PaneHead" not in _lib:
+    fail.append("batch2 H8 cloud page must use PaneHead headerMode")
+# H9 收藏 3 列 150 单网格 + 卡右上菜单删除，旧下挂 TextButton/PlaylistGrid 禁用
+for token in ("COLLECTED_COVER_HEIGHT_DP", "subtitleOverride",
+              "deleteLabel", "已收藏", "自建"):
+    if token not in _lib:
+        fail.append(f"batch2 H9 collected missing {token}")
+if "PlaylistGrid" in _lib or 'subtitle = "自建' in _lib:
+    fail.append("batch2 H9 legacy PlaylistGrid / head subtitle present")
+if "Filled.MoreVert" not in _cc or "scrim" not in _cc:
+    fail.append("batch2 H9 PlaylistCard overflow scrim button missing")
+# H10 排行榜单屏三榜 + 更多榜单二级页 + showMore=false
+for token in ("更多榜单", "showMore = false", "飙升", "热歌", "新歌",
+              "ConnectedTabGroup"):
+    if token not in _detail:
+        fail.append(f"batch2 H10 rank missing {token}")
+if "showMore: Boolean = true" not in _cc:
+    fail.append("batch2 H10 SongRow showMore param missing")
+# 批2 登记项齐全（registeredGaps 不许悄悄删）
+for token in ("discover tab group full-width", "radio section rows retained",
+              "personal FM feat cover", "cloud pane-head has no play-all",
+              "collected delete entry", "rank more-ranks",
+              "search history single-item delete", "carousel degenerate"):
+    if not any(token in g for g in contract.get("registeredGaps", [])):
+        fail.append(f"batch2 registeredGaps missing '{token}'")
+
 # 系统 splash 隐身（照 OneBox Neo）：透明图标 + 同 surface 底色双档，
 # 改回桌面图标/种子蓝底即红（2027-01-01 用户拍板，两页闪烁回归防线）
 _res = root / "app/src/main/res"
@@ -680,5 +762,5 @@ print(
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
     "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
-    "batch1 shared-component form assertions"
+    "batch1 shared-component + batch2 per-screen form assertions"
 )

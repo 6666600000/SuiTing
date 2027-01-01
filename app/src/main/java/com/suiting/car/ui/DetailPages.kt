@@ -17,6 +17,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.MyLocation
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import io.github.hlcaptain.symbols.material.rounded.vectors.Close
 import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
+import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.ThumbDown
 import androidx.compose.foundation.clickable
@@ -33,9 +34,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -624,6 +627,12 @@ private fun AlbumPage(
 
 // ---------------------------------------------------------------- 排行榜列表
 
+/**
+ * 排行榜单屏（批2 H10）：pane-head + ConnectedTabGroup 三榜 +
+ * glist 名次行（名次居中、前三 tertiary、SongRow showMore=false）。
+ * 三榜按榜名含飙升/热歌/新歌匹配、兜底前 3，不硬编码 rankId；
+ * 右端 toolbtn 更多榜单 → 原两级列表二级页（登记 registeredGaps）。
+ */
 @Composable
 private fun RankListPage(
     engine: PlayerEngine,
@@ -635,6 +644,14 @@ private fun RankListPage(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var songsByRank by remember {
+        mutableStateOf<Map<Long, List<SongInfo>>>(emptyMap())
+    }
+    var songsLoading by remember { mutableStateOf(false) }
+    var songsError by remember { mutableStateOf<String?>(null) }
+    val playerState by engine.state.collectAsState()
 
     LaunchedEffect(reloadKey) {
         loading = true
@@ -642,11 +659,7 @@ private fun RankListPage(
         when (val r = runCatching {
             ContentApi.rankList(engine.kgClientRef, withSong = 1)
         }.getOrNull()) {
-            is KgApiResult.Success -> {
-                // 两级结构（自查 C 段）：父榜作分区、子榜成卡，
-                // 不再拍平去重丢层级。
-                categories = r.value
-            }
+            is KgApiResult.Success -> categories = r.value
             is KgApiResult.Failure -> {
                 categories = emptyList()
                 error = "排行榜加载失败 错误码 ${r.errorCode ?: r.status}"
@@ -659,52 +672,198 @@ private fun RankListPage(
         loading = false
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = paneContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item { SecondaryHeader(title = "排行榜", onBack = onBack) }
-        when {
-            loading -> item { LoadingState() }
-            error != null -> item { ErrorState(error!!) { reloadKey++ } }
-            categories.isEmpty() -> item { EmptyState("暂无榜单") }
-            else -> {
-                // 两级：父榜分区标题 + 子榜卡片（无子榜父榜本身成卡）
-                categories.forEach { parent ->
-                    val children = parent.children.ifEmpty { listOf(parent) }
-                    if (parent.children.isNotEmpty()) {
-                        item(key = "rank-parent-${parent.rankId}") {
-                            SectionTitle(parent.rankName, showActionIcon = false)
-                        }
-                    }
-                    items(
-                        children.chunked(2),
-                        key = { row -> row.joinToString("-") { "${it.rankId}" } },
-                    ) { rowCategories ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            rowCategories.forEach { category ->
-                                RankCategoryCard(
-                                    category = category,
-                                    onOpen = {
-                                        openRoute(
-                                            ContentRoute(
-                                                kind = RouteKind.Rank,
-                                                id = category.rankId.toString(),
-                                                title = category.rankName,
-                                                coverUrl = category.cardCoverUrl,
-                                                subtitle = category
-                                                    .updateFrequency
-                                                    .takeIf { it.isNotEmpty() },
-                                            ),
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f),
+    // 叶子榜单拍平（父榜分区只在更多榜单二级页保留两级结构）
+    val leaves = categories.flatMap { parent ->
+        parent.children.ifEmpty { listOf(parent) }
+    }
+    val featured = run {
+        val matched = listOf("飙升", "热歌", "新歌").mapNotNull { keyword ->
+            leaves.firstOrNull { it.rankName.contains(keyword) }
+        }.distinctBy { it.rankId }
+        (matched + leaves.filter { leaf ->
+            matched.none { it.rankId == leaf.rankId }
+        }).take(3)
+    }
+    val selected = featured.getOrNull(selectedTab.coerceIn(0, 2))
+    LaunchedEffect(selected?.rankId, reloadKey) {
+        val rank = selected ?: return@LaunchedEffect
+        if (songsByRank.containsKey(rank.rankId)) return@LaunchedEffect
+        songsLoading = true
+        songsError = null
+        when (val r = runCatching {
+            ContentApi.rankAudioAll(engine.kgClientRef, rank.rankId)
+        }.getOrNull()) {
+            is KgApiResult.Success ->
+                songsByRank = songsByRank + (rank.rankId to r.value)
+            is KgApiResult.Failure ->
+                songsError = "榜单加载失败 错误码 ${r.errorCode ?: r.status}"
+            null -> songsError = "榜单加载失败，检查网络后重试"
+        }
+        songsLoading = false
+    }
+
+    if (showAll) {
+        // 更多榜单：原两级列表（父榜分区 + 子榜卡）作二级页保留
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = paneContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                SecondaryHeader(
+                    title = "更多榜单",
+                    onBack = { showAll = false },
+                )
+            }
+            when {
+                loading -> item { LoadingState() }
+                error != null -> item { ErrorState(error!!) { reloadKey++ } }
+                categories.isEmpty() -> item { EmptyState("暂无榜单") }
+                else -> {
+                    categories.forEach { parent ->
+                        val children = parent.children.ifEmpty { listOf(parent) }
+                        if (parent.children.isNotEmpty()) {
+                            item(key = "rank-parent-${parent.rankId}") {
+                                SectionTitle(
+                                    parent.rankName,
+                                    showActionIcon = false,
                                 )
                             }
-                            if (rowCategories.size == 1) {
-                                Spacer(Modifier.weight(1f))
+                        }
+                        items(
+                            children.chunked(2),
+                            key = { row ->
+                                row.joinToString("-") { "${it.rankId}" }
+                            },
+                        ) { rowCategories ->
+                            Row(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(16.dp),
+                            ) {
+                                rowCategories.forEach { category ->
+                                    RankCategoryCard(
+                                        category = category,
+                                        onOpen = {
+                                            openRoute(
+                                                ContentRoute(
+                                                    kind = RouteKind.Rank,
+                                                    id = category.rankId
+                                                        .toString(),
+                                                    title = category.rankName,
+                                                    coverUrl = category
+                                                        .cardCoverUrl,
+                                                    subtitle = category
+                                                        .updateFrequency
+                                                        .takeIf {
+                                                            it.isNotEmpty()
+                                                        },
+                                                ),
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowCategories.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    Column(
+        Modifier.fillMaxSize().panePadding(),
+        verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
+            ) {
+                Icon(
+                    Symbols.Material.Rounded.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
+                )
+            }
+            Text(
+                "排行榜",
+                style = paneTitleStyle(),
+                modifier = Modifier.weight(1f),
+            )
+            ToolButton(
+                icon = Symbols.Material.Rounded.Filled.Leaderboard,
+                label = "更多榜单",
+                onClick = { showAll = true },
+            )
+        }
+        when {
+            loading -> LoadingState(modifier = Modifier.weight(1f))
+            error != null -> ErrorState(error!!, Modifier.weight(1f)) {
+                reloadKey++
+            }
+            featured.isEmpty() -> EmptyState(
+                "暂无榜单",
+                modifier = Modifier.weight(1f),
+            )
+            else -> {
+                ConnectedTabGroup(
+                    tabs = featured.map { it.rankName },
+                    selectedIndex = selectedTab.coerceIn(
+                        0,
+                        featured.lastIndex,
+                    ),
+                    onSelect = { selectedTab = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val songs = selected?.let { songsByRank[it.rankId] }
+                when {
+                    songsLoading && songs == null ->
+                        LoadingState(modifier = Modifier.weight(1f))
+                    songsError != null && songs == null -> ErrorState(
+                        songsError!!,
+                        Modifier.weight(1f),
+                    ) { reloadKey++ }
+                    songs.isNullOrEmpty() -> EmptyState(
+                        "暂无歌曲",
+                        modifier = Modifier.weight(1f),
+                    )
+                    else -> LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = androidx.compose.foundation.layout
+                            .PaddingValues(
+                                bottom = Contract.PANE_PADDING_VERTICAL_DP.dp,
+                            ),
+                    ) {
+                        val songKeys = stableSongKeys(songs)
+                        itemsIndexed(
+                            songs,
+                            key = { index, _ -> songKeys[index] },
+                        ) { index, song ->
+                            SongRow(
+                                groupIndex = index,
+                                groupCount = songs.size,
+                                song = song,
+                                isCurrent = song.hash.isNotEmpty() &&
+                                    song.hash == playerState.current?.hash,
+                                isPlaying = playerState.isPlaying,
+                                numberLabel = "${index + 1}",
+                                numberEmphasis = index < 3,
+                                showMore = false,
+                                onClick = {
+                                    engine.playQueue(songs, index)
+                                    onNotice("播放「${song.name}」")
+                                },
+                            )
                         }
                     }
                 }
@@ -897,79 +1056,64 @@ internal fun RadioPage(
             item { SecondaryHeader(title = "电台", onBack = onBack) }
         }
         item {
-            // 私人 FM 宽卡（v14 电台屏）
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .clickable {
-                        openRoute(
-                            ContentRoute(kind = RouteKind.PersonalFm, title = "私人 FM"),
-                        )
-                    },
-                shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+            // 私人 FM feat 横卡（批2 H5）：FeatCard 共享件，label 私人FM/
+            // 标题22/800/SplitPlayButton 开始收听+thumb_down；封面借
+            // 推荐首台 artwork 兜底（登记 registeredGaps）。
+            FeatCard(
+                coverUrl = recommended.firstOrNull()?.artworkUrl,
+                label = "私人 FM",
+                title = "为你无限播放",
+                subtitle = "根据听歌口味实时推荐，滑掉不喜欢的",
+                onOpen = {
+                    openRoute(
+                        ContentRoute(kind = RouteKind.PersonalFm, title = "私人 FM"),
+                    )
+                },
             ) {
-                Column(
-                    Modifier.padding(28.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "私人 FM",
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                        "根据听歌口味实时推荐，滑掉不喜欢的",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    // SplitButton 共享件（批1）：主「开始收听」
-                    // + 侧 thumb_down。thumb_down 真实动作=本地不喜欢当前
-                    // 曲并切下一首（原版核心无 FM 不喜欢写接口，不编造
-                    // 服务端反馈；无播放时明示）。
-                    SplitPlayButton(
-                        label = "开始收听",
-                        trailingIcon = Symbols.Material.Rounded.Filled
-                            .ThumbDown,
-                        trailingDescription = "不喜欢当前曲",
-                        onPlay = {
-                            scope.launch {
-                                onNotice("正在为你选歌…")
-                                when (val r = runCatching {
-                                    ContentApi.personalFm(
-                                        engine.kgClientRef,
-                                    )
-                                }.getOrNull()) {
-                                    is KgApiResult.Success -> {
-                                        if (r.value.isEmpty()) {
-                                            onNotice("私人 FM 暂无推荐")
-                                        } else {
-                                            engine.playQueue(r.value, 0)
-                                            onNotice("开始收听私人 FM")
-                                        }
+                // thumb_down 真实动作=本地不喜欢当前曲并切下一首
+                // （原版核心无 FM 不喜欢写接口，不编造服务端反馈；
+                // 无播放时明示）。
+                SplitPlayButton(
+                    label = "开始收听",
+                    trailingIcon = Symbols.Material.Rounded.Filled
+                        .ThumbDown,
+                    trailingDescription = "不喜欢当前曲",
+                    onPlay = {
+                        scope.launch {
+                            onNotice("正在为你选歌…")
+                            when (val r = runCatching {
+                                ContentApi.personalFm(
+                                    engine.kgClientRef,
+                                )
+                            }.getOrNull()) {
+                                is KgApiResult.Success -> {
+                                    if (r.value.isEmpty()) {
+                                        onNotice("私人 FM 暂无推荐")
+                                    } else {
+                                        engine.playQueue(r.value, 0)
+                                        onNotice("开始收听私人 FM")
                                     }
-                                    is KgApiResult.Failure -> onNotice(
-                                        "私人 FM 加载失败 " +
-                                            "错误码 ${r.errorCode ?: r.status}",
-                                    )
-                                    null -> onNotice(
-                                        "私人 FM 加载失败，检查网络后重试",
-                                    )
                                 }
+                                is KgApiResult.Failure -> onNotice(
+                                    "私人 FM 加载失败 " +
+                                        "错误码 ${r.errorCode ?: r.status}",
+                                )
+                                null -> onNotice(
+                                    "私人 FM 加载失败，检查网络后重试",
+                                )
                             }
-                        },
-                        onTrailing = {
-                            val current = engine.state.value.current
-                            if (current == null) {
-                                onNotice("先开始收听，再滑掉不喜欢的")
-                            } else {
-                                onNotice("不喜欢「${current.name}」，切下一首")
-                                engine.next()
-                            }
-                        },
-                    )
-                }
+                        }
+                    },
+                    onTrailing = {
+                        val current = engine.state.value.current
+                        if (current == null) {
+                            onNotice("先开始收听，再滑掉不喜欢的")
+                        } else {
+                            onNotice("不喜欢「${current.name}」，切下一首")
+                            engine.next()
+                        }
+                    },
+                )
             }
         }
         when {
@@ -978,7 +1122,7 @@ internal fun RadioPage(
             else -> {
                 if (recommended.isNotEmpty()) {
                     item { SectionTitle("推荐电台") }
-                    items(recommended.chunked(4)) { rowStations ->
+                    items(recommended.chunked(3)) { rowStations ->
                         StationRow(
                             stations = rowStations,
                             onOpen = ::openStation,
@@ -988,7 +1132,7 @@ internal fun RadioPage(
                 }
                 groups.forEach { group ->
                     item { SectionTitle(group.name) }
-                    items(group.stations.chunked(4)) { rowStations ->
+                    items(group.stations.chunked(3)) { rowStations ->
                         StationRow(
                             stations = rowStations,
                             onOpen = ::openStation,
@@ -1017,7 +1161,7 @@ private fun StationRow(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                        .height(Contract.RADIO_GUEST_COVER_HEIGHT_DP.dp)
                         .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
                 ) {
                     CoverImage(
@@ -1059,7 +1203,7 @@ private fun StationRow(
                 )
             }
         }
-        repeat(4 - stations.size) { Spacer(Modifier.weight(1f)) }
+        repeat(3 - stations.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 

@@ -10,7 +10,7 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
-import io.github.hlcaptain.symbols.material.rounded.vectors.Clear
+import io.github.hlcaptain.symbols.material.rounded.vectors.TrendingUp
 import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
 import io.github.hlcaptain.symbols.material.rounded.vectors.NorthWest
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person
@@ -41,8 +41,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -242,31 +242,28 @@ fun SearchPage(
         }
     }
 
+    // 批2 H7：删页标题，toolbar 顶置 gap8，语音收进 SearchBar 内
+    // mic48+close48，搜索钮 tonal56；chip 行 gap8 + 右端热搜 chip。
     Column(
         Modifier
             .fillMaxSize()
             .panePadding(),
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
-        Text(
-            "搜索",
-            style = paneTitleStyle(),
-        )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 官方 SearchBar（自查 C 段，锁定 material3 1.5.0 状态式签名）
             CanvasSearchBar(
                 value = query,
                 onValueChange = { query = it },
                 onSearch = { doSearch(it) },
                 placeholder = "搜索歌曲、歌单、专辑、歌手",
                 modifier = Modifier.weight(1f),
-            )
-            FilledTonalButton(
-                onClick = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                onVoiceClick = {
+                    val intent = Intent(
+                        RecognizerIntent.ACTION_RECOGNIZE_SPEECH,
+                    ).apply {
                         putExtra(
                             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
@@ -280,18 +277,22 @@ fun SearchPage(
                         onNotice("这台设备没有可用的语音服务")
                     }
                 },
-                modifier = Modifier.height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
-            ) {
-                Text("语音", style = MaterialTheme.typography.labelLarge)
-            }
-            Button(
+            )
+            FilledTonalButton(
                 onClick = { doSearch(query) },
                 modifier = Modifier.height(Contract.SEARCH_BAR_HEIGHT_DP.dp),
             ) {
-                Text(if (searching) "搜索中…" else "搜索", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    if (searching) "搜索中…" else "搜索",
+                    style = MaterialTheme.typography.labelLarge
+                        .copy(fontWeight = FontWeight.Bold),
+                )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             SearchTab.entries.forEach { entry ->
                 FilterChip(
                     selected = tab == entry,
@@ -301,7 +302,12 @@ fun SearchPage(
                             doSearch(searchedKeyword, entry)
                         }
                     },
-                    label = { Text(entry.label, style = MaterialTheme.typography.labelLarge) },
+                    label = {
+                        Text(
+                            entry.label,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
                     leadingIcon = if (tab == entry) {
                         { ChipCheckIcon() }
                     } else {
@@ -309,12 +315,43 @@ fun SearchPage(
                     },
                 )
             }
+            Spacer(Modifier.weight(1f))
+            val topHot = hotCategories
+                .flatMap { it.keywords }
+                .firstOrNull()
+            if (topHot != null) {
+                FilterChip(
+                    selected = false,
+                    onClick = { doSearch(topHot.keyword) },
+                    label = {
+                        Text(
+                            "热搜 · ${topHot.keyword}",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Symbols.Material.Rounded.Filled.TrendingUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme
+                            .tertiaryContainer,
+                        labelColor = MaterialTheme.colorScheme
+                            .onTertiaryContainer,
+                        iconColor = MaterialTheme.colorScheme
+                            .onTertiaryContainer,
+                    ),
+                )
+            }
         }
 
         Box(Modifier.weight(1f)) {
             when {
                 suggestions.isNotEmpty() -> {
-                    // 联想行（v14：类型图标+副标题+右上 north_west 填词）
+                    // 联想态独占（批2 H7 不变）
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         itemsIndexed(suggestions, key = { _, it -> it }) {
                             index, suggestion ->
@@ -335,17 +372,318 @@ fun SearchPage(
                 ) {
                     doSearch(searchedKeyword, tab)
                 }
-                searchedKeyword.isEmpty() -> {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp)) {
+                else -> {
+                    // 内容单 LazyColumn（批2 H7）：结果 + 历史 + 热门同屏
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        if (searchedKeyword.isNotEmpty()) {
+                            when (tab) {
+                                SearchTab.Song -> {
+                                    if (songs.isEmpty()) {
+                                        item {
+                                            EmptyState(
+                                                "没有找到「$searchedKeyword」",
+                                            )
+                                        }
+                                    } else {
+                                        val songKeys = stableSongKeys(songs)
+                                        itemsIndexed(
+                                            songs,
+                                            key = { index, _ ->
+                                                songKeys[index]
+                                            },
+                                        ) { index, song ->
+                                            SongRow(
+                                                groupIndex = index,
+                                                groupCount = songs.size,
+                                                song = song,
+                                                isCurrent =
+                                                    song.hash.isNotEmpty() &&
+                                                        song.hash ==
+                                                        playerState.current
+                                                            ?.hash,
+                                                isPlaying =
+                                                    playerState.isPlaying,
+                                                onClick = {
+                                                    engine.playQueue(
+                                                        songs, index,
+                                                    )
+                                                    onNotice(
+                                                        "播放「${song.name}」",
+                                                    )
+                                                },
+                                                onPlayNext = {
+                                                    engine.playNext(
+                                                        listOf(song),
+                                                    )
+                                                    onNotice(
+                                                        "下一首播放「${song.name}」",
+                                                    )
+                                                },
+                                                onOpenArtist = song.singers
+                                                    .firstOrNull {
+                                                        it.id.isNotEmpty()
+                                                    }
+                                                    ?.let { artist ->
+                                                        {
+                                                            openRoute(
+                                                                ContentRoute(
+                                                                    kind = RouteKind.Artist,
+                                                                    id = artist.id,
+                                                                    title = artist.name,
+                                                                    coverUrl = artist.singerPic.takeIf { it.isNotEmpty() },
+                                                                ),
+                                                            )
+                                                        }
+                                                    },
+                                                onOpenAlbum = song.albumId
+                                                    .takeIf {
+                                                        it.isNotEmpty() &&
+                                                            it != "0"
+                                                    }
+                                                    ?.let { albumId ->
+                                                        {
+                                                            openRoute(
+                                                                ContentRoute(
+                                                                    kind = RouteKind.Album,
+                                                                    id = albumId,
+                                                                    title = song.albumName,
+                                                                    coverUrl = song.image.takeIf { it.isNotEmpty() },
+                                                                    subtitle = song.singer,
+                                                                ),
+                                                            )
+                                                        }
+                                                    },
+                                            )
+                                        }
+                                    }
+                                }
+                                SearchTab.Playlist -> {
+                                    if (playlists.isEmpty()) {
+                                        item {
+                                            EmptyState(
+                                                "没有找到歌单「$searchedKeyword」",
+                                            )
+                                        }
+                                    } else {
+                                        items(playlists.chunked(4)) {
+                                            rowPlaylists ->
+                                            Column {
+                                            Spacer(Modifier.height(14.dp))
+                                            Row(
+                                                horizontalArrangement =
+                                                    Arrangement.spacedBy(16.dp),
+                                            ) {
+                                                rowPlaylists.forEach {
+                                                    playlist ->
+                                                    PlaylistCard(
+                                                        playlist = playlist,
+                                                        onOpen = {
+                                                            openRoute(
+                                                                playlist
+                                                                    .toRoute(),
+                                                            )
+                                                        },
+                                                        onDirectPlay = {
+                                                            scope.launch {
+                                                                directPlayPlaylist(
+                                                                    engine,
+                                                                    playlist,
+                                                                    false,
+                                                                    onNotice,
+                                                                )
+                                                            }
+                                                        },
+                                                        modifier = Modifier
+                                                            .weight(1f),
+                                                    )
+                                                }
+                                                repeat(4 - rowPlaylists.size) {
+                                                    Spacer(
+                                                        Modifier.weight(1f),
+                                                    )
+                                                }
+                                            }
+                                            }
+                                        }
+                                    }
+                                }
+                                SearchTab.Album -> {
+                                    if (albums.isEmpty()) {
+                                        item {
+                                            EmptyState(
+                                                "没有找到专辑「$searchedKeyword」",
+                                            )
+                                        }
+                                    } else {
+                                        items(albums.chunked(4)) { rowAlbums ->
+                                            Column {
+                                            Spacer(Modifier.height(14.dp))
+                                            Row(
+                                                horizontalArrangement =
+                                                    Arrangement.spacedBy(16.dp),
+                                            ) {
+                                                rowAlbums.forEach { album ->
+                                                    Column(
+                                                        Modifier
+                                                            .weight(1f)
+                                                            .clickable {
+                                                                openRoute(
+                                                                    ContentRoute(
+                                                                        kind = RouteKind.Album,
+                                                                        id = album.albumId,
+                                                                        title = album.albumName,
+                                                                        coverUrl = album.coverUrl,
+                                                                        subtitle = album.artistName.takeIf { it.isNotEmpty() },
+                                                                    ),
+                                                                )
+                                                            },
+                                                    ) {
+                                                        CoverImage(
+                                                            url = album.coverUrl,
+                                                            contentDescription = album.albumName,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
+                                                                .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
+                                                        )
+                                                        Spacer(
+                                                            Modifier.height(8.dp),
+                                                        )
+                                                        Text(
+                                                            album.albumName,
+                                                            style = MaterialTheme.typography.titleMediumEmphasized,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        val subtitle =
+                                                            listOfNotNull(
+                                                                album.artistName.takeIf { it.isNotEmpty() },
+                                                                album.songCount.takeIf { it > 0 }?.let { "${it}首" },
+                                                            ).joinToString(" · ")
+                                                        if (subtitle.isNotEmpty()) {
+                                                            Text(
+                                                                subtitle,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                repeat(4 - rowAlbums.size) {
+                                                    Spacer(
+                                                        Modifier.weight(1f),
+                                                    )
+                                                }
+                                            }
+                                            }
+                                        }
+                                    }
+                                }
+                                SearchTab.Artist -> {
+                                    if (artists.isEmpty()) {
+                                        item {
+                                            EmptyState(
+                                                "没有找到歌手「$searchedKeyword」",
+                                            )
+                                        }
+                                    } else {
+                                        items(
+                                            artists,
+                                            key = { it.id + it.name },
+                                        ) { artist ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clickable {
+                                                        if (artist.id.isEmpty()) {
+                                                            onNotice(
+                                                                "「${artist.name}」暂无艺人页",
+                                                            )
+                                                        } else {
+                                                            openRoute(
+                                                                ContentRoute(
+                                                                    kind = RouteKind.Artist,
+                                                                    id = artist.id,
+                                                                    title = artist.name,
+                                                                    coverUrl = artist.avatarUrl,
+                                                                ),
+                                                            )
+                                                        }
+                                                    },
+                                                shape = RoundedCornerShape(
+                                                    Contract.SHAPE_LARGE_DP.dp,
+                                                ),
+                                                color = MaterialTheme
+                                                    .colorScheme
+                                                    .surfaceContainerLow,
+                                            ) {
+                                                Row(
+                                                    Modifier.padding(
+                                                        horizontal = 16.dp,
+                                                        vertical = 12.dp,
+                                                    ),
+                                                    verticalAlignment =
+                                                        Alignment.CenterVertically,
+                                                    horizontalArrangement =
+                                                        Arrangement.spacedBy(16.dp),
+                                                ) {
+                                                    if (!artist.avatarUrl
+                                                            .isNullOrEmpty()
+                                                    ) {
+                                                        CoverImage(
+                                                            url = artist.avatarUrl,
+                                                            contentDescription = artist.name,
+                                                            modifier = Modifier
+                                                                .size(56.dp)
+                                                                .clip(CircleShape),
+                                                        )
+                                                    } else {
+                                                        Box(
+                                                            Modifier
+                                                                .size(56.dp)
+                                                                .clip(CircleShape),
+                                                            contentAlignment =
+                                                                Alignment.Center,
+                                                        ) {
+                                                            Icon(
+                                                                Symbols.Material.Rounded.Filled.Person,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        artist.name,
+                                                        style = MaterialTheme.typography.titleMediumEmphasized,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (history.isNotEmpty()) {
                             item {
                                 Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 14.dp),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         "搜索历史",
-                                        style = MaterialTheme.typography.titleLargeEmphasized,
+                                        style = MaterialTheme.typography
+                                            .titleLargeEmphasized,
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(
@@ -355,363 +693,84 @@ fun SearchPage(
                                             onNotice("搜索历史已清空")
                                         },
                                     ) {
-                                        Text("清空", style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            "清空",
+                                            style = MaterialTheme.typography
+                                                .labelLarge,
+                                        )
                                     }
                                 }
                             }
                             item {
+                                // 历史 chip 无单条删除盒（批2 H7 登记），
+                                // 只保留清空
                                 LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(8.dp),
                                 ) {
                                     items(history, key = { it }) { keyword ->
                                         FilterChip(
                                             selected = false,
                                             onClick = { doSearch(keyword) },
-                                            label = { Text(keyword, style = MaterialTheme.typography.labelLarge) },
-                                            trailingIcon = {
-                                                // 删除触控 ≥48（自查 C 段，原 18dp）
-                                                Box(
-                                                    Modifier
-                                                        .size(
-                                                            Contract
-                                                                .TOUCH_TARGET_MIN_DP.dp,
-                                                        )
-                                                        .clickable {
-                                                            history =
-                                                                historyStore
-                                                                    .remove(keyword)
-                                                        },
-                                                    contentAlignment =
-                                                        Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        Symbols.Material.Rounded
-                                                            .Filled.Clear,
-                                                        contentDescription =
-                                                            "删除$keyword",
-                                                        modifier =
-                                                            Modifier.size(18.dp),
-                                                    )
-                                                }
+                                            label = {
+                                                Text(
+                                                    keyword,
+                                                    style = MaterialTheme
+                                                        .typography.labelLarge,
+                                                )
                                             },
                                         )
                                     }
                                 }
                             }
                         }
-                        if (hotCategories.isNotEmpty()) {
+                        val hotKeywords = hotCategories
+                            .flatMap { it.keywords }
+                            .distinctBy { it.keyword }
+                            .take(10)
+                        if (hotKeywords.isNotEmpty()) {
                             item {
                                 Text(
                                     "热门搜索",
-                                    style = MaterialTheme.typography.titleLargeEmphasized,
+                                    style = MaterialTheme.typography
+                                        .titleLargeEmphasized,
+                                    modifier = Modifier.padding(top = 14.dp),
                                 )
                             }
-                            items(hotCategories) { category ->
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (category.name.isNotEmpty()) {
-                                        Text(
-                                            category.name,
-                                            style = MaterialTheme.typography.titleMediumEmphasized,
-                                        )
-                                    }
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        items(
-                                            category.keywords,
-                                            key = { it.keyword },
-                                        ) { hot ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = { doSearch(hot.keyword) },
-                                                label = { Text(hot.keyword, style = MaterialTheme.typography.labelLarge) },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (history.isEmpty() && hotCategories.isEmpty()) {
                             item {
-                                EmptyState("输入关键词搜索酷狗曲库，或点语音说出歌名")
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    when (tab) {
-                        SearchTab.Song -> {
-                            if (songs.isEmpty()) {
-                                EmptyState("没有找到「$searchedKeyword」")
-                            } else {
-                                LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
+                                // 热门编号 chip 单行（批2 H7）
+                                LazyRow(
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(8.dp),
                                 ) {
-                                    val songKeys = stableSongKeys(songs)
                                     itemsIndexed(
-                                        songs,
-                                        key = { index, _ -> songKeys[index] },
-                                    ) { index, song ->
-                                        SongRow(
-                                            groupIndex = index,
-                                            groupCount = songs.size,
-                                            song = song,
-                                            isCurrent = song.hash.isNotEmpty() &&
-                                                song.hash == playerState.current?.hash,
-                                            isPlaying = playerState.isPlaying,
+                                        hotKeywords,
+                                        key = { _, it -> it.keyword },
+                                    ) { index, hot ->
+                                        FilterChip(
+                                            selected = false,
                                             onClick = {
-                                                engine.playQueue(songs, index)
-                                                onNotice("播放「${song.name}」")
+                                                doSearch(hot.keyword)
                                             },
-                                            onPlayNext = {
-                                                engine.playNext(listOf(song))
-                                                onNotice("下一首播放「${song.name}」")
+                                            label = {
+                                                Text(
+                                                    "${index + 1} ${hot.keyword}",
+                                                    style = MaterialTheme
+                                                        .typography.labelLarge,
+                                                )
                                             },
-                                            onOpenArtist = song.singers
-                                                .firstOrNull { it.id.isNotEmpty() }
-                                                ?.let { artist ->
-                                                    {
-                                                        openRoute(
-                                                            ContentRoute(
-                                                                kind = RouteKind.Artist,
-                                                                id = artist.id,
-                                                                title = artist.name,
-                                                                coverUrl = artist.singerPic
-                                                                    .takeIf {
-                                                                        it.isNotEmpty()
-                                                                    },
-                                                            ),
-                                                        )
-                                                    }
-                                                },
-                                            onOpenAlbum = song.albumId
-                                                .takeIf { it.isNotEmpty() && it != "0" }
-                                                ?.let { albumId ->
-                                                    {
-                                                        openRoute(
-                                                            ContentRoute(
-                                                                kind = RouteKind.Album,
-                                                                id = albumId,
-                                                                title = song.albumName,
-                                                                coverUrl = song.image
-                                                                    .takeIf {
-                                                                        it.isNotEmpty()
-                                                                    },
-                                                                subtitle = song.singer,
-                                                            ),
-                                                        )
-                                                    }
-                                                },
                                         )
                                     }
                                 }
                             }
                         }
-                        SearchTab.Playlist -> {
-                            if (playlists.isEmpty()) {
-                                EmptyState("没有找到歌单「$searchedKeyword」")
-                            } else {
-                                LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
-                                ) {
-                                    items(playlists.chunked(4)) { rowPlaylists ->
-                                        Row(
-                                            horizontalArrangement =
-                                                Arrangement.spacedBy(16.dp),
-                                        ) {
-                                            rowPlaylists.forEach { playlist ->
-                                                PlaylistCard(
-                                                    playlist = playlist,
-                                                    onOpen = {
-                                                        openRoute(playlist.toRoute())
-                                                    },
-                                                    onDirectPlay = {
-                                                        scope.launch {
-                                                            directPlayPlaylist(
-                                                                engine,
-                                                                playlist,
-                                                                false,
-                                                                onNotice,
-                                                            )
-                                                        }
-                                                    },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            repeat(4 - rowPlaylists.size) {
-                                                Spacer(Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        SearchTab.Album -> {
-                            if (albums.isEmpty()) {
-                                EmptyState("没有找到专辑「$searchedKeyword」")
-                            } else {
-                                LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
-                                ) {
-                                    items(albums.chunked(4)) { rowAlbums ->
-                                        Row(
-                                            horizontalArrangement =
-                                                Arrangement.spacedBy(16.dp),
-                                        ) {
-                                            rowAlbums.forEach { album ->
-                                                Column(
-                                                    Modifier
-                                                        .weight(1f)
-                                                        .clickable {
-                                                            openRoute(
-                                                                ContentRoute(
-                                                                    kind = RouteKind.Album,
-                                                                    id = album.albumId,
-                                                                    title = album.albumName,
-                                                                    coverUrl = album.coverUrl,
-                                                                    subtitle = album
-                                                                        .artistName
-                                                                        .takeIf {
-                                                                            it.isNotEmpty()
-                                                                        },
-                                                                ),
-                                                            )
-                                                        },
-                                                ) {
-                                                    CoverImage(
-                                                        url = album.coverUrl,
-                                                        contentDescription = album.albumName,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(
-                                                                Contract
-                                                                    .PLAYLIST_COVER_HEIGHT_DP.dp,
-                                                            )
-                                                            .clip(
-                                                                RoundedCornerShape(
-                                                                    Contract
-                                                                        .SHAPE_LARGE_INCREASED_DP
-                                                                        .dp,
-                                                                ),
-                                                            ),
-                                                    )
-                                                    Spacer(Modifier.height(8.dp))
-                                                    Text(
-                                                        album.albumName,
-                                                        style = MaterialTheme.typography
-                                                            .titleMediumEmphasized,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    val subtitle = listOfNotNull(
-                                                        album.artistName
-                                                            .takeIf { it.isNotEmpty() },
-                                                        album.songCount
-                                                            .takeIf { it > 0 }
-                                                            ?.let { "${it}首" },
-                                                    ).joinToString(" · ")
-                                                    if (subtitle.isNotEmpty()) {
-                                                        Text(
-                                                            subtitle,
-                                                            style = MaterialTheme.typography
-                                                                .bodyMedium,
-                                                            color = MaterialTheme.colorScheme
-                                                                .onSurfaceVariant,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            repeat(4 - rowAlbums.size) {
-                                                Spacer(Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        SearchTab.Artist -> {
-                            if (artists.isEmpty()) {
-                                EmptyState("没有找到歌手「$searchedKeyword」")
-                            } else {
-                                LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
-                                ) {
-                                    items(artists, key = { it.id + it.name }) { artist ->
-                                        Surface(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    if (artist.id.isEmpty()) {
-                                                        onNotice(
-                                                            "「${artist.name}」暂无艺人页",
-                                                        )
-                                                    } else {
-                                                        openRoute(
-                                                            ContentRoute(
-                                                                kind = RouteKind.Artist,
-                                                                id = artist.id,
-                                                                title = artist.name,
-                                                                coverUrl = artist.avatarUrl,
-                                                            ),
-                                                        )
-                                                    }
-                                                },
-                                            shape = RoundedCornerShape(
-                                                Contract.SHAPE_LARGE_DP.dp,
-                                            ),
-                                            color = MaterialTheme.colorScheme
-                                                .surfaceContainerLow,
-                                        ) {
-                                            Row(
-                                                Modifier.padding(
-                                                    horizontal = 16.dp,
-                                                    vertical = 12.dp,
-                                                ),
-                                                verticalAlignment =
-                                                    Alignment.CenterVertically,
-                                                horizontalArrangement =
-                                                    Arrangement.spacedBy(16.dp),
-                                            ) {
-                                                if (!artist.avatarUrl.isNullOrEmpty()) {
-                                                    CoverImage(
-                                                        url = artist.avatarUrl,
-                                                        contentDescription = artist.name,
-                                                        modifier = Modifier
-                                                            .size(56.dp)
-                                                            .clip(CircleShape),
-                                                    )
-                                                } else {
-                                                    Box(
-                                                        Modifier
-                                                            .size(56.dp)
-                                                            .clip(CircleShape),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Icon(
-                                                            Symbols.Material.Rounded.Filled.Person,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme
-                                                                .primary,
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    artist.name,
-                                                    style = MaterialTheme.typography
-                                                        .titleMediumEmphasized,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                        if (searchedKeyword.isEmpty() &&
+                            history.isEmpty() && hotKeywords.isEmpty()
+                        ) {
+                            item {
+                                EmptyState(
+                                    "输入关键词搜索酷狗曲库，或点语音说出歌名",
+                                )
                             }
                         }
                     }

@@ -1,4 +1,4 @@
-// 首页轮播横滑判定单测：左滑下一张/右滑上一张/循环/未过阈值不切。
+// 首页轮播单测：横滑判定 + 批2 槽位布局/退化/宽度钳制。
 // 回归背景：0.7.7 轮播无横滑手势，右滑被下拉刷新抢走。
 package com.suiting.car.ui
 
@@ -37,39 +37,54 @@ class CarouselSwipeTest {
     }
 
     @Test
-    fun targetWeightMorphsMainSmallHidden() {
-        // 大小卡形变：偏移0主卡1.9、偏移1/2 small .62、其余隐藏0，
-        // 权重弹簧连续形变不硬跳（0.7.12）。
-        assertEquals(1.9f, carouselTargetWeight(0), 0.0001f)
-        assertEquals(0.62f, carouselTargetWeight(1), 0.0001f)
-        assertEquals(0.62f, carouselTargetWeight(2), 0.0001f)
-        assertEquals(0f, carouselTargetWeight(3), 0.0001f)
-        assertEquals(0f, carouselTargetWeight(4), 0.0001f)
+    fun slotLayoutThreeCardsMainLeft() {
+        // 批2 N1：pane756 gap12 flex1.9/.62，主443/small144.5，主卡左置
+        val main = carouselSlot(0, 3)
+        val small1 = carouselSlot(1, 3)
+        val small2 = carouselSlot(2, 3)
+        assertEquals(0f, main.xDp, 0.01f)
+        assertEquals(443f, main.widthDp, 0.5f)
+        assertEquals(144.5f, small1.widthDp, 0.5f)
+        assertEquals(144.5f, small2.widthDp, 0.5f)
+        assertEquals(main.widthDp + 12f, small1.xDp, 0.01f)
+        assertEquals(756f, small2.xDp + small2.widthDp, 0.01f)
+        // ≥4 张静止构图同 3 张三槽
+        assertEquals(main, carouselSlot(0, 5))
+        assertEquals(small2, carouselSlot(2, 5))
     }
 
     @Test
-    fun springOvershootNeverGoesNegative() {
-        // 0.7.13 闪退回归：expressive spatial 弹簧阻尼<1，
-        // gap 12→0 过冲约 -0.18dp，未钳制 padding 抛
-        // IllegalArgumentException 滑动一次即崩。
-        assertEquals(0f, carouselSafeGapDp(-0.18f), 0.0001f)
-        assertEquals(0f, carouselSafeGapDp(-12f), 0.0001f)
-        assertEquals(6f, carouselSafeGapDp(6f), 0.0001f)
-        assertEquals(12.18f, carouselSafeGapDp(12.18f), 0.0001f)
-        assertTrue(carouselSafeWeight(-0.03f) > 0f)
-        assertEquals(1.9f, carouselSafeWeight(1.9f), 0.0001f)
+    fun slotLayoutDegenerateSizes() {
+        // 批2 N2 登记：2 张主561/small183 撑满，1 张全宽
+        val main2 = carouselSlot(0, 2)
+        val small2 = carouselSlot(1, 2)
+        assertEquals(561f, main2.widthDp, 0.5f)
+        assertEquals(183f, small2.widthDp, 0.5f)
+        assertEquals(756f, small2.xDp + small2.widthDp, 0.01f)
+        assertEquals(CarouselSlot(0f, 756f), carouselSlot(0, 1))
     }
 
     @Test
-    fun swipeThenWeightsStaySafeForEveryIndex() {
-        // 滑动后每个索引下全部卡片目标权重/间距经钳制恒合法。
+    fun springOvershootWidthNeverNegative() {
+        // expressive spatial 弹簧阻尼<1 过冲负值，width 钳制 ≥0
+        assertEquals(0f, carouselClampWidthDp(-0.18f), 0.0001f)
+        assertEquals(0f, carouselClampWidthDp(-12f), 0.0001f)
+        assertEquals(144.5f, carouselClampWidthDp(144.5f), 0.0001f)
+    }
+
+    @Test
+    fun swipeThenSlotsStayValidForEveryIndex() {
         for (size in 2..5) {
             for (main in 0 until size) {
                 val next = carouselSwipeTarget(main, size, -80f, threshold)!!
                 for (item in 0 until size) {
                     val offset = (item - next + size) % size
-                    assertTrue(carouselSafeWeight(carouselTargetWeight(offset)) > 0f)
-                    assertTrue(carouselSafeGapDp(if (offset in 0..1) 12f else 0f) >= 0f)
+                    if (offset < minOf(size, 3)) {
+                        val slot = carouselSlot(offset, size)
+                        assertTrue(slot.xDp >= 0f)
+                        assertTrue(carouselClampWidthDp(slot.widthDp) > 0f)
+                        assertTrue(slot.xDp + slot.widthDp <= 756.01f)
+                    }
                 }
             }
         }

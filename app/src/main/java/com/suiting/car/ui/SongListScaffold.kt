@@ -32,13 +32,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,12 +53,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.kugou.SongInfo
 import com.suiting.car.player.PlayerEngine
 import kotlinx.coroutines.launch
+
+/**
+ * 页头形态（批2 H8）：Hero=歌单详情模板（默认，其余调用不变）；
+ * PaneHead=云盘形态（返回56+标题+searchbar300+toolbar 容量/定位/多选，
+ * 无播放全部，登记 contract.json registeredGaps）。
+ */
+enum class SongListHeaderMode { Hero, PaneHead }
 
 @Composable
 fun SongListScaffold(
@@ -76,6 +92,8 @@ fun SongListScaffold(
     extraActionLabel: String? = null,
     extraActionIcon: ImageVector? = null,
     onExtraAction: (() -> Unit)? = null,
+    headerMode: SongListHeaderMode = SongListHeaderMode.Hero,
+    filterPlaceholder: String = "在歌单内搜索",
 ) {
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -141,6 +159,64 @@ fun SongListScaffold(
             ),
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
+        if (headerMode == SongListHeaderMode.PaneHead) {
+            // 云盘 pane-head（批2 H8）：返回 tonal56 + 标题32 +
+            // 右 searchbar300 内搜；多选态标题切已选数、隐藏内搜。
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilledTonalIconButton(
+                    onClick = {
+                        if (selecting) {
+                            applySelection(selection.exit())
+                        } else {
+                            onBack()
+                        }
+                    },
+                    modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
+                ) {
+                    Icon(
+                        if (selecting) {
+                            Symbols.Material.Rounded.Filled.Close
+                        } else {
+                            Symbols.Material.Rounded.Filled.ArrowBack
+                        },
+                        contentDescription = if (selecting) {
+                            "退出多选"
+                        } else {
+                            "返回"
+                        },
+                        modifier = Modifier.size(
+                            Contract.ICON_SIZE_LARGE_DP.dp,
+                        ),
+                    )
+                }
+                Text(
+                    if (selecting) {
+                        "已选 ${selection.count(playablePool)} 首"
+                    } else {
+                        title
+                    },
+                    style = paneTitleStyle(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (showFilter && !selecting) {
+                    CanvasSearchBar(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        onSearch = { filterQuery = it },
+                        placeholder = filterPlaceholder,
+                        modifier = Modifier.width(
+                            Contract.CLOUD_SEARCH_BAR_WIDTH_DP.dp,
+                        ),
+                    )
+                }
+            }
+        } else {
         HeroHeader(
             coverUrl = coverUrl,
             kicker = if (selecting) "多选模式" else heroKicker,
@@ -169,8 +245,61 @@ fun SongListScaffold(
             },
             backDescription = if (selecting) "退出多选" else "返回",
         )
+        }
 
-        if (selecting) {
+        if (selecting && headerMode == SongListHeaderMode.PaneHead) {
+            // PaneHead 多选 toolbar：三 tonal52 + 全选（无 herobar 重叠）
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TonalLargeButton(
+                    label = "下一首播放",
+                    icon = Symbols.Material.Rounded.Filled.SkipNext,
+                    enabled = selectedSongs.isNotEmpty(),
+                    onClick = {
+                        engine.playNext(selectedSongs)
+                        onNotice("已加入下一首 ${selectedSongs.size} 首")
+                        applySelection(selection.exit())
+                    },
+                )
+                TonalLargeButton(
+                    label = "加入歌单",
+                    icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
+                    enabled = selectedSongs.isNotEmpty(),
+                    onClick = { addToPlaylistOpen = true },
+                )
+                val account = LocalAccount.current
+                TonalLargeButton(
+                    label = "收藏",
+                    icon = Symbols.Material.Rounded.Filled.Favorite,
+                    enabled = selectedSongs.isNotEmpty(),
+                    onClick = {
+                        scope.launch {
+                            onNotice(
+                                account?.favoriteSongs(selectedSongs)
+                                    ?: "登录后才能收藏，点右上账号扫码登录",
+                            )
+                            applySelection(selection.exit())
+                        }
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+                ToolButton(
+                    icon = Symbols.Material.Rounded.Filled.SelectAll,
+                    label = if (selection.allSelected(playablePool)) {
+                        "取消全选"
+                    } else {
+                        "全选"
+                    },
+                    selected = selection.allSelected(playablePool),
+                    onClick = {
+                        applySelection(selection.toggleSelectAll(playablePool))
+                    },
+                )
+            }
+        } else if (selecting) {
             // 多选 herobar（M15）：三 btn-tonal52 + 全选 toolbtn，
             // 旧胶囊条 checkbox/完成 + 底部悬浮批量栏已删。
             HeroBar(contentHeightDp = Contract.TONAL_LARGE_BUTTON_HEIGHT_DP) {
@@ -217,6 +346,46 @@ fun SongListScaffold(
                     onClick = {
                         applySelection(selection.toggleSelectAll(playablePool))
                     },
+                )
+            }
+        } else if (headerMode == SongListHeaderMode.PaneHead) {
+            // 云盘 toolbar：容量左置 + 定位/多选 toolbtn 右置，无播放全部
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    subtitle ?: "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (extraActionLabel != null && onExtraAction != null) {
+                    HeroTonalButton(
+                        label = extraActionLabel,
+                        onClick = onExtraAction,
+                    )
+                }
+                ToolButton(
+                    icon = Symbols.Material.Rounded.Filled.MyLocation,
+                    label = "定位",
+                    onClick = {
+                        val index = locateCurrentIndex(displayed, currentHash)
+                        if (index < 0) {
+                            onNotice("当前播放不在此列表")
+                        } else {
+                            scope.launch { listState.animateScrollToItem(index) }
+                        }
+                    },
+                )
+                ToolButton(
+                    icon = Symbols.Material.Rounded.Filled.Checklist,
+                    label = "多选",
+                    enabled = playablePool.isNotEmpty(),
+                    onClick = { applySelection(selection.enter()) },
                 )
             }
         } else {
@@ -321,13 +490,13 @@ fun SongListScaffold(
             }
         }
 
-        if (showFilter) {
-            // 详情内搜官方 SearchBar（自查 C 段）
+        if (showFilter && headerMode == SongListHeaderMode.Hero) {
+            // 详情内搜官方 SearchBar（自查 C 段）；PaneHead 内搜在页头
             CanvasSearchBar(
                 value = filterQuery,
                 onValueChange = { filterQuery = it },
                 onSearch = { filterQuery = it },
-                placeholder = "在歌单内搜索",
+                placeholder = filterPlaceholder,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

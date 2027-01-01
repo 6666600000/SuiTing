@@ -18,21 +18,22 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,12 +43,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -576,37 +573,57 @@ internal fun carouselSwipeTarget(
 }
 
 /**
- * 轮播卡片目标权重（纯函数，单测覆盖）：相对主卡偏移 0 为主卡
- * flex1.9，偏移 1/2 为 small flex.62，其余隐藏权重 0。切换时
- * 每卡权重以 expressive spatial 弹簧连续形变——旧主卡缩出、
- * small 涨成主卡、新卡从边缘涨入，不硬跳。
+ * 轮播槽位（纯函数，单测覆盖，批2 N1/N2）：pane 内宽 756、gap12，
+ * flex 主1.9/small.62 精确分配——3 张主443/small144.5、主卡恒左置
+ * （offset0/1/2 三槽）；2 张主561/small183 撑满；1 张全宽 756
+ * （退化形态登记 contract.json registeredGaps）。
  */
-internal fun carouselTargetWeight(offset: Int): Float = when (offset) {
-    0 -> 1.9f
-    1, 2 -> 0.62f
-    else -> 0f
+internal data class CarouselSlot(val xDp: Float, val widthDp: Float)
+
+internal fun carouselSlot(
+    offset: Int,
+    size: Int,
+    paneWidthDp: Float = 756f,
+): CarouselSlot {
+    if (size <= 1) return CarouselSlot(0f, paneWidthDp)
+    val gap = 12f
+    return if (size == 2) {
+        val avail = paneWidthDp - gap
+        val mainW = avail * 1.9f / (1.9f + 0.62f)
+        val smallW = avail * 0.62f / (1.9f + 0.62f)
+        if (offset == 0) {
+            CarouselSlot(0f, mainW)
+        } else {
+            CarouselSlot(mainW + gap, smallW)
+        }
+    } else {
+        val avail = paneWidthDp - gap * 2
+        val totalFlex = 1.9f + 0.62f + 0.62f
+        val mainW = avail * 1.9f / totalFlex
+        val smallW = avail * 0.62f / totalFlex
+        when (offset) {
+            0 -> CarouselSlot(0f, mainW)
+            1 -> CarouselSlot(mainW + gap, smallW)
+            else -> CarouselSlot(mainW + gap + smallW + gap, smallW)
+        }
+    }
 }
 
 /**
- * 形变弹簧安全钳制（纯函数，单测覆盖）：expressive spatial
- * 弹簧阻尼 <1 必过冲，目标 0 时权重/间距会冲到负值。权重
- * 负值 Row 直接抛、间距负值 padding 抛
- * IllegalArgumentException「Padding must be non-negative」——
- * 0.7.13 滑动一次闪退根因（gap 12→0 过冲约 -0.18dp 未钳制）。
- * 凡弹簧动画值进 weight/padding 前必须过此钳制。
+ * 宽度钳制（纯函数，单测覆盖）：expressive spatial 弹簧阻尼<1
+ * 过冲可为负，width 负值抛异常（0.7.13 闪退同类），进 Modifier 前钳 ≥0。
  */
-internal fun carouselSafeWeight(animated: Float): Float =
-    animated.coerceAtLeast(0.0001f)
-
-internal fun carouselSafeGapDp(animated: Float): Float =
+internal fun carouselClampWidthDp(animated: Float): Float =
     animated.coerceAtLeast(0f)
 
 /**
- * 首页轮播（v14 .carousel 高216 gap12）：主卡 flex1.9 + 两张
- * small flex.62 露出，圆角28；主卡左上 12sp letter-spacing 标签、
- * 标题26/800 left24 bottom20、副14、播放钮56 right16 bottom16；
- * small 卡标题18/800。无圆点。点主卡进详情、点播放钮直达播放
- * （原行为），点 small 卡切换为主卡；5s 自动轮换主卡。
+ * 首页轮播（v15 .carousel 高216 gap12，批2 N1/N2 槽位动画）：
+ * BoxWithConstraints 取 pane 内宽，每卡 Animatable x/width 向
+ * [carouselSlot] 目标以 expressive spatial 弹簧形变——主卡恒左置，
+ * 旧主卡左滑退出、small 涨成主卡、新卡从隐藏侧入场（入场先 snap
+ * 到裁切区外不可见位置再滑入，不从可见区跳入）。自动轮换/横滑/
+ * 点小卡三路径只改 mainIndex + direction，形变统一；标签/副题/
+ * 播放钮 alpha 与标题字号/内边距/maxLines 随 width 插值的主卡进度。
  */
 @Composable
 private fun HomeCarousel(
@@ -645,32 +662,25 @@ private fun HomeCarousel(
     }
     if (items.isEmpty()) return
     var mainIndex by remember(items.size) { mutableIntStateOf(0) }
+    // 切换方向：+1 下一张（左滑/自动/点小卡），-1 上一张（右滑）；
+    // 隐藏卡入场/退出侧由方向决定。
+    var direction by remember { mutableIntStateOf(1) }
     // 手动切换（横滑/点小卡）后重置自动轮换计时，不刚滑完就被轮走。
     var autoRotateKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(items.size, autoRotateKey) {
         while (true) {
             delay(5000)
             if (items.size > 1) {
+                direction = 1
                 mainIndex = (mainIndex + 1) % items.size
             }
         }
     }
     var dragXPx by remember { mutableFloatStateOf(0f) }
     val motion = MaterialTheme.motionScheme
-    // 大小卡形变动画（0.7.12，用户反馈只有整行滑动、大小卡硬跳）：
-    // 卡片按身份 keyed 固定在循环序中，每卡权重走 expressive
-    // spatial default 弹簧连续形变——旧主卡缩成 0 退出、small
-    // 涨成主卡、新 small 从右边缘涨入；后退时上一张从左边缘
-    // 涨成主卡、旧主卡缩成 small。自动轮换/横滑/点小卡三路径
-    // 只改 mainIndex，形变统一。标签/副题/播放钮随形变进度
-    // 淡入淡出，标题字号随进度插值。
-    // 循环序从主卡前一张起排，退出/进入卡都在正确边缘，
-    // 非零卡相对顺序不变，位置连续不跳。
     val size = items.size
-    val orderedIndices = items.indices.map {
-        (mainIndex - 1 + it + size) % size
-    }
-    Row(
+    val visibleCount = minOf(size, 3)
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(Contract.CAROUSEL_HEIGHT_DP.dp)
@@ -688,6 +698,7 @@ private fun HomeCarousel(
                             dragPx = dragXPx,
                             thresholdPx = Contract.TOUCH_TARGET_MIN_DP.dp.toPx(),
                         )?.let { target ->
+                            direction = if (dragXPx < 0) 1 else -1
                             mainIndex = target
                             autoRotateKey++
                         }
@@ -700,41 +711,88 @@ private fun HomeCarousel(
                 }
             },
     ) {
-        orderedIndices.forEach { itemIndex ->
+        val paneWidthDp = maxWidth.value
+        val mainW = carouselSlot(0, size, paneWidthDp).widthDp
+        val smallW = if (size >= 2) {
+            carouselSlot(1, size, paneWidthDp).widthDp
+        } else {
+            mainW
+        }
+        items.indices.forEach { itemIndex ->
             key(itemIndex) {
                 val item = items[itemIndex]
                 val offset = (itemIndex - mainIndex + size) % size
                 val isMain = offset == 0
-                val weight by animateFloatAsState(
-                    targetValue = carouselTargetWeight(offset),
-                    animationSpec = motion.defaultSpatialSpec(),
-                    label = "carouselCardWeight",
-                )
-                // 卡间距随形变：可见卡右侧 12dp，退出/末卡收 0，
-                // 总宽恒定不挤压。
-                val gap by animateFloatAsState(
-                    targetValue = if (offset in 0..1) 12f else 0f,
-                    animationSpec = motion.defaultSpatialSpec(),
-                    label = "carouselCardGap",
-                )
-                // 主卡进度 0=small 1=主卡，随权重连续变化。
-                val mainProgress = ((weight - 0.62f) / (1.9f - 0.62f))
-                    .coerceIn(0f, 1f)
-                Box(
-                    Modifier
-                        .weight(carouselSafeWeight(weight))
-                        .fillMaxSize()
-                        .padding(end = carouselSafeGapDp(gap).dp),
-                ) {
+                val visible = offset < visibleCount
+                // 隐藏槽：按方向停在裁切区外（前进停左侧、后退停右侧）
+                val slot = if (visible) {
+                    carouselSlot(offset, size, paneWidthDp)
+                } else if (direction > 0) {
+                    CarouselSlot(-smallW - 12f, smallW)
+                } else {
+                    CarouselSlot(paneWidthDp + 12f, smallW)
+                }
+                val xAnim = remember { Animatable(slot.xDp) }
+                val widthAnim = remember { Animatable(slot.widthDp) }
+                var prevOffset by remember { mutableIntStateOf(offset) }
+                LaunchedEffect(mainIndex, size, paneWidthDp) {
+                    val wasVisible = prevOffset < visibleCount
+                    when {
+                        !wasVisible && visible -> {
+                            // 隐藏侧入场 snap：先落裁切区外（不可见）
+                            // 再滑入槽位，不从可见区瞬移。
+                            xAnim.snapTo(
+                                if (direction > 0) {
+                                    paneWidthDp + 12f
+                                } else {
+                                    -slot.widthDp - 12f
+                                },
+                            )
+                            widthAnim.snapTo(slot.widthDp)
+                            xAnim.animateTo(
+                                slot.xDp,
+                                motion.defaultSpatialSpec(),
+                            )
+                        }
+                        !wasVisible && !visible -> {
+                            xAnim.snapTo(slot.xDp)
+                            widthAnim.snapTo(slot.widthDp)
+                        }
+                        else -> {
+                            launch {
+                                widthAnim.animateTo(
+                                    slot.widthDp,
+                                    motion.defaultSpatialSpec(),
+                                )
+                            }
+                            xAnim.animateTo(
+                                slot.xDp,
+                                motion.defaultSpatialSpec(),
+                            )
+                        }
+                    }
+                    prevOffset = offset
+                }
+                val cardWidthDp = carouselClampWidthDp(widthAnim.value)
+                // 主卡进度由 width 插值：small 宽=0、主卡宽=1
+                val mainProgress = if (size <= 1) {
+                    1f
+                } else {
+                    ((cardWidthDp - smallW) / (mainW - smallW))
+                        .coerceIn(0f, 1f)
+                }
+                if (cardWidthDp > 0.5f) {
                     Box(
                         Modifier
-                            .fillMaxSize()
+                            .offset(x = xAnim.value.dp)
+                            .width(cardWidthDp.dp)
+                            .height(Contract.CAROUSEL_HEIGHT_DP.dp)
                             .clip(
                                 RoundedCornerShape(
                                     Contract.SHAPE_EXTRA_LARGE_DP.dp,
                                 ),
                             )
-                            .clickable(enabled = offset in 0..2) {
+                            .clickable(enabled = visible) {
                                 if (isMain) {
                                     if (item.playlist == null) {
                                         onOpenDaily()
@@ -742,6 +800,7 @@ private fun HomeCarousel(
                                         onOpenPlaylist(item.playlist)
                                     }
                                 } else {
+                                    direction = 1
                                     mainIndex = itemIndex
                                     autoRotateKey++
                                 }
@@ -771,11 +830,10 @@ private fun HomeCarousel(
                                 .align(Alignment.BottomStart)
                                 .padding(
                                     start = 24.dp,
-                                    end = if (isMain) {
-                                        Contract.PLAY_BUTTON_DP.dp
-                                    } else {
-                                        16.dp
-                                    },
+                                    // end 内边距随进度插值：small16→主80
+                                    // （给播放钮让位），不硬跳
+                                    end = (16f + (Contract.PLAY_BUTTON_DP - 16) *
+                                        mainProgress).dp,
                                     bottom = 20.dp,
                                 ),
                         ) {
@@ -795,7 +853,7 @@ private fun HomeCarousel(
                                         fontWeight = FontWeight.ExtraBold,
                                     ),
                                 color = coverTextColor(),
-                                maxLines = if (isMain) 1 else 2,
+                                maxLines = if (mainProgress > 0.5f) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (mainProgress > 0.01f) {
@@ -850,8 +908,6 @@ private fun HomeCarousel(
     }
 }
 
-private enum class QuickShape { A, B, C, D }
-
 private data class QuickEntry(
     val title: String,
     val subtitle: String,
@@ -869,7 +925,6 @@ private data class QuickEntry(
  * （登记 contract.json registeredGaps）。我喜欢已登录打开 liked
  * 歌单、未登录直达登录（不假装有数据）。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QuickRow(
     openRoute: (ContentRoute) -> Unit,
@@ -927,76 +982,15 @@ private fun QuickRow(
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         entries.forEach { entry ->
-            val (shape, container, onContainer) = when (entry.shape) {
-                QuickShape.A -> Triple(
-                    MaterialShapes.Cookie4Sided.toShape(),
-                    MaterialTheme.colorScheme.secondaryContainer,
-                    MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                QuickShape.B -> Triple(
-                    MaterialShapes.Clover4Leaf.toShape(),
-                    MaterialTheme.colorScheme.tertiaryContainer,
-                    MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-                QuickShape.C -> Triple(
-                    MaterialShapes.Heart.toShape(),
-                    MaterialTheme.colorScheme.errorContainer,
-                    MaterialTheme.colorScheme.onErrorContainer,
-                )
-                QuickShape.D -> Triple(
-                    MaterialShapes.PuffyDiamond.toShape(),
-                    MaterialTheme.colorScheme.surfaceContainerHighest,
-                    MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
-                    .clickable { entry.onClick() },
-                shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(Contract.TOUCH_TARGET_MIN_DP.dp)
-                            .clip(shape)
-                            .background(container),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            entry.icon,
-                            contentDescription = null,
-                            tint = onContainer,
-                            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-                        )
-                    }
-                    Column {
-                        Text(
-                            entry.title,
-                            style = MaterialTheme.typography.titleMediumEmphasized
-                                .copy(
-                                    fontSize = Contract.QUICK_TITLE_FONT_SP.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            maxLines = 1,
-                        )
-                        Text(
-                            entry.subtitle,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = Contract.QUICK_SUBTITLE_FONT_SP.sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            // 快捷卡共享件（批2 H3 抽 SharedComponents，与资料库共用）
+            QuickEntryCard(
+                title = entry.title,
+                subtitle = entry.subtitle,
+                icon = entry.icon,
+                shape = entry.shape,
+                onClick = entry.onClick,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -1205,26 +1199,13 @@ fun DiscoverPage(
                 Contract.PANE_GAP_DP.dp,
             ),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "发现",
-                    style = paneTitleStyle(),
-                    modifier = Modifier.weight(1f),
-                )
-                FilledTonalButton(
-                    onClick = {
-                        openRoute(ContentRoute(kind = RouteKind.RankList, title = "排行榜"))
-                    },
-                    modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                ) {
-                    Text("排行榜", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            // 官方 ButtonGroup 连接组四页签（S40 档，合同 BUTTON_GROUP_HEIGHT_DP）
+            // 页头只留标题（批2 H4：删排行榜钮，入口在首页快捷卡）
+            Text(
+                "发现",
+                style = paneTitleStyle(),
+            )
+            // 官方 ButtonGroup 连接组四页签（S40 档）；全宽下置登记
+            // contract.json registeredGaps（合同屏为标题同行）
             ConnectedTabGroup(
                 tabs = DISCOVER_TABS,
                 selectedIndex = selectedTab,
@@ -1313,21 +1294,65 @@ private fun DiscoverPlaylistsTab(
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         item {
-            // 全部 + 分组标签（主题/语种/风格/年代/心情/场景，接口下发顺序）
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TagChipRow(
-                    groupName = null,
-                    tags = listOf(PlaylistTag.ALL),
-                    selectedTagId = selectedTagId,
-                    onSelect = onSelectTag,
-                )
+            // 标签单行（批2 H4）：全部 + 组名内联小标签 + chips，
+            // LazyRow gap8 高48 横滑，选中项滚动定位入视野。
+            val entries = buildList<Pair<String?, PlaylistTag?>> {
+                add(null to PlaylistTag.ALL)
                 tagGroups.forEach { group ->
-                    TagChipRow(
-                        groupName = group.name,
-                        tags = group.tags,
-                        selectedTagId = selectedTagId,
-                        onSelect = onSelectTag,
-                    )
+                    add(group.name to null)
+                    group.tags.forEach { tag -> add(group.name to tag) }
+                }
+            }
+            val tagListState = rememberLazyListState()
+            LaunchedEffect(selectedTagId, tagGroups) {
+                val index = entries.indexOfFirst {
+                    it.second?.id == selectedTagId
+                }
+                if (index >= 0) tagListState.animateScrollToItem(index)
+            }
+            LazyRow(
+                state = tagListState,
+                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(
+                    entries,
+                    key = { (groupName, tag) ->
+                        if (tag == null) {
+                            "group-$groupName"
+                        } else {
+                            "tag-$groupName-${tag.id}-${tag.name}"
+                        }
+                    },
+                ) { (groupName, tag) ->
+                    if (tag == null) {
+                        Text(
+                            groupName ?: "",
+                            style = MaterialTheme.typography.labelMedium
+                                .copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    } else {
+                        val selected = tag.id == selectedTagId
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectTag(tag) },
+                            label = {
+                                Text(
+                                    tag.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            leadingIcon = if (selected) {
+                                { ChipCheckIcon() }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1339,27 +1364,41 @@ private fun DiscoverPlaylistsTab(
             }
             else -> {
                 item {
-                    FeaturedWideCard(
-                        playlist = playlists.first(),
-                        tagName = selectedTagName,
-                        onOpen = { openRoute(playlists.first().toRoute()) },
-                        onPlay = {
-                            scope.launch {
-                                directPlayPlaylist(
-                                    engine, playlists.first(), false, onNotice,
-                                )
-                            }
-                        },
-                        onShuffle = {
-                            scope.launch {
-                                directPlayPlaylist(
-                                    engine, playlists.first(), true, onNotice,
-                                )
-                            }
-                        },
-                    )
+                    // 精选横卡共享件 FeatCard（批2 H5 抽 SharedComponents）；
+                    // 重复 secrow「编辑精选」已删（批2 H4，卡内标签已有）
+                    val featured = playlists.first()
+                    FeatCard(
+                        coverUrl = featured.coverUrl,
+                        label = "编辑精选",
+                        title = featured.title,
+                        subtitle = listOfNotNull(
+                            featured.songCount?.takeIf { it > 0 }
+                                ?.let { "${it}首" },
+                            featured.subtitleWithPlayCount()
+                                .takeIf { it.isNotEmpty() },
+                            featured.intro?.takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ").ifEmpty { null },
+                        onOpen = { openRoute(featured.toRoute()) },
+                    ) {
+                        SplitPlayButton(
+                            label = "播放",
+                            onPlay = {
+                                scope.launch {
+                                    directPlayPlaylist(
+                                        engine, featured, false, onNotice,
+                                    )
+                                }
+                            },
+                            onTrailing = {
+                                scope.launch {
+                                    directPlayPlaylist(
+                                        engine, featured, true, onNotice,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
-                item { SectionTitle("编辑精选") }
                 items(playlists.drop(1).chunked(3)) { rowPlaylists ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         rowPlaylists.forEach { playlist ->
@@ -1521,120 +1560,6 @@ private fun DiscoverSingersTab(
                     repeat(4 - rowSingers.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun TagChipRow(
-    groupName: String?,
-    tags: List<PlaylistTag>,
-    selectedTagId: String,
-    onSelect: (PlaylistTag) -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (groupName != null) {
-            Text(
-                groupName,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                modifier = Modifier.width(48.dp),
-            )
-        }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            items(tags, key = { it.id + it.name }) { tag ->
-                val selected = tag.id == selectedTagId
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelect(tag) },
-                    label = { Text(tag.name, style = MaterialTheme.typography.labelLarge) },
-                    leadingIcon = if (selected) {
-                        { ChipCheckIcon() }
-                    } else {
-                        null
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
- * 发现精选卡（v14 .feat：横卡 gap20、surfaceContainerLow、圆角28、
- * padding20；封面120×120 圆角16；标签12/700 ls.12em tertiary、
- * 标题22/800、副14 onSurfaceVariant）。
- */
-@Composable
-private fun FeaturedWideCard(
-    playlist: PlaylistSummary,
-    tagName: String,
-    onOpen: () -> Unit,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpen() },
-        shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            Modifier.padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CoverImage(
-                url = playlist.coverUrl,
-                contentDescription = playlist.title,
-                modifier = Modifier
-                    .size(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
-                    .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp)),
-            )
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    "编辑精选",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.12.em,
-                    ),
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-                Text(
-                    playlist.title,
-                    style = MaterialTheme.typography.titleLargeEmphasized
-                        .copy(fontWeight = FontWeight.ExtraBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = listOfNotNull(
-                    playlist.songCount?.takeIf { it > 0 }?.let { "${it}首" },
-                    playlist.subtitleWithPlayCount().takeIf { it.isNotEmpty() },
-                    playlist.intro?.takeIf { it.isNotEmpty() },
-                ).joinToString(" · ")
-                if (meta.isNotEmpty()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            SplitPlayButton(
-                label = "播放",
-                onPlay = onPlay,
-                onTrailing = onShuffle,
-            )
         }
     }
 }

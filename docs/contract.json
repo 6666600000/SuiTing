@@ -95,7 +95,12 @@
     "SETTINGS_ROW_MIN_HEIGHT_DP": 64,
     "ACCOUNT_AVATAR_DP": 64,
     "MENU_WIDTH_DP": 300,
-    "STATE_TITLE_FONT_SP": 20
+    "STATE_TITLE_FONT_SP": 20,
+    "LIBRARY_TILE_PREVIEW_DP": 52,
+    "LIBRARY_TILE_SUBTITLE_FONT_SP": 13,
+    "RADIO_GUEST_COVER_HEIGHT_DP": 140,
+    "COLLECTED_COVER_HEIGHT_DP": 150,
+    "CLOUD_SEARCH_BAR_WIDTH_DP": 300
   },
   "shapeLadderDp": [
     4,
@@ -170,7 +175,15 @@
     "wavy seek thumb: material3 1.5.0 has LinearWavyProgressIndicator but no wavy slider with thumb; official wave kept (stroke5/svg20/container28) plus contract .wthumb pill 6x30 primary with 5dp surface halo overlaid",
     "quick icon shapes: v15 sh-a/b/c/d organic border-radius blobs mapped to official MaterialShapes (Cookie4Sided/Clover4Leaf/Heart/PuffyDiamond) with contract colour roles secondary/tertiary/error/surfaceContainerHighest containers",
     "IME: WindowInsets.ime bottom inset deducted in CarCanvas and canvas density min(width/1280,height/720) so search field is not clipped when keyboard opens (0.7.15 mechanism fix); keyboard-open layout degree owed on device/car",
-    "appearance-change mockup rule (user 2027-01-01): any appearance change must first show before/after full-page 1280x720 comparison mockup with numbered markers, confirmed before landing; batch0 compare suiting-batch0-compare-v1.html"
+    "appearance-change mockup rule (user 2027-01-01): any appearance change must first show before/after full-page 1280x720 comparison mockup with numbered markers, confirmed before landing; batch0 compare suiting-batch0-compare-v1.html",
+    "discover tab group full-width below title (batch2 H4/N10): contract screen shows btngroup beside title, code keeps ConnectedTabGroup full-width under pane-head for touch width; tag row single-line and rank entry removed from discover head (home quick entry kept)",
+    "radio section rows retained (batch2 H5): recommended/group secrow headings stay above 3-column 140 grid (contract radio screen has no section headings) so station groups remain distinguishable",
+    "personal FM feat cover borrows first recommended station artwork (batch2 H5): personal FM has no cover of its own, FeatCard cover falls back to recommended.first artwork, empty placeholder when none loaded",
+    "cloud pane-head has no play-all (batch2 H8): contract cloud screen toolbar is capacity + locate/multiselect only, playback starts from a song row; SongListScaffold PaneHead mode drops SplitPlayButton",
+    "collected delete entry on card overflow (batch2 H9 deviation): contract collected screen has no delete affordance, delete/uncollect lives in card top-end more_vert 48 scrim button menu instead of under-card text button",
+    "rank more-ranks secondary page (batch2 H10): single-screen btngroup shows three matched ranks, toolbtn 更多榜单 opens the former two-level rank list as secondary page for all other ranks",
+    "search history single-item delete removed (batch2 H7): history chips carry no 48 delete box per contract screen, only 清空 clears all history",
+    "carousel degenerate sizes (batch2 N1/N2): contract only shows 3 cards; size2 keeps flex 1.9:.62 filling pane (main 561/small 183), size1 full-width 756, both registered here"
   ],
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
@@ -225,22 +238,10 @@
       "reason": "rank category cover 96"
     },
     {
-      "file": "app/src/main/java/com/suiting/car/ui/DetailPages.kt",
-      "value": 160,
-      "count": 1,
-      "reason": "personal FM wide card height"
-    },
-    {
       "file": "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt",
       "value": 240,
       "count": 1,
       "reason": "recommended song card width"
-    },
-    {
-      "file": "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt",
-      "value": 48,
-      "count": 1,
-      "reason": "tag group label column width"
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/LibraryPage.kt",

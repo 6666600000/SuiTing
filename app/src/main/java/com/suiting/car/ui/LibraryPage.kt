@@ -22,6 +22,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Person
 import io.github.hlcaptain.symbols.material.rounded.vectors.PersonSearch
 import io.github.hlcaptain.symbols.material.rounded.vectors.QueueMusic
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +65,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.kugou.CloudDriveResult
@@ -182,9 +184,12 @@ fun LibraryPage(
             },
         )
 
-        // 预览磁贴（3 列，min-height 112）
+        // ptile 磁贴 2 列×2（批2 H3）：我喜欢/收藏歌单/收藏专辑/最近播放
         val groups = account?.groups
         val liked = groups?.liked
+        val createdCount = groups?.created?.size ?: 0
+        val collectedCount = groups?.collectedPlaylists?.size ?: 0
+        val albumCount = groups?.collectedAlbums?.size ?: 0
         val tiles: List<TileSpec> = listOf(
             TileSpec(
                 title = "我喜欢",
@@ -194,8 +199,11 @@ fun LibraryPage(
                     else -> "收藏的歌曲"
                 },
                 icon = Symbols.Material.Rounded.Filled.Favorite,
+                shape = QuickShape.C,
                 previewCovers = listOfNotNull(liked?.coverUrl),
-                previewExtra = liked?.songCount?.let { (it - 1).coerceAtLeast(0) },
+                previewExtra = liked?.songCount?.let {
+                    (it - 1).coerceAtLeast(0)
+                },
                 onClick = {
                     if (account == null || !account.isLoggedIn) {
                         guestGate("我喜欢")
@@ -217,13 +225,15 @@ fun LibraryPage(
                 title = "收藏歌单",
                 subtitle = when {
                     account == null || !account.isLoggedIn -> "登录后同步"
-                    else -> "${(groups?.created?.size ?: 0) + (groups?.collectedPlaylists?.size ?: 0)} 个"
+                    else -> "${createdCount + collectedCount} 个"
                 },
                 icon = Symbols.Material.Rounded.Filled.QueueMusic,
+                shape = QuickShape.A,
                 previewCovers = (groups?.created.orEmpty() +
                     groups?.collectedPlaylists.orEmpty())
                     .mapNotNull { it.coverUrl }.take(3),
-                previewExtra = null,
+                previewExtra = (createdCount + collectedCount - 3)
+                    .coerceAtLeast(0).toLong().takeIf { it > 0 },
                 onClick = {
                     if (account == null || !account.isLoggedIn) {
                         guestGate("收藏歌单")
@@ -236,12 +246,14 @@ fun LibraryPage(
                 title = "收藏专辑",
                 subtitle = when {
                     account == null || !account.isLoggedIn -> "登录后同步"
-                    else -> "${groups?.collectedAlbums?.size ?: 0} 张"
+                    else -> "$albumCount 张"
                 },
                 icon = Symbols.Material.Rounded.Filled.LibraryMusic,
+                shape = QuickShape.B,
                 previewCovers = groups?.collectedAlbums.orEmpty()
                     .mapNotNull { it.coverUrl }.take(3),
-                previewExtra = null,
+                previewExtra = (albumCount - 3).coerceAtLeast(0)
+                    .toLong().takeIf { it > 0 },
                 onClick = {
                     if (account == null || !account.isLoggedIn) {
                         guestGate("收藏专辑")
@@ -252,24 +264,41 @@ fun LibraryPage(
             ),
             TileSpec(
                 title = "最近播放",
-                subtitle = if (recentCount > 0) "$recentCount 首 · 本机记录" else "本机记录",
+                subtitle = if (recentCount > 0) {
+                    "$recentCount 首 · 本机记录"
+                } else {
+                    "本机记录"
+                },
                 icon = Symbols.Material.Rounded.Filled.History,
+                shape = QuickShape.D,
                 previewCovers = store.recentPlayed(3).map { it.image }
                     .filter { it.isNotEmpty() },
                 previewExtra = null,
+                previewMoreLabel = if (recentCount > 0) "全部" else null,
                 onClick = { openRoute(ContentRoute(RouteKind.Recent)) },
             ),
-            TileSpec(
+        )
+        tiles.chunked(2).forEach { rowTiles ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                rowTiles.forEach { tile ->
+                    LibraryTile(tile, Modifier.weight(1f))
+                }
+                repeat(2 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        // 云盘/关注歌手降 quick 2 列（批2 H3，QuickEntryCard 共享件）
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickEntryCard(
                 title = "云盘",
                 subtitle = when {
                     account == null || !account.isLoggedIn -> "登录后可用"
                     account.cloudCount != null ->
-                        "${account.cloudCount} 首 · ${formatBytes(account.cloudInfo?.usedBytes)}"
+                        "${account.cloudCount} 首 · " +
+                            formatBytes(account.cloudInfo?.usedBytes)
                     else -> "云端歌曲"
                 },
                 icon = Symbols.Material.Rounded.Filled.Cloud,
-                previewCovers = emptyList(),
-                previewExtra = null,
+                shape = QuickShape.B,
                 onClick = {
                     if (account == null || !account.isLoggedIn) {
                         guestGate("云盘")
@@ -277,17 +306,16 @@ fun LibraryPage(
                         openRoute(ContentRoute(RouteKind.Cloud))
                     }
                 },
-            ),
-            TileSpec(
+                modifier = Modifier.weight(1f),
+            )
+            QuickEntryCard(
                 title = "关注歌手",
                 subtitle = when {
                     account == null || !account.isLoggedIn -> "登录后同步"
                     else -> "${account.follows.size} 位"
                 },
                 icon = Symbols.Material.Rounded.Filled.PersonSearch,
-                previewCovers = account?.follows.orEmpty()
-                    .mapNotNull { it.avatarUrl }.take(3),
-                previewExtra = null,
+                shape = QuickShape.A,
                 onClick = {
                     if (account == null || !account.isLoggedIn) {
                         guestGate("关注歌手")
@@ -295,15 +323,8 @@ fun LibraryPage(
                         openRoute(ContentRoute(RouteKind.Follows))
                     }
                 },
-            ),
-        )
-        tiles.chunked(3).forEach { rowTiles ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                rowTiles.forEach { tile ->
-                    LibraryTile(tile, Modifier.weight(1f))
-                }
-                repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
-            }
+                modifier = Modifier.weight(1f),
+            )
         }
         // 游客整屏（v14 游客屏，自查 C 段）：游客也能听推荐歌单真数据
         if (isGuest) {
@@ -312,7 +333,7 @@ fun LibraryPage(
                 guestLoading -> LoadingState("正在准备推荐歌单…")
                 guestPlaylists.isEmpty() ->
                     EmptyState("暂无推荐歌单", subtitle = "检查网络后重试")
-                else -> guestPlaylists.take(8).chunked(4).forEach { row ->
+                else -> guestPlaylists.take(9).chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         row.forEach { playlist ->
                             PlaylistCard(
@@ -326,9 +347,11 @@ fun LibraryPage(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
+                                coverHeightDp = Contract
+                                    .RADIO_GUEST_COVER_HEIGHT_DP,
                             )
                         }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -340,13 +363,21 @@ private data class TileSpec(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
+    val shape: QuickShape,
     val previewCovers: List<String>,
     val previewExtra: Long?,
+    val previewMoreLabel: String? = null,
     val onClick: () -> Unit,
 )
 
+/**
+ * ptile 磁贴（v15 .ptile，批2 H3）：高140=16+44+12+52+16、圆角20、
+ * ic44 四形状四色 + 标题16/700 副13 同行（ph），prev 3×52 圆角8
+ * gap8 + more52 surfaceContainerHigh（+N/全部）。
+ */
 @Composable
 private fun LibraryTile(tile: TileSpec, modifier: Modifier = Modifier) {
+    val (iconShape, container, onContainer) = quickShapeStyle(tile.shape)
     Surface(
         modifier = modifier
             .height(Contract.LIBRARY_TILE_MIN_HEIGHT_DP.dp)
@@ -354,55 +385,88 @@ private fun LibraryTile(tile: TileSpec, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    modifier = Modifier.size(Contract.LIBRARY_TILE_ICON_DP.dp),
-                    shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(Contract.LIBRARY_TILE_ICON_DP.dp)
+                        .clip(iconShape)
+                        .background(container),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            tile.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
+                    Icon(
+                        tile.icon,
+                        contentDescription = null,
+                        tint = onContainer,
+                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                    )
                 }
-                Spacer(Modifier.weight(1f))
-                // 内容预览：封面叠放 + 余量
-                Row {
-                    tile.previewCovers.take(3).forEach { cover ->
-                        CoverImage(
-                            url = cover,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(Contract.SHAPE_SMALL_DP.dp)),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    if (tile.previewExtra != null && tile.previewExtra > 0) {
-                        Text(
-                            "+${tile.previewExtra}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        tile.title,
+                        style = MaterialTheme.typography.titleMedium
+                            .copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        tile.subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = Contract
+                                .LIBRARY_TILE_SUBTITLE_FONT_SP.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tile.previewCovers.take(3).forEach { cover ->
+                    CoverImage(
+                        url = cover,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(Contract.LIBRARY_TILE_PREVIEW_DP.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    Contract.SHAPE_SMALL_DP.dp,
+                                ),
+                            ),
+                    )
+                }
+                val moreLabel = tile.previewMoreLabel
+                    ?: tile.previewExtra?.takeIf { it > 0 }?.let { "+$it" }
+                if (moreLabel != null) {
+                    Surface(
+                        modifier = Modifier.size(
+                            Contract.LIBRARY_TILE_PREVIEW_DP.dp,
+                        ),
+                        shape = RoundedCornerShape(
+                            Contract.SHAPE_SMALL_DP.dp,
+                        ),
+                        color = MaterialTheme.colorScheme
+                            .surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                moreLabel,
+                                style = MaterialTheme.typography.labelMedium
+                                    .copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                tile.title,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-            )
-            Text(
-                tile.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -458,7 +522,6 @@ private fun CollectedPlaylistsPage(
             Box(Modifier.weight(1f)) {
                 SecondaryHeader(
                     title = "收藏歌单",
-                    subtitle = "自建 ${created.size} · 收藏 ${collected.size}",
                     onBack = onBack,
                 )
             }
@@ -486,36 +549,77 @@ private fun CollectedPlaylistsPage(
                 )
             created.isEmpty() && collected.isEmpty() ->
                 EmptyState("暂无歌单，点右上新建", modifier = Modifier.weight(1f))
-            else -> LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
-                contentPadding = PaddingValues(bottom = 32.dp),
-            ) {
-                if (created.isNotEmpty()) {
-                    item {
-                        SectionTitle("我创建的歌单", showActionIcon = false)
-                    }
-                    item {
-                        PlaylistGrid(
-                            playlists = created,
-                            engine = engine,
-                            onNotice = onNotice,
-                            openRoute = openRoute,
-                            onDelete = { deleting = it },
-                        )
-                    }
-                }
-                if (collected.isNotEmpty()) {
-                    item {
-                        SectionTitle("我收藏的歌单", showActionIcon = false)
-                    }
-                    item {
-                        PlaylistGrid(
-                            playlists = collected,
-                            engine = engine,
-                            onNotice = onNotice,
-                            openRoute = openRoute,
-                            onDelete = { deleting = it },
-                        )
+            else -> {
+                // 单网格合并自建+收藏（批2 H9）：3 列封面150，
+                // 副标题区分自建/已收藏，删 secrow 两段。
+                val merged = created.map { it to true } +
+                    collected.map { it to false }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(
+                        Contract.PANE_GAP_DP.dp,
+                    ),
+                    contentPadding = PaddingValues(bottom = 32.dp),
+                ) {
+                    items(merged.chunked(3)) { rowPlaylists ->
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(16.dp),
+                        ) {
+                            rowPlaylists.forEach { (playlist, isCreated) ->
+                                PlaylistCard(
+                                    playlist = playlist,
+                                    onOpen = {
+                                        openRoute(
+                                            ContentRoute(
+                                                kind = RouteKind.Playlist,
+                                                id = playlist.id,
+                                                title = playlist.title,
+                                                coverUrl = playlist.coverUrl,
+                                                subtitle = playlist.subtitle,
+                                            ),
+                                        )
+                                    },
+                                    onDirectPlay = {
+                                        scope.launch {
+                                            directPlayPlaylist(
+                                                engine, playlist, false,
+                                                onNotice,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    coverHeightDp = Contract
+                                        .COLLECTED_COVER_HEIGHT_DP,
+                                    subtitleOverride = listOfNotNull(
+                                        playlist.songCount
+                                            ?.takeIf { it > 0 }
+                                            ?.let { "${it}首" },
+                                        if (isCreated) "自建" else "已收藏",
+                                    ).joinToString(" · "),
+                                    deleteLabel = if (
+                                        playlist.canDeleteOrUncollect
+                                    ) {
+                                        if (playlist.isCreatedPlaylist) {
+                                            "删除"
+                                        } else {
+                                            "取消收藏"
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onDelete = if (
+                                        playlist.canDeleteOrUncollect
+                                    ) {
+                                        { deleting = playlist }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                            repeat(3 - rowPlaylists.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -550,68 +654,6 @@ private fun CollectedPlaylistsPage(
 }
 
 @Composable
-private fun PlaylistGrid(
-    playlists: List<PlaylistSummary>,
-    engine: PlayerEngine,
-    onNotice: (String) -> Unit,
-    openRoute: (ContentRoute) -> Unit,
-    onDelete: (PlaylistSummary) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    // 收藏列表屏网格（4 列同发现/推荐口径）
-    val rows = playlists.chunked(4)
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        rows.forEach { rowPlaylists ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                rowPlaylists.forEach { playlist ->
-                    Column(Modifier.weight(1f)) {
-                        PlaylistCard(
-                            playlist = playlist,
-                            onOpen = {
-                                openRoute(
-                                    ContentRoute(
-                                        kind = RouteKind.Playlist,
-                                        id = playlist.id,
-                                        title = playlist.title,
-                                        coverUrl = playlist.coverUrl,
-                                        subtitle = playlist.subtitle,
-                                    ),
-                                )
-                            },
-                            onDirectPlay = {
-                                scope.launch {
-                                    directPlayPlaylist(engine, playlist, false, onNotice)
-                                }
-                            },
-                        )
-                        if (playlist.canDeleteOrUncollect) {
-                            TextButton(
-                                onClick = { onDelete(playlist) },
-                                modifier = Modifier.height(
-                                    Contract.TOUCH_TARGET_MIN_DP.dp,
-                                ),
-                            ) {
-                                Icon(
-                                    Symbols.Material.Rounded.Filled.Delete,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    if (playlist.isCreatedPlaylist) "删除" else "取消收藏",
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                    }
-                }
-                repeat(4 - rowPlaylists.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CollectedAlbumsPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
@@ -632,7 +674,6 @@ private fun CollectedAlbumsPage(
     ) {
         SecondaryHeader(
             title = "收藏专辑",
-            subtitle = "${albums.size} 张",
             onBack = onBack,
         )
         when {
@@ -652,61 +693,55 @@ private fun CollectedAlbumsPage(
             albums.isEmpty() ->
                 EmptyState("暂无收藏专辑", modifier = Modifier.weight(1f))
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 32.dp),
             ) {
                 items(albums, key = { it.id }) { album ->
-                    Column {
-                        PlaylistCard(
-                            playlist = album,
-                            onOpen = {
-                                val albumId = album.albumId
-                                if (albumId.isNullOrEmpty()) {
-                                    onNotice("该专辑缺少 id，无法打开")
-                                } else {
-                                    openRoute(
-                                        ContentRoute(
-                                            kind = RouteKind.Album,
-                                            id = albumId,
-                                            title = album.title,
-                                            coverUrl = album.coverUrl,
-                                            subtitle = album.creatorName,
-                                        ),
-                                    )
-                                }
-                            },
-                            onDirectPlay = {
-                                val albumId = album.albumId
-                                if (albumId.isNullOrEmpty()) {
-                                    onNotice("该专辑缺少 id，无法播放")
-                                } else {
-                                    openRoute(
-                                        ContentRoute(
-                                            kind = RouteKind.Album,
-                                            id = albumId,
-                                            title = album.title,
-                                            coverUrl = album.coverUrl,
-                                            subtitle = album.creatorName,
-                                        ),
-                                    )
-                                }
-                            },
-                        )
-                        TextButton(
-                            onClick = { deleting = album },
-                            modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
-                        ) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.Delete,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("取消收藏", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    PlaylistCard(
+                        playlist = album,
+                        onOpen = {
+                            val albumId = album.albumId
+                            if (albumId.isNullOrEmpty()) {
+                                onNotice("该专辑缺少 id，无法打开")
+                            } else {
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.Album,
+                                        id = albumId,
+                                        title = album.title,
+                                        coverUrl = album.coverUrl,
+                                        subtitle = album.creatorName,
+                                    ),
+                                )
+                            }
+                        },
+                        onDirectPlay = {
+                            val albumId = album.albumId
+                            if (albumId.isNullOrEmpty()) {
+                                onNotice("该专辑缺少 id，无法播放")
+                            } else {
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.Album,
+                                        id = albumId,
+                                        title = album.title,
+                                        coverUrl = album.coverUrl,
+                                        subtitle = album.creatorName,
+                                    ),
+                                )
+                            }
+                        },
+                        coverHeightDp = Contract.COLLECTED_COVER_HEIGHT_DP,
+                        subtitleOverride = listOfNotNull(
+                            album.songCount?.takeIf { it > 0 }
+                                ?.let { "${it}首" },
+                            "已收藏",
+                        ).joinToString(" · "),
+                        deleteLabel = "取消收藏",
+                        onDelete = { deleting = album },
+                    )
                 }
             }
         }
@@ -783,6 +818,8 @@ private fun CloudPage(
         openRoute = openRoute,
         heroKicker = "云盘",
         showFilter = true,
+        headerMode = SongListHeaderMode.PaneHead,
+        filterPlaceholder = "搜索",
     )
 }
 
@@ -859,7 +896,6 @@ private fun FollowsPage(
     ) {
         SecondaryHeader(
             title = "关注歌手",
-            subtitle = "${follows.size} 位",
             onBack = onBack,
         )
         when {
@@ -879,7 +915,7 @@ private fun FollowsPage(
             follows.isEmpty() ->
                 EmptyState("暂无关注歌手", modifier = Modifier.weight(1f))
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 32.dp),
