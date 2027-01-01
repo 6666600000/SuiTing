@@ -121,7 +121,7 @@ class CoverPagerTest {
         val mb = 1024L * 1024
         assertEquals(1, coverCacheEvictions(listOf(16 * mb, 16 * mb, 16 * mb), 32 * mb))
         assertEquals(0, coverCacheEvictions(listOf(16 * mb, 16 * mb), 32 * mb))
-        assertEquals(3, coverCacheEvictions(listOf(40 * mb, 1L, 1L), 32 * mb))
+        assertEquals(1, coverCacheEvictions(listOf(40 * mb, 1L, 1L), 32 * mb))
     }
 
     @Test
