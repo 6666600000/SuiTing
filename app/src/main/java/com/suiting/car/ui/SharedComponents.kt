@@ -271,6 +271,7 @@ fun SettingsRow(
     showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    avatarUrl: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val (iconContainer, iconContent) = when (iconTone) {
@@ -319,18 +320,28 @@ fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Surface(
-            modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
-            shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
-            color = iconContainer,
-            contentColor = iconContent,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
-                )
+        if (!avatarUrl.isNullOrEmpty()) {
+            CoverImage(
+                url = avatarUrl,
+                contentDescription = "头像",
+                modifier = Modifier
+                    .size(Contract.TOUCH_TARGET_MIN_DP.dp)
+                    .clip(CircleShape),
+            )
+        } else {
+            Surface(
+                modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+                shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+                color = iconContainer,
+                contentColor = iconContent,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+                    )
+                }
             }
         }
         Column(Modifier.weight(1f)) {

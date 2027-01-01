@@ -296,6 +296,7 @@ private fun SettingsMain(
         if (matches("账号", "登录", "游客")) SettingsCard {
             SettingsRow(
                 icon = Symbols.Material.Rounded.Filled.Person,
+                avatarUrl = account?.avatarUrl,
                 title = account?.displayName ?: "游客模式",
                 subtitle = if (account != null && account.isLoggedIn) {
                     "酷狗账号已登录 · ${account.vip?.displayLabel ?: "VIP 同步中"}"

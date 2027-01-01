@@ -52,6 +52,25 @@ class LibraryApiMappingTest {
             "随听用户",
             LibraryApi.parseUserDetail(json("""{"status":1,"data":{}}""")).nickname,
         )
+        // 头像别名/嵌套容错（实机 pic 不在 data 顶层时）
+        assertEquals(
+            "https://x/a.jpg",
+            LibraryApi.parseUserDetail(
+                json("""{"status":1,"data":{"nickname":"n","headpic":"https://x/a.jpg"}}"""),
+            ).avatarUrl,
+        )
+        assertEquals(
+            "https://x/b.jpg",
+            LibraryApi.parseUserDetail(
+                json("""{"status":1,"data":{"info":{"nickname":"n","pic":"https://x/b.jpg"}}}"""),
+            ).avatarUrl,
+        )
+        assertEquals(
+            null,
+            LibraryApi.parseUserDetail(
+                json("""{"status":1,"data":{"nickname":"n"}}"""),
+            ).avatarUrl,
+        )
     }
 
     @Test

@@ -67,6 +67,11 @@ class AccountController(
     val groups: LibraryGroups get() = LibraryGroups.from(playlists)
     val likedPlaylist: PlaylistSummary? get() = groups.liked
 
+    /** 真实头像统一出口：profile 优先，持久化兜底。 */
+    val avatarUrl: String?
+        get() = if (!isLoggedIn) null
+        else profile?.avatarUrl ?: prefs.accountAvatarUrl
+
     val displayName: String
         get() = when {
             !isLoggedIn -> "游客模式"
@@ -118,7 +123,10 @@ class AccountController(
             (profileDeferred.await() as? KgApiResult.Success)?.let {
                 profile = it.value
                 prefs.accountNickname = it.value.nickname
-                prefs.accountAvatarUrl = it.value.avatarUrl
+                // 空头像不覆盖已存值（登录时存的 pic 别被刷没）
+                it.value.avatarUrl?.let { url ->
+                    prefs.accountAvatarUrl = url
+                }
             }
             (vipDeferred.await() as? KgApiResult.Success)?.let { vip = it.value }
             (cloudDeferred.await() as? KgApiResult.Success)?.let {

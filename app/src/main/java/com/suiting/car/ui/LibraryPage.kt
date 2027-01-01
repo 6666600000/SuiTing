@@ -139,11 +139,7 @@ fun LibraryPage(
                 account.loading -> "正在同步歌单与收藏…"
                 else -> "歌单与收藏已同步"
             },
-            avatarUrl = if (account != null && account.isLoggedIn) {
-                account.profile?.avatarUrl ?: account.prefs.accountAvatarUrl
-            } else {
-                null
-            },
+            avatarUrl = account?.avatarUrl,
             vipLabel = if (account != null && account.isLoggedIn) {
                 account.vip?.displayLabel ?: "VIP 状态同步中"
             } else {
@@ -1064,11 +1060,7 @@ private fun AccountPage(
             } else {
                 "游客模式，推荐与歌单可直接听"
             },
-            avatarUrl = if (account != null && account.isLoggedIn) {
-                account.profile?.avatarUrl ?: account.prefs.accountAvatarUrl
-            } else {
-                null
-            },
+            avatarUrl = account?.avatarUrl,
             vipLabel = if (account != null && account.isLoggedIn) {
                 account.vip?.displayLabel ?: "VIP 状态同步中"
             } else {

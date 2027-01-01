@@ -304,13 +304,27 @@ fun HomePage(
                             Contract.ICON_BUTTON_LARGE_DP.dp,
                         ),
                     ) {
-                        Icon(
-                            Symbols.Material.Rounded.Filled.AccountCircle,
-                            contentDescription = "账号",
-                            modifier = Modifier.size(
-                                Contract.ICON_SIZE_LARGE_DP.dp,
-                            ),
-                        )
+                        val avatar = account?.avatarUrl
+                        if (!avatar.isNullOrEmpty()) {
+                            CoverImage(
+                                url = avatar,
+                                contentDescription = "账号头像",
+                                modifier = Modifier
+                                    .size(Contract.ICON_BUTTON_LARGE_DP.dp)
+                                    .clip(
+                                        androidx.compose.foundation.shape
+                                            .CircleShape,
+                                    ),
+                            )
+                        } else {
+                            Icon(
+                                Symbols.Material.Rounded.Filled.AccountCircle,
+                                contentDescription = "账号",
+                                modifier = Modifier.size(
+                                    Contract.ICON_SIZE_LARGE_DP.dp,
+                                ),
+                            )
+                        }
                     }
                 }
             }

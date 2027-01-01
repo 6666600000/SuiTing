@@ -16,9 +16,24 @@ data class UserProfileInfo(
     companion object {
         fun fromJson(json: JsonElement?): UserProfileInfo {
             val payload = json.f("data").obj() ?: json
+            // 头像字段别名容错（原版 pic；实机响应可能嵌套
+            // info/user 或用 headpic/imgurl 等别名，逐层找）
+            val scopes = listOf(
+                payload, payload.f("info").obj(),
+                payload.f("user").obj(), payload.f("userinfo").obj(), json,
+            )
+            val avatar = scopes.firstNotNullOfOrNull {
+                it.str(
+                    "pic", "avatar", "sizable_avatar", "headpic",
+                    "head_pic", "img", "imgurl", "image",
+                )
+            }
+            val nickname = scopes.firstNotNullOfOrNull {
+                it.str("nickname", "nick_name", "username")
+            }
             return UserProfileInfo(
-                nickname = payload.str("nickname") ?: "随听用户",
-                avatarUrl = normalizeImageUrl(payload.str("pic", "avatar")),
+                nickname = nickname ?: "随听用户",
+                avatarUrl = normalizeImageUrl(avatar),
             )
         }
     }
