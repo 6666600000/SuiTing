@@ -1155,6 +1155,7 @@ if _seg.index("BlobBackdrop") > _seg.index(".offset {"):
 if _seg.index('"NOW PLAYING"') < _seg.index(".offset {"):
     fail.append("cover swipe: NOW PLAYING pill must be fixed overlay")
 for _tok in ("coverPagerDecision", "coverPagerSlotDp",
+             "coverPagerRotate", "displayUrls",
              "previousCoverUrl", "nextCoverUrl"):
     if _tok not in _seg:
         fail.append(f"cover pager B: missing {_tok}")

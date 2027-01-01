@@ -744,6 +744,16 @@ internal fun coverPagerDecision(dragDp: Float, pageDp: Float): Int =
         else -> 0
     }
 
+/** 落位同帧轮转三封面：与 offset 归零同帧，画面像素不变防闪。 */
+internal fun coverPagerRotate(
+    urls: Triple<String, String, String>,
+    decision: Int,
+): Triple<String, String, String> = when (decision) {
+    1 -> Triple(urls.second, urls.third, "")
+    -1 -> Triple("", urls.first, urls.second)
+    else -> urls
+}
+
 /** 三封面槽位：上一首 -1 页、当前 0、下一首 +1 页，整行同 offset。 */
 internal fun coverPagerSlotDp(page: Int, dragDp: Float, pageDp: Float): Float =
     page * pageDp + dragDp
@@ -775,11 +785,22 @@ private fun CoverWithSwipe(
     val swipeNext by rememberUpdatedState(onSwipeNext)
     val swipePrevious by rememberUpdatedState(onSwipePrevious)
     val density = LocalDensity.current
-    val pagePx = with(density) { Contract.COVER_SIZE_DP.dp.toPx() }
+    val pagePx = with(density) { (Contract.COVER_SIZE_DP + 16).dp.toPx() }
+    // 本地三封面：落位先轮转再归零再切歌，同帧像素不变；
+    // 引擎状态随后到达时以权威三元组同步（中心不变不闪）。
+    var displayUrls by remember {
+        mutableStateOf(Triple(previousCoverUrl, coverUrl, nextCoverUrl))
+    }
+    var settling by remember { mutableStateOf(false) }
+    LaunchedEffect(previousCoverUrl, coverUrl, nextCoverUrl) {
+        if (!settling) {
+            displayUrls = Triple(previousCoverUrl, coverUrl, nextCoverUrl)
+        }
+    }
     val arts = listOf(
-        rememberCoverArt(previousCoverUrl),
-        rememberCoverArt(coverUrl),
-        rememberCoverArt(nextCoverUrl),
+        rememberCoverArt(displayUrls.first),
+        rememberCoverArt(displayUrls.second),
+        rememberCoverArt(displayUrls.third),
     )
     Box(
         contentAlignment = Alignment.Center,
@@ -795,7 +816,7 @@ private fun CoverWithSwipe(
                     val velocity = velocityTracker.calculateVelocity().x
                     val decision = coverPagerDecision(
                         dragX / density.density,
-                        Contract.COVER_SIZE_DP.toFloat(),
+                        (Contract.COVER_SIZE_DP + 16).toFloat(),
                     )
                     val target = when (decision) {
                         1 -> if (hasNext) -pagePx else 0f
@@ -803,16 +824,19 @@ private fun CoverWithSwipe(
                         else -> 0f
                     }
                     dragX = 0f
+                    settling = true
                     scope.launch {
                         offsetX.animateTo(
                             targetValue = target,
-                            animationSpec = motion.defaultSpatialSpec(),
+                            animationSpec = motion.slowSpatialSpec(),
                             initialVelocity = velocity,
                         )
                         if (target != 0f) {
-                            if (decision == 1) swipeNext() else swipePrevious()
+                            displayUrls = coverPagerRotate(displayUrls, decision)
                             offsetX.snapTo(0f)
+                            if (decision == 1) swipeNext() else swipePrevious()
                         }
+                        settling = false
                     }
                 },
                 onDragCancel = {
@@ -820,7 +844,7 @@ private fun CoverWithSwipe(
                     scope.launch {
                         offsetX.animateTo(
                             targetValue = 0f,
-                            animationSpec = motion.defaultSpatialSpec(),
+                            animationSpec = motion.slowSpatialSpec(),
                         )
                     }
                 },
@@ -850,12 +874,17 @@ private fun CoverWithSwipe(
                         Box(
                             Modifier
                                 .size(Contract.COVER_SIZE_DP.dp)
+                                .clip(
+                                    RoundedCornerShape(
+                                        Contract.COVER_CORNER_DP.dp,
+                                    ),
+                                )
                                 .offset {
                                     IntOffset(
                                         coverPagerSlotDp(
                                             page,
                                             offsetX.value / density.density,
-                                            Contract.COVER_SIZE_DP.toFloat(),
+                                            (Contract.COVER_SIZE_DP + 16).toFloat(),
                                         ).dp.roundToPx(),
                                         0,
                                     )
@@ -935,9 +964,13 @@ private data class CoverArt(val url: String, val bitmap: ImageBitmap?)
  * 封面位图加载（无图库依赖，IO 线程解码）：切歌不重置为 null，
  * 旧图保留至新图就绪（或加载失败回退品牌面）才整体切换，防双闪。
  */
+private val coverBitmapCache = mutableMapOf<String, ImageBitmap>()
+
 @Composable
 private fun rememberCoverArt(url: String): CoverArt {
-    var art by remember { mutableStateOf(CoverArt("", null)) }
+    var art by remember {
+        mutableStateOf(CoverArt(url, coverBitmapCache[url]))
+    }
     LaunchedEffect(url) {
         art = if (url.isEmpty()) {
             CoverArt(url, null)
@@ -948,6 +981,10 @@ private fun rememberCoverArt(url: String): CoverArt {
                         BitmapFactory.decodeStream(input)?.asImageBitmap()
                     }
                 }.getOrNull()
+            }
+            if (loaded != null) {
+                if (coverBitmapCache.size > 60) coverBitmapCache.clear()
+                coverBitmapCache[url] = loaded
             }
             CoverArt(url, loaded)
         }
