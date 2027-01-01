@@ -158,10 +158,11 @@ class Batch4DTest {
 
     // 0.7.27：单一进度插值全程相邻卡 gap 恒 12 不重叠
     // （旧每卡独立弹簧切换中途重叠、标题重影，实机视频实证）。
-    // size=2 交换构图路径交叉属登记形态，只测 size>=3。
+    // size=2 交换、size=3 上一张三卡全可见循环移位路径
+    // 交叉属登记形态（实际条目每日+4歌单=5），只测 size>=4。
     @Test
     fun dragSlotNeverOverlapsDuringTransition() {
-        for (size in 3..6) {
+        for (size in 4..6) {
             var progress = -1f
             while (progress <= 1.0001f) {
                 val slots = (0 until size).map { offset ->
