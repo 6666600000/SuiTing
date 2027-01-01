@@ -7,7 +7,6 @@
 // 偏差保留：形状快捷有机 blob 形状（contract.json deviations）。
 package com.suiting.car.ui
 
-import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -18,7 +17,6 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Radio
 import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
 import io.github.hlcaptain.symbols.material.rounded.vectors.History
 import io.github.hlcaptain.symbols.material.rounded.vectors.AccountCircle
-import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import androidx.compose.animation.AnimatedContent
@@ -55,11 +53,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -294,10 +290,8 @@ fun HomePage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    // 头像 iconbtn tonal large 56（图标 28）
-                    FilledTonalIconButton(
-                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
-                        shapes = IconButtonDefaults.shapes(),
+                    // 头像 iconbtn tonal large 56（图标 28，共享件 A-07）
+                    TonalLargeIconButton(
                         onClick = {
                             if (account?.isLoggedIn == true) {
                                 openRoute(
@@ -310,9 +304,6 @@ fun HomePage(
                                 onOpenLogin()
                             }
                         },
-                        modifier = Modifier.size(
-                            Contract.ICON_BUTTON_LARGE_DP.dp,
-                        ),
                     ) {
                         val avatar = account?.avatarUrl
                         if (!avatar.isNullOrEmpty()) {
@@ -529,6 +520,10 @@ fun HomePage(
                                                         }
                                                     },
                                                     modifier = Modifier.weight(1f),
+                                                    // A-12 两列窄行去 more
+                                                    // 钮（同热门行 N8 口径），
+                                                    // 标题可用宽约 +48dp
+                                                    showMore = false,
                                                     onPlayNext = {
                                                         if (engine.playNext(listOf(song)) > 0) {
                                                             onNotice(
@@ -1155,7 +1150,11 @@ private fun HomeCarousel(
                             },
                     ) {
                         CoverBackdrop(url = item.coverUrl)
-                        HeroScrim()
+                        // A-11 轮播 cov 档：alpha 0.28 / transparent 55%
+                        HeroScrim(
+                            bottomAlpha = 0.28f,
+                            transparentFraction = 0.55f,
+                        )
                         // N3：标签常驻定高 16（labelMedium 行高），
                         // alpha 随主卡进度显隐，不增删节点跳变；
                         // alpha≈0 时清语义不让读屏念隐藏文案
@@ -1257,12 +1256,20 @@ private fun HomeCarousel(
                             )
                         }
                         // N3：播放钮常驻 alpha 显隐（small 卡
-                        // alpha0 + disabled + 清语义）
-                        Surface(
+                        // alpha0 + disabled + 清语义）；A-06
+                        // 共享 CardPlayButton 56 档（图标 28）
+                        CardPlayButton(
+                            description = "播放${item.title}",
+                            onClick = {
+                                if (item.playlist == null) {
+                                    onPlayDaily()
+                                } else {
+                                    onDirectPlay(item.playlist)
+                                }
+                            },
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 16.dp, bottom = 16.dp)
-                                .size(Contract.SIDE_BUTTON_DP.dp)
                                 .then(
                                     if (subtitleAlpha <= 0.01f) {
                                         Modifier
@@ -1271,37 +1278,12 @@ private fun HomeCarousel(
                                         Modifier
                                     },
                                 )
-                                .graphicsLayer { alpha = subtitleAlpha }
-                                // H5：播放钮 clip 正圆再 pressClickable，
-                                // ripple 不溢出方角
-                                .clip(CircleShape)
-                                .pressClickable(
-                                    enabled = isMain &&
-                                        !transitioning && !dragging,
-                                ) {
-                                    if (item.playlist == null) {
-                                        onPlayDaily()
-                                    } else {
-                                        onDirectPlay(item.playlist)
-                                    }
-                                },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme
-                                .primaryContainer,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Symbols.Material.Rounded.Filled
-                                        .PlayArrow,
-                                    contentDescription = "播放${item.title}",
-                                    tint = MaterialTheme.colorScheme
-                                        .onPrimaryContainer,
-                                    modifier = Modifier.size(
-                                        Contract.ICON_SIZE_LARGE_DP.dp,
-                                    ),
-                                )
-                            }
-                        }
+                                .graphicsLayer { alpha = subtitleAlpha },
+                            sizeDp = Contract.SIDE_BUTTON_DP,
+                            iconSizeDp = Contract.ICON_SIZE_LARGE_DP,
+                            enabled = isMain &&
+                                !transitioning && !dragging,
+                        )
                     }
                 }
             }
@@ -1417,55 +1399,19 @@ private fun RecommendedCardItem(
     onDirectPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
-            .width(240.dp)
-            .pressClickable { onOpen() },
+    CoverCard(
+        title = card.title,
+        subtitle = card.description ?: card.songSummary,
+        coverUrl = card.coverUrl,
+        onClick = onOpen,
+        modifier = modifier.width(240.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
-                .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
-        ) {
-            CoverImage(
-                url = card.coverUrl,
-                contentDescription = card.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                    .clip(CircleShape)
-                    .pressClickable { onDirectPlay() },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.PlayArrow,
-                        contentDescription = "播放${card.title}",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            card.title,
-            style = MaterialTheme.typography.titleMediumEmphasized
-                .copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            card.description ?: card.songSummary,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        CardPlayButton(
+            description = "播放${card.title}",
+            onClick = onDirectPlay,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp),
         )
     }
 }
@@ -1934,55 +1880,26 @@ private fun DiscoverAlbumsTab(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     rowAlbums.forEach { album ->
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .pressClickable {
-                                    openRoute(
-                                        ContentRoute(
-                                            kind = RouteKind.Album,
-                                            id = album.id,
-                                            title = album.name,
-                                            coverUrl = album.coverUrl,
-                                            subtitle = album.authorName,
-                                        ),
-                                    )
-                                },
-                        ) {
-                            CoverImage(
-                                url = album.coverUrl,
-                                contentDescription = album.name,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
-                                    .clip(
-                                        RoundedCornerShape(
-                                            Contract.SHAPE_LARGE_INCREASED_DP.dp,
-                                        ),
-                                    ),
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                album.name,
-                                style = MaterialTheme.typography.titleMediumEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val meta = listOfNotNull(
+                        CoverCard(
+                            title = album.name,
+                            subtitle = listOfNotNull(
                                 album.authorName?.takeIf { it.isNotEmpty() },
                                 album.publishDate?.takeIf { it.isNotEmpty() },
-                            ).joinToString(" · ")
-                            if (meta.isNotEmpty()) {
-                                Text(
-                                    meta,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            ).joinToString(" · "),
+                            coverUrl = album.coverUrl,
+                            onClick = {
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.Album,
+                                        id = album.id,
+                                        title = album.name,
+                                        coverUrl = album.coverUrl,
+                                        subtitle = album.authorName,
+                                    ),
                                 )
-                            }
-                        }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     repeat(4 - rowAlbums.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -2033,36 +1950,23 @@ private fun DiscoverSingersTab(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     rowSingers.forEach { singer ->
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .pressClickable {
-                                    openRoute(
-                                        ContentRoute(
-                                            kind = RouteKind.Artist,
-                                            id = singer.id,
-                                            title = singer.name,
-                                            coverUrl = singer.avatarUrl,
-                                        ),
-                                    )
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            CoverImage(
-                                url = singer.avatarUrl,
-                                contentDescription = singer.name,
-                                modifier = Modifier
-                                    .size(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
-                                    .clip(CircleShape),
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                singer.name,
-                                style = MaterialTheme.typography.titleMediumEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        CoverCard(
+                            title = singer.name,
+                            subtitle = null,
+                            coverUrl = singer.avatarUrl,
+                            onClick = {
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.Artist,
+                                        id = singer.id,
+                                        title = singer.name,
+                                        coverUrl = singer.avatarUrl,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            circularCover = true,
+                        )
                     }
                     repeat(4 - rowSingers.size) { Spacer(Modifier.weight(1f)) }
                 }

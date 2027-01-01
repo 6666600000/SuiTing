@@ -638,8 +638,10 @@ if "eqThumbOffsetDp(trackHeightDp, displayFraction)" not in settings_code \
         or ".dp.roundToPx()" not in settings_code:
     fail.append("EQ thumb offset must convert dp->px via roundToPx (dp当px回归)")
 content_common_code = code[root / "app/src/main/java/com/suiting/car/ui/ContentCommon.kt"]
-if "startY = 80f" in content_common_code or "80.dp.toPx()" not in content_common_code:
-    fail.append("HeroScrim startY must be 80.dp.toPx() (dp当px回归)")
+if "startY = 80f" in content_common_code or "80.dp.toPx()" in content_common_code \
+        or "transparentFraction" not in content_common_code \
+        or "(maxHeight * (1f - transparentFraction)).toPx()" not in content_common_code:
+    fail.append("HeroScrim must parameterize start by height fraction (A-11, fixed 80dp banned)")
 for f in kt_files:
     if "_$index" in code_str[f] and "key" in code_str[f]:
         fail.append(f"{rel[f]}: list key contains index (_$index), use stable key")
@@ -872,10 +874,15 @@ for _name, _tokens in _batch3_expect.items():
     for _tok in _tokens:
         if _tok not in _code_text:
             fail.append(f"batch3 {_name} missing {_tok}")
-_press_sites = sum(_code(_n).count("pressClickable") for _n in (
-    "ContentCommon.kt", "DetailPages.kt", "HomeDiscover.kt", "LibraryPage.kt",
-    "LibrarySheets.kt", "LoginScreen.kt", "LyricPage.kt", "PlayerPane.kt",
-    "SearchPage.kt"))
+# 批4 UI A-06 卡共享件收口后 pressClickable 定义点集中到
+# CoverCard/CardPlayButton，调用点按共享件计数（同按压口径）
+_press_sites = sum(
+    _code(_n).count("pressClickable") + _code(_n).count("CoverCard(")
+    + _code(_n).count("CardPlayButton(")
+    for _n in (
+        "ContentCommon.kt", "DetailPages.kt", "HomeDiscover.kt",
+        "LibraryPage.kt", "LibrarySheets.kt", "LoginScreen.kt",
+        "LyricPage.kt", "PlayerPane.kt", "SearchPage.kt"))
 if _press_sites < 15:
     fail.append(f"batch3 pressClickable sites {_press_sites} < 15 (按压共享件未全站接入)")
 if "animateItem()" in "".join(_code(_n) for _n in ("ContentCommon.kt", "HomeDiscover.kt")):
@@ -940,6 +947,10 @@ for _fn, _file in (
     ("CoverImage", "CoverImage.kt"),
     ("CoverBackdrop", "CoverImage.kt"),
     ("SongListScaffold", "SongListScaffold.kt"),
+    ("CardPlayButton", "ContentCommon.kt"),
+    ("CoverCard", "ContentCommon.kt"),
+    ("TonalLargeIconButton", "SharedComponents.kt"),
+    ("BackButton", "SharedComponents.kt"),
 ):
     _defs = [rel[f] for f in kt_files
              if re.search(rf"\bfun {_fn}\s*\(", code[f])]
@@ -1402,6 +1413,41 @@ if "十二处" in str(contract):
 if not motion.get("registeredParams"):
     fail.append("motion.registeredParams missing (B26 参数登记)")
 
+# 批4 UI高（高2+中9）断言：压字恒白/已关注图标钮/图标档/
+# SectionTitle 间距/卡共享/返回共享/波浪登记/罩参数/
+# 新歌去 more/Snackbar 内容锚。任一回退即红。
+_cc = _code("ContentCommon.kt")
+_sh = _code("SharedComponents.kt")
+_hd = _code("HomeDiscover.kt")
+_sp = _src("SearchPage.kt")
+_dp = _src("DetailPages.kt")
+_lp = _code("LyricPage.kt")
+_shell = _code("Shell.kt")
+if "Color.White.copy(alpha = alpha)" not in _cc or "inverseOnSurface" in _cc:
+    fail.append("A-01 coverTextColor must be constant white, inverseOnSurface banned")
+if 'contentDescription = "已关注"' not in _dp or '"已关注",\n                                    style' in _dp:
+    fail.append("A-02 artist followed must be 56 icon-only (no text pill)")
+_hero_icon = re.search(r"fun HeroIconButton\(.*?\n\}", _sh, re.S)
+if not _hero_icon or "ICON_SIZE_LARGE_DP" not in _hero_icon.group(0):
+    fail.append("A-03 HeroIconButton icon must be ICON_SIZE_LARGE_DP (28)")
+if '"搜索历史",' not in _sp or '"热门搜索",' not in _sp \
+        or _sp.count("SectionTitle(") < 2 \
+        or _sp.count("Arrangement.spacedBy(16.dp)") < 2:
+    fail.append("A-05 search history/hot must use SectionTitle + 16dp gap")
+for _fn, _calls in (("CardPlayButton(", 4), ("CoverCard(", 6), ("BackButton(", 5)):
+    if all_code.count(_fn) < _calls:
+        fail.append(f"A-06/A-07 {_fn} call sites {all_code.count(_fn)} < {_calls} (shared rollout regressed)")
+if "private fun TonalLargeIconButton" in _lp or "size(28.dp)" in _lp:
+    fail.append("A-07 lyric private tonal button / 28.dp literal regressed")
+if "gap4/stop4, no stroke override" in str(contract) or "间隙4/stop点4" in all_code:
+    fail.append("A-08 wave gap/stop zero registration writeback regressed")
+if "bottomAlpha = 0.28f" not in _hd or "transparentFraction = 0.55f" not in _hd:
+    fail.append("A-11 carousel HeroScrim must use cov alpha0.28/transparent55%")
+if _hd.count("showMore = false") < 1:
+    fail.append("A-12 home new-songs two-column rows must showMore=false")
+if "PLAYER_PANE_WIDTH_DP) / 2).dp" not in _shell:
+    fail.append("A-13 Snackbar must anchor content pane centre (offset 232)")
+
 
 if fail:
     print("CONTRACT GATE FAIL:")
@@ -1415,5 +1461,5 @@ print(
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
     "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
     "batch1/2/3 assertions + batch4 registrations/shared-unique/"
-    "bare-scroll/leadingIcon/key/dp-px/form gates + batch4C/D"
+    "bare-scroll/leadingIcon/key/dp-px/form gates + batch4C/D + batch4-UI"
 )

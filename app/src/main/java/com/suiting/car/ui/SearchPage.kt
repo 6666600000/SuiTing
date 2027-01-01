@@ -60,7 +60,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -597,53 +596,26 @@ fun SearchPage(
                                                     Arrangement.spacedBy(16.dp),
                                             ) {
                                                 rowAlbums.forEach { album ->
-                                                    Column(
-                                                        Modifier
-                                                            .weight(1f)
-                                                            .pressClickable {
-                                                                openRoute(
-                                                                    ContentRoute(
-                                                                        kind = RouteKind.Album,
-                                                                        id = album.albumId,
-                                                                        title = album.albumName,
-                                                                        coverUrl = album.coverUrl,
-                                                                        subtitle = album.artistName.takeIf { it.isNotEmpty() },
-                                                                    ),
-                                                                )
-                                                            },
-                                                    ) {
-                                                        CoverImage(
-                                                            url = album.coverUrl,
-                                                            contentDescription = album.albumName,
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .height(Contract.PLAYLIST_COVER_HEIGHT_DP.dp)
-                                                                .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
-                                                        )
-                                                        Spacer(
-                                                            Modifier.height(8.dp),
-                                                        )
-                                                        Text(
-                                                            album.albumName,
-                                                            style = MaterialTheme.typography.titleMediumEmphasized,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                        val subtitle =
-                                                            listOfNotNull(
-                                                                album.artistName.takeIf { it.isNotEmpty() },
-                                                                album.songCount.takeIf { it > 0 }?.let { "${it}首" },
-                                                            ).joinToString(" · ")
-                                                        if (subtitle.isNotEmpty()) {
-                                                            Text(
-                                                                subtitle,
-                                                                style = MaterialTheme.typography.bodyMedium,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
+                                                    CoverCard(
+                                                        title = album.albumName,
+                                                        subtitle = listOfNotNull(
+                                                            album.artistName.takeIf { it.isNotEmpty() },
+                                                            album.songCount.takeIf { it > 0 }?.let { "${it}首" },
+                                                        ).joinToString(" · "),
+                                                        coverUrl = album.coverUrl,
+                                                        onClick = {
+                                                            openRoute(
+                                                                ContentRoute(
+                                                                    kind = RouteKind.Album,
+                                                                    id = album.albumId,
+                                                                    title = album.albumName,
+                                                                    coverUrl = album.coverUrl,
+                                                                    subtitle = album.artistName.takeIf { it.isNotEmpty() },
+                                                                ),
                                                             )
-                                                        }
-                                                    }
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                    )
                                                 }
                                                 repeat(4 - rowAlbums.size) {
                                                     Spacer(
@@ -747,56 +719,43 @@ fun SearchPage(
                         }
                         if (history.isNotEmpty()) {
                             item {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 14.dp),
-                                    verticalAlignment =
-                                        Alignment.CenterVertically,
+                                // A-05 SectionTitle（22/700+清空动作）
+                                // 与 chip 行同 item，间距 16（旧 2）
+                                Column(
+                                    Modifier.padding(top = 14.dp),
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(16.dp),
                                 ) {
-                                    Text(
+                                    SectionTitle(
                                         "搜索历史",
-                                        style = MaterialTheme.typography
-                                            .titleLargeEmphasized,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(
-                                        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
-                                        shapes = ButtonDefaults.shapes(),
-                                        onClick = {
+                                        actionLabel = "清空",
+                                        onAction = {
                                             historyStore.clear()
                                             history = emptyList()
                                             onNotice("搜索历史已清空")
                                         },
-                                    ) {
-                                        Text(
-                                            "清空",
-                                            style = MaterialTheme.typography
-                                                .labelLarge,
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                // 历史 chip 无单条删除盒（批2 H7 登记），
+                                        showActionIcon = false,
+                                    )
+                                    // 历史 chip 无单条删除盒（批2 H7 登记），
                                 // 只保留清空
-                                LazyRow(
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(8.dp),
-                                ) {
-                                    items(history, key = { it }) { keyword ->
-                                        FilterChip(
-                                            modifier = animatedItemModifier(),
-                                            selected = false,
-                                            onClick = { doSearch(keyword) },
-                                            label = {
-                                                Text(
-                                                    keyword,
-                                                    style = MaterialTheme
-                                                        .typography.labelLarge,
-                                                )
-                                            },
-                                        )
+                                    LazyRow(
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(history, key = { it }) { keyword ->
+                                            FilterChip(
+                                                modifier = animatedItemModifier(),
+                                                selected = false,
+                                                onClick = { doSearch(keyword) },
+                                                label = {
+                                                    Text(
+                                                        keyword,
+                                                        style = MaterialTheme
+                                                            .typography.labelLarge,
+                                                    )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -807,37 +766,41 @@ fun SearchPage(
                             .take(10)
                         if (hotKeywords.isNotEmpty()) {
                             item {
-                                Text(
-                                    "热门搜索",
-                                    style = MaterialTheme.typography
-                                        .titleLargeEmphasized,
-                                    modifier = Modifier.padding(top = 14.dp),
-                                )
-                            }
-                            item {
-                                // 热门编号 chip 单行（批2 H7）
-                                LazyRow(
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(8.dp),
+                                // A-05 SectionTitle 与 chip 行同
+                                // item，间距 16（旧 2）
+                                Column(
+                                    Modifier.padding(top = 14.dp),
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(16.dp),
                                 ) {
-                                    itemsIndexed(
-                                        hotKeywords,
-                                        key = { _, it -> it.keyword },
-                                    ) { index, hot ->
-                                        FilterChip(
-                                            modifier = animatedItemModifier(),
-                                            selected = false,
-                                            onClick = {
-                                                doSearch(hot.keyword)
-                                            },
-                                            label = {
-                                                Text(
-                                                    "${index + 1} ${hot.keyword}",
-                                                    style = MaterialTheme
-                                                        .typography.labelLarge,
-                                                )
-                                            },
-                                        )
+                                    SectionTitle(
+                                        "热门搜索",
+                                        showActionIcon = false,
+                                    )
+                                    // 热门编号 chip 单行（批2 H7）
+                                    LazyRow(
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        itemsIndexed(
+                                            hotKeywords,
+                                            key = { _, it -> it.keyword },
+                                        ) { index, hot ->
+                                            FilterChip(
+                                                modifier = animatedItemModifier(),
+                                                selected = false,
+                                                onClick = {
+                                                    doSearch(hot.keyword)
+                                                },
+                                                label = {
+                                                    Text(
+                                                        "${index + 1} ${hot.keyword}",
+                                                        style = MaterialTheme
+                                                            .typography.labelLarge,
+                                                    )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }

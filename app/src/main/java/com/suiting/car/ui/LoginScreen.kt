@@ -2,7 +2,6 @@
 
 package com.suiting.car.ui
 
-import androidx.compose.material3.IconButtonDefaults
 
 import androidx.compose.material3.ButtonDefaults
 
@@ -11,7 +10,6 @@ import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person
-import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.CheckCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import android.graphics.BitmapFactory
@@ -33,7 +31,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
@@ -142,18 +139,7 @@ fun LoginScreen(
         modifier = modifier.fillMaxSize().panePadding(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(
-                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
-                shapes = IconButtonDefaults.shapes(),
-                onClick = onBack,
-                modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-            ) {
-                Icon(
-                    Symbols.Material.Rounded.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
-                )
-            }
+            BackButton(onClick = onBack)
             Spacer(Modifier.width(16.dp))
             Text("登录", style = paneTitleStyle())
         }

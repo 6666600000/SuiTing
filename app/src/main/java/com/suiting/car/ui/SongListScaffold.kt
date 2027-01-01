@@ -12,7 +12,6 @@
 // rememberLazyListState 自带保持。
 package com.suiting.car.ui
 
-import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -51,8 +50,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -180,9 +177,7 @@ fun SongListScaffold(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FilledTonalIconButton(
-                    // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
-                    shapes = IconButtonDefaults.shapes(),
+                BackButton(
                     onClick = {
                         if (selecting) {
                             applySelection(selection.exit())
@@ -190,24 +185,17 @@ fun SongListScaffold(
                             onBack()
                         }
                     },
-                    modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-                ) {
-                    Icon(
-                        if (selecting) {
-                            Symbols.Material.Rounded.Filled.Close
-                        } else {
-                            Symbols.Material.Rounded.Filled.ArrowBack
-                        },
-                        contentDescription = if (selecting) {
-                            "退出多选"
-                        } else {
-                            "返回"
-                        },
-                        modifier = Modifier.size(
-                            Contract.ICON_SIZE_LARGE_DP.dp,
-                        ),
-                    )
-                }
+                    icon = if (selecting) {
+                        Symbols.Material.Rounded.Filled.Close
+                    } else {
+                        Symbols.Material.Rounded.Filled.ArrowBack
+                    },
+                    description = if (selecting) {
+                        "退出多选"
+                    } else {
+                        "返回"
+                    },
+                )
                 Text(
                     if (selecting) {
                         "已选 ${selection.count(playablePool)} 首"

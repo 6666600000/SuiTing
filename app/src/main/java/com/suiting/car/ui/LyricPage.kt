@@ -22,7 +22,6 @@ import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.FormatSize
 import io.github.hlcaptain.symbols.material.rounded.vectors.Add
-import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
 import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
 import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
@@ -51,12 +50,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +74,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -165,13 +161,7 @@ fun LyricPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TonalLargeIconButton(onClick = onBack, description = "返回") {
-                Icon(
-                    Symbols.Material.Rounded.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    modifier = Modifier.size(28.dp),
-                )
-            }
+            BackButton(onClick = onBack)
             Column(Modifier.weight(1f)) {
                 Text(
                     song?.name ?: "歌词",
@@ -198,7 +188,6 @@ fun LyricPage(
                     prefs.lyricTranslation = translationOn
                     onNotice("歌词翻译${if (translationOn) "已开" else "已关"}")
                 },
-                description = "翻译开关",
                 selected = translationOn,
             ) {
                 // M1+A8：开实心/关描边 Crossfade；容器恒 tonal（M20）
@@ -215,19 +204,18 @@ fun LyricPage(
                             Symbols.Material.Rounded.Translate
                         },
                         contentDescription = "翻译开关",
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
             }
             Box {
                 TonalLargeIconButton(
                     onClick = { tuneMenu = true },
-                    description = "歌词字号",
                 ) {
                     Icon(
                         Symbols.Material.Rounded.Filled.Tune,
                         contentDescription = "歌词字号",
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
                 CanvasDropdownMenu(
@@ -443,28 +431,6 @@ fun LyricPage(
 
 private fun formatOffset(offsetMs: Long): String =
     "%+.1fs".format(offsetMs / 1000f)
-
-@Composable
-private fun TonalLargeIconButton(
-    onClick: () -> Unit,
-    description: String,
-    selected: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.size(Contract.ICON_BUTTON_LARGE_DP.dp)
-            .semantics { this.selected = selected }
-            .clip(CircleShape)
-            .pressClickable { onClick() },
-        shape = CircleShape,
-        // M20：翻译钮恒 tonal（secondaryContainer），选中靠
-        // 图标实心/描边 + selected 语义，不切 primaryContainer
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Box(contentAlignment = Alignment.Center) { content() }
-    }
-}
 
 @Composable
 private fun LyricRow(

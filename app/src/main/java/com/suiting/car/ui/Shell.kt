@@ -756,12 +756,19 @@ private fun ShellContent(
     }
     CanvasOverlayHost(overlayState)
     // N6：通知条在 overlay 之上组合，抽屉内操作反馈不被 scrim 盖
-    // 通知条：官方 Snackbar 规格（宽 288–568、圆角 4、边距 16），
-    // 底部抬高避开工具行；旧版 host 拉满整宽（用户截图太长）。
+    // 通知条：官方 Snackbar 规格（宽 288–568、圆角 4、边距 16）；
+    // 批4 UI A-13 锚内容窗格底部居中——整画布居中左端压进
+    // 播放器窗格约 108dp 且横跨工具行，offset 右移
+    // (rail80+player384)/2=232 使中心对齐内容窗格中心 872，
+    // 568 宽时 x588–1156 不再压播放器。底距 24。
     SnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
+            .offset(
+                x = ((Contract.RAIL_WIDTH_DP +
+                    Contract.PLAYER_PANE_WIDTH_DP) / 2).dp,
+            )
             .padding(horizontal = 16.dp, vertical = 24.dp)
             .widthIn(
                 min = Contract.SNACKBAR_MIN_WIDTH_DP.dp,

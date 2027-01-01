@@ -43,7 +43,8 @@ object Contract {
     const val SHAPE_EXTRA_EXTRA_LARGE_DP = 48
 
     /** 波浪进度 C 方案（2027-01-01 用户选）：官方 LinearWavyProgressIndicator
-     * 默认参数（高10/线宽4/波长40/间隙4/stop点4，不传 stroke 覆盖）。 */
+     * 高10/线宽4/波长40 不传 stroke 覆盖；gap/stop 归零为用户
+     * 反馈定版偏差（官方间隙透白段），登记 contract.json。 */
     const val WAVY_TRACK_HEIGHT_DP = 4
 
     /** 波浪容器高 44（容纳 Slider thumb）/ 波浪高 10（官方默认）。 */
@@ -197,8 +198,6 @@ object Contract {
     const val CAROUSEL_TITLE_FADE_START_PERCENT = 55
     const val CAROUSEL_SUBTITLE_FADE_START_PERCENT = 65
     const val CAROUSEL_TITLE_RISE_DP = 10
-
-    /** 封面 NOW PLAYING 标签 11/700 ls.14em（.cov .cs，.p-cover .cs left20 top16）。 */
 
     /** 快捷卡 b15/700 span13（.quick b/span，ic48 四形状 sh-a/b/c/d）。 */
     const val QUICK_TITLE_FONT_SP = 15

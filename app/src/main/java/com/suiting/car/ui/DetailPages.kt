@@ -6,7 +6,6 @@
 // 定位/排序/多选矩阵照 KuPlay 规则（歌单类三者都有，其余定位+多选）。
 package com.suiting.car.ui
 
-import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -22,7 +21,6 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import io.github.hlcaptain.symbols.material.rounded.vectors.Close
 import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
 import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
-import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.ThumbDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +39,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -61,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.kugou.ArtistAlbum
@@ -803,18 +798,7 @@ private fun RankListPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FilledTonalIconButton(
-                // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
-                shapes = IconButtonDefaults.shapes(),
-                onClick = onBack,
-                modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-            ) {
-                Icon(
-                    Symbols.Material.Rounded.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
-                )
-            }
+            BackButton(onClick = onBack)
             Text(
                 "排行榜",
                 style = paneTitleStyle(),
@@ -1227,54 +1211,20 @@ private fun StationRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         stations.forEach { station ->
-            Column(
-                Modifier
-                    .weight(1f)
-                    .pressClickable { onOpen(station) },
+            CoverCard(
+                title = station.name,
+                subtitle = station.subtitle,
+                coverUrl = station.artworkUrl,
+                onClick = { onOpen(station) },
+                modifier = Modifier.weight(1f),
+                coverHeightDp = Contract.RADIO_GUEST_COVER_HEIGHT_DP,
             ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(Contract.RADIO_GUEST_COVER_HEIGHT_DP.dp)
-                        .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
-                ) {
-                    CoverImage(
-                        url = station.artworkUrl,
-                        contentDescription = station.name,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                            .clip(CircleShape)
-                            .pressClickable { onDirectPlay(station) },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.PlayArrow,
-                                contentDescription = "播放${station.name}",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    station.name,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    station.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                CardPlayButton(
+                    description = "播放${station.name}",
+                    onClick = { onDirectPlay(station) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp),
                 )
             }
         }
@@ -1486,7 +1436,7 @@ private fun ArtistPage(
                 }
             } else {
                 // herobar（M22）：SplitButton 播放热门 + 已关注
-                // tonal56（真关注态才明示，写接口缺口登记不做假钮）
+                // 56 图标钮（真关注态才明示，写接口缺口登记不做假钮）
                 // + btngroup 热门/专辑同条（相似歌手无接口登记省略）
                 // + 定位/多选 toolbtn。
                 HeroBar {
@@ -1511,39 +1461,27 @@ private fun ArtistPage(
                     )
                     if (isFollowed) {
                         // 静态状态标签（取关接口未接入，不做假按钮）：
-                        // 与 HeroTonalButton 同高同 tonal 色，无点击态
+                        // 批4 UI A-02 收 56 图标钮——文字版估算总宽
+                        // 约 776dp 超 herobar 内宽 708dp，多选被
+                        // 裁切；「已关注」文字 Hero kicker/副题已有，
+                        // 此处 ✓ 图标 + 语义描述明示状态。
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme
                                 .secondaryContainer,
                             contentColor = MaterialTheme.colorScheme
                                 .onSecondaryContainer,
-                            modifier = Modifier.height(
+                            modifier = Modifier.size(
                                 Contract.SPLIT_BUTTON_HEIGHT_DP.dp,
                             ),
                         ) {
-                            Row(
-                                verticalAlignment =
-                                    Alignment.CenterVertically,
-                                modifier = Modifier.padding(
-                                    horizontal = 24.dp,
-                                ),
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Symbols.Material.Rounded.Filled.Check,
-                                    contentDescription = null,
+                                    contentDescription = "已关注",
                                     modifier = Modifier.size(
                                         Contract.ICON_SIZE_DP.dp,
                                     ),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "已关注",
-                                    style = MaterialTheme.typography
-                                        .labelLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                    maxLines = 1,
                                 )
                             }
                         }
@@ -1625,66 +1563,30 @@ private fun ArtistPage(
                                 Arrangement.spacedBy(16.dp),
                         ) {
                             rowAlbums.forEach { album ->
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .pressClickable {
-                                            openRoute(
-                                                ContentRoute(
-                                                    kind = RouteKind.Album,
-                                                    id = album.id,
-                                                    title = album.name,
-                                                    coverUrl = album.coverUrl,
-                                                    subtitle =
-                                                        album.authorName
-                                                            ?: route.title,
-                                                ),
-                                            )
-                                        },
-                                ) {
-                                    CoverImage(
-                                        url = album.coverUrl,
-                                        contentDescription = album.name,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(
-                                                Contract
-                                                    .PLAYLIST_COVER_HEIGHT_DP
-                                                    .dp,
-                                            )
-                                            .clip(
-                                                RoundedCornerShape(
-                                                    Contract
-                                                        .SHAPE_LARGE_INCREASED_DP
-                                                        .dp,
-                                                ),
-                                            ),
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        album.name,
-                                        style = MaterialTheme.typography
-                                            .titleMediumEmphasized,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val subtitle = listOfNotNull(
+                                CoverCard(
+                                    title = album.name,
+                                    subtitle = listOfNotNull(
                                         album.publishDate?.take(4)
                                             ?.takeIf { it.isNotEmpty() },
                                         album.language
                                             ?.takeIf { it.isNotEmpty() },
-                                    ).joinToString(" · ")
-                                    if (subtitle.isNotEmpty()) {
-                                        Text(
-                                            subtitle,
-                                            style = MaterialTheme.typography
-                                                .bodyMedium,
-                                            color = MaterialTheme.colorScheme
-                                                .onSurfaceVariant,
-                                            maxLines = 1,
+                                    ).joinToString(" · "),
+                                    coverUrl = album.coverUrl,
+                                    onClick = {
+                                        openRoute(
+                                            ContentRoute(
+                                                kind = RouteKind.Album,
+                                                id = album.id,
+                                                title = album.name,
+                                                coverUrl = album.coverUrl,
+                                                subtitle =
+                                                    album.authorName
+                                                        ?: route.title,
+                                            ),
                                         )
-                                    }
-                                }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                             repeat(4 - rowAlbums.size) {
                                 Spacer(Modifier.weight(1f))

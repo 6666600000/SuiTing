@@ -11,7 +11,6 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
-import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Check
 import io.github.hlcaptain.symbols.material.rounded.vectors.Delete
 import io.github.hlcaptain.symbols.material.rounded.vectors.CloudOff
@@ -40,6 +39,8 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,7 +60,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -374,18 +374,7 @@ fun SecondaryHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
-        FilledTonalIconButton(
-            // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
-            shapes = IconButtonDefaults.shapes(),
-            onClick = onBack,
-            modifier = Modifier.size(Contract.SIDE_BUTTON_DP.dp),
-        ) {
-            Icon(
-                Symbols.Material.Rounded.Filled.ArrowBack,
-                contentDescription = "返回",
-                modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
-            )
-        }
+        BackButton(onClick = onBack)
         Text(
             title,
             style = paneTitleStyle(),
@@ -393,6 +382,117 @@ fun SecondaryHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/**
+ * 卡片直达播放钮唯一实现（批4 UI A-06：歌单卡/电台卡/推荐卡
+ * 48 档 + 轮播 56 档四份自绘收口）：primaryContainer 正圆、
+ * PlayArrow onPrimaryContainer，右下 padding 由调用方 modifier
+ * 对齐（卡内 8 / 轮播 16）。enabled/alpha/语义清理由调用方
+ * modifier 承载（轮播 small 卡常驻显隐）。
+ */
+@Composable
+fun CardPlayButton(
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    sizeDp: Int = Contract.CARD_PLAY_BUTTON_DP,
+    iconSizeDp: Int = Contract.ICON_SIZE_DP,
+    enabled: Boolean = true,
+) {
+    Surface(
+        modifier = modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .pressClickable(enabled = enabled) { onClick() },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Symbols.Material.Rounded.Filled.PlayArrow,
+                contentDescription = description,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(iconSizeDp.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 封面卡唯一实现（批4 UI A-06：歌单/电台/推荐/专辑/歌手六处
+ * 自绘收口）：封面高 120 圆角 largeIncreased（歌手圆形档
+ * [circularCover] 居中正圆）、封面-标题间距 8、标题
+ * titleMediumEmphasized+SemiBold600 单行省略（L6 口径全卡
+ * 统一，旧专辑/电台卡无 SemiBold 漂移已删）、副标题
+ * bodyMedium onSurfaceVariant 单行（空不占位）。
+ * [coverOverlay] 放播放钮/删除钮等封面浮层。
+ */
+@Composable
+fun CoverCard(
+    title: String,
+    subtitle: String?,
+    coverUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    coverHeightDp: Int = Contract.PLAYLIST_COVER_HEIGHT_DP,
+    circularCover: Boolean = false,
+    coverOverlay: @Composable BoxScope.() -> Unit = {},
+) {
+    Column(
+        modifier.pressClickable { onClick() },
+        horizontalAlignment = if (circularCover) {
+            Alignment.CenterHorizontally
+        } else {
+            Alignment.Start
+        },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(coverHeightDp.dp)
+                .clip(
+                    RoundedCornerShape(
+                        Contract.SHAPE_LARGE_INCREASED_DP.dp,
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (circularCover) {
+                CoverImage(
+                    url = coverUrl,
+                    contentDescription = title,
+                    modifier = Modifier
+                        .size(coverHeightDp.dp)
+                        .clip(CircleShape),
+                )
+            } else {
+                CoverImage(
+                    url = coverUrl,
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            coverOverlay()
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMediumEmphasized
+                .copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!subtitle.isNullOrEmpty()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -412,94 +512,60 @@ fun PlaylistCard(
     onDelete: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier.pressClickable { onOpen() }) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(coverHeightDp.dp)
-                .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp)),
-        ) {
-            CoverImage(
-                url = playlist.coverUrl,
-                contentDescription = playlist.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                    .clip(CircleShape)
-                    .pressClickable { onDirectPlay() },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.PlayArrow,
-                        contentDescription = "播放${playlist.title}",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-            // 收藏删除入口（批2 H9 登记偏差）：卡右上 more_vert 48
-            // scrim 圆钮 → 菜单，旧卡下挂删除 TextButton 已删。
-            if (deleteLabel != null && onDelete != null) {
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                    Surface(
-                        modifier = Modifier
-                            .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                            .clip(CircleShape)
-                            .pressClickable { menuOpen = true },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.scrim
-                            .copy(alpha = 0.45f),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Symbols.Material.Rounded.Filled.MoreVert,
-                                contentDescription = "更多操作",
-                                tint = coverTextColor(),
-                            )
-                        }
-                    }
-                    CanvasDropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                    ) {
-                        CanvasMenuItem(
-                            label = deleteLabel,
-                            icon = Symbols.Material.Rounded.Filled.Delete,
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
+    val subtitle = subtitleOverride ?: listOfNotNull(
+        playlist.songCount?.takeIf { it > 0 }?.let { "${it}首" },
+        playlist.subtitleWithPlayCount().takeIf { it.isNotEmpty() },
+    ).joinToString(" · ")
+    CoverCard(
+        title = playlist.title,
+        subtitle = subtitle,
+        coverUrl = playlist.coverUrl,
+        onClick = onOpen,
+        modifier = modifier,
+        coverHeightDp = coverHeightDp,
+    ) {
+        CardPlayButton(
+            description = "播放${playlist.title}",
+            onClick = onDirectPlay,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp),
+        )
+        // 收藏删除入口（批2 H9 登记偏差）：卡右上 more_vert 48
+        // scrim 圆钮 → 菜单，旧卡下挂删除 TextButton 已删。
+        if (deleteLabel != null && onDelete != null) {
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Surface(
+                    modifier = Modifier
+                        .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                        .clip(CircleShape)
+                        .pressClickable { menuOpen = true },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.scrim
+                        .copy(alpha = 0.45f),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Symbols.Material.Rounded.Filled.MoreVert,
+                            contentDescription = "更多操作",
+                            tint = coverTextColor(),
                         )
                     }
                 }
+                CanvasDropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    CanvasMenuItem(
+                        label = deleteLabel,
+                        icon = Symbols.Material.Rounded.Filled.Delete,
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        },
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            playlist.title,
-            // L6：歌单卡标题字重 600
-            style = MaterialTheme.typography.titleMediumEmphasized
-                .copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val subtitle = subtitleOverride ?: listOfNotNull(
-            playlist.songCount?.takeIf { it > 0 }?.let { "${it}首" },
-            playlist.subtitleWithPlayCount().takeIf { it.isNotEmpty() },
-        ).joinToString(" · ")
-        if (subtitle.isNotEmpty()) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -866,33 +932,49 @@ fun SongRow(
 }
 
 /**
- * Hero 底部渐变罩（v14 .hero::before）：scrim 角色渐变（自查 C 段
- * 手填色改角色）；封面压字用 inverseOnSurface，登记封面压字例外。
+ * Hero/轮播底部渐变罩（v15 .hero::before / .cov::after，
+ * 批4 UI A-11 参数化）：scrim 角色渐变，起点按容器高比例
+ * （transparent 段占比 [transparentFraction]），不再固定
+ * 80dp 两屏都早起。Hero 档 alpha 0.55 / transparent 60%
+ * （252 高起点 40%）；轮播 cov 档 alpha 0.28 / transparent
+ * 55%（216 高起点 45%），调用方传参。
  */
 @Composable
-fun HeroScrim(modifier: Modifier = Modifier) {
+fun HeroScrim(
+    modifier: Modifier = Modifier,
+    bottomAlpha: Float = 0.55f,
+    transparentFraction: Float = 0.60f,
+) {
     val scrim = MaterialTheme.colorScheme.scrim
-    // Brush startY 是 px：80dp 须经 density 换算（旧 80f 把 dp 当 px）
-    val startYPx = with(LocalDensity.current) { 80.dp.toPx() }
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        scrim.copy(alpha = 0.55f),
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Brush startY 是 px：按容器高比例换算（dp 当 px 回归禁）
+        val startYPx = with(LocalDensity.current) {
+            (maxHeight * (1f - transparentFraction)).toPx()
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            scrim.copy(alpha = bottomAlpha),
+                        ),
+                        startY = startYPx,
                     ),
-                    startY = startYPx,
                 ),
-            ),
-    )
+        )
+    }
 }
 
-/** 封面/Hero 压字色（scrim 前景，登记例外见 HeroScrim）。 */
-@Composable
+/**
+ * 封面/Hero 压字色（批4 UI A-01）：恒定白色，两主题不翻转
+ * （v15 .car-item/.hero color:#fff，.frame.dark 未改）。
+ * 旧 inverseOnSurface 深色档为深灰，压 scrim+封面不可读；
+ * 登记例外同 QR 白卡口径（contract.json registeredGaps）。
+ */
 fun coverTextColor(alpha: Float = 1f): Color =
-    MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = alpha)
+    Color.White.copy(alpha = alpha)
 
 /** 选中态对勾（FilterChip leadingIcon，官方形态）。 */
 @Composable

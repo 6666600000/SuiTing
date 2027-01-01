@@ -1,16 +1,19 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
 // 左固定播放器（批2 接真）：真封面/真进度/真控制、封面横滑切歌、
-// 官方 LinearWavyProgressIndicator 波浪进度（v14 .wave 高28/svg20/
-// stroke5 + .wthumb 竖 pill 6×30 光环；material3 1.5.0 无带 thumb
-// 的 wavy slider，登记 contract.json registeredGaps）、队列底抽屉、
-// 音质档位菜单（工具行 tile）；歌词按钮开内容窗格半屏页。
-// 规格：music-md3ex-car-design-v14.html 首页屏 + CSS（.player 384
-// padding28/4/24/24、封面320 r28 + NOW PLAYING 标签、p-title/
-// p-prog/p-tools 宽336、controls mode48/side56/play80 图标40/
-// side56/mode48 gap12 总宽336、p-tools 四竖排 tile 高64 圆角16
-// surfaceContainerLow）。播放键 80 为 2027-01-01 更正（旧登记
-// 88 为误登记偏差，见 contract.json registeredGaps）。
+// 官方 LinearWavyProgressIndicator 波浪进度（C 方案高10/线宽4/
+// 波长40，gap/stop 归零为用户定版偏差登记；material3 无带
+// thumb 的 wavy slider，Slider 竖线 thumb 4×24 叠加）、队列
+// 底抽屉、音质档位菜单（工具行 tile）；歌词按钮开内容窗格
+// 半屏页。切歌封面/标题同帧直换禁 Crossfade（重影禁令，
+// 全站 Crossfade 仅状态图标八处登记 H10）。
+// 规格：music-md3ex-car-design-v15.html 首页屏 + CSS（.player 384
+// padding28/4/24/24、封面320 r28（NOW PLAYING 药丸已按用户
+// 要求去掉）、p-title/p-prog/p-tools 宽336、controls
+// mode48/side56/play80 图标40/side56/mode48 gap12 总宽336、
+// p-tools 四竖排 tile 高64 圆角16 surfaceContainerLow）。
+// 播放键 80 为 2027-01-01 更正（旧登记 88 为误登记偏差，
+// 见 contract.json registeredGaps）。
 // 偏差保留：有机 blob 背衬、三柱均衡器动画（contract.json deviations）。
 package com.suiting.car.ui
 
@@ -1152,11 +1155,11 @@ private fun rememberCoverArt(url: String): CoverArt {
 }
 
 /**
- * 波浪进度 C 方案（2027-01-01 用户选）：官方波浪默认参数
- * （高10/线宽4/波长40/间隙4/stop点4）+ 官方 Slider thumb
- * 4×44 间隙6；material3 无带 thumb wavy slider，
- * 两官方形态拼合，登记 contract.json registeredGaps）。
- * 触控区 48 高（合同 touch target），波浪区居中 28。
+ * 波浪进度 C 方案（2027-01-01 用户选）：官方波浪高10/线宽4/
+ * 波长40，gap/stop 归零（用户反馈定版偏差，官方间隙透白段）
+ * + Slider 竖线 thumb 4×24（用户定版）；material3 无带
+ * thumb wavy slider，两官方形态拼合，登记 contract.json。
+ * 触控区 48 高（合同 touch target），波浪容器 44 居中。
  * 进度本地 50ms 插值（引擎 ticker 250ms 一跳，参照歌词页口径，
  * thumb 不阶梯跳）；tap/drag 单一指针侦测（过 touchSlop 为拖动、
  * 未过为点按，松手 seek）；thumb 竖条恒 4 宽（用户定版）；

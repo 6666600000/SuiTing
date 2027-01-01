@@ -743,7 +743,8 @@ fun HeroTonalButton(
     }
 }
 
-/** herobar likebtn（.iconbtn.tonal.large：56 tonal 图标钮，Q1）。 */
+/** herobar likebtn（.iconbtn.tonal.large：56 tonal 图标钮，
+ * 图标 28 large 档，批4 UI A-03 旧 24 小一号已改）。 */
 @Composable
 fun HeroIconButton(
     icon: ImageVector,
@@ -759,7 +760,54 @@ fun HeroIconButton(
         Icon(
             icon,
             contentDescription = description,
-            modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
+        )
+    }
+}
+
+/**
+ * tonal 大档图标钮唯一实现（批4 UI A-07：返回五处手写 +
+ * 歌词页私有 Surface 自绘 + 首页账号钮收口）：官方
+ * FilledTonalIconButton 56 + pressed morph，图标 28 由
+ * 内容槽承载（翻译钮 Crossfade 实心/描边保留）。
+ * [selected] 语义随状态上报（O3，翻译钮恒 tonal 不切色）。
+ */
+@Composable
+fun TonalLargeIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    FilledTonalIconButton(
+        // B08 官方 pressed morph（shapes 重载，DefaultEffects 防弹跳）
+        shapes = IconButtonDefaults.shapes(),
+        onClick = onClick,
+        modifier = modifier
+            .size(Contract.ICON_BUTTON_LARGE_DP.dp)
+            .semantics { this.selected = selected },
+    ) {
+        content()
+    }
+}
+
+/**
+ * 返回钮唯一实现（批4 UI A-07）：56 tonal + 图标 28，
+ * 二级页头/排行榜/云盘/登录/歌词页共用；多选态传
+ * Close 图标 + 退出多选描述。
+ */
+@Composable
+fun BackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Symbols.Material.Rounded.Filled.ArrowBack,
+    description: String = "返回",
+) {
+    TonalLargeIconButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
         )
     }
 }
