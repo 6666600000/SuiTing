@@ -355,7 +355,7 @@ fun LyricPage(
             }
             }
             // B1：「回到当前行」scale spatial + fade effects 显隐
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = !followCurrent && lines.isNotEmpty(),
                 modifier = Modifier.align(Alignment.BottomEnd),
                 enter = scaleIn(

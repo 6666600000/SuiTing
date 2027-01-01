@@ -838,7 +838,7 @@ private fun HomeCarousel(
                         1, size, paneWidthDpState,
                     ).widthDp
                     val progress = carouselDragProgress(
-                        dragDp = endDragPx / density,
+                        dragDp = endDragPx / density.density,
                         fullDp = smallW + 12f,
                     )
                     val target = if (allowSwitch) {
