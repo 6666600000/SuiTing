@@ -24,50 +24,113 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private object CoverBitmapCache {
+/**
+ * 封面请求 URL 归一（纯函数单测）：解析层 normalizeImageUrl 把
+ * {size} 升到 800，播放器封面框 320dp 用 800 图下载慢四倍；
+ * 酷狗域尺寸段 800→400（上游 models.rs SongInfo::cover 即 400）。
+ * 非酷狗域/无尺寸段原样。
+ */
+internal fun coverRequestUrl(url: String): String =
+    Regex("""^(https?://[^/]*kugou\.com/(?:[^/]+/)?)800(/)""")
+        .replace(url) { m -> "${m.groupValues[1]}400${m.groupValues[2]}" }
+
+/**
+ * 全站唯一封面加载器（2027-01-01 深查：旧版内容页与播放器各一份
+ * 缓存，列表已加载的图播放器看不见、切歌冷下载空白；同 URL 无
+ * 在途去重，预加载+三槽位并发重复下载互相抢带宽；openStream 无
+ * 超时无重试，失败即空白到切歌）。
+ * 统一：单缓存（归一 URL 为键）+ 在途 Deferred 去重 + 连接/读
+ * 超时 5s + 失败重试 1 次 + 降采样 640px。
+ */
+object CoverLoader {
     private const val MAX_ENTRIES = 96
     private val cache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<String, ImageBitmap>?,
         ): Boolean = size > MAX_ENTRIES
     }
+    private val inFlight = mutableMapOf<String, Deferred<ImageBitmap?>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Synchronized
-    fun get(url: String): ImageBitmap? = cache[url]
-
-    @Synchronized
-    fun put(url: String, bitmap: ImageBitmap) {
-        cache[url] = bitmap
-    }
+    fun peek(url: String): ImageBitmap? =
+        if (url.isEmpty()) null else cache[coverRequestUrl(url)]
 
     @Synchronized
     fun clear() {
         cache.clear()
     }
+
+    suspend fun load(url: String): ImageBitmap? {
+        if (url.isEmpty()) return null
+        val key = coverRequestUrl(url)
+        peek(url)?.let { return it }
+        val deferred = synchronized(this) {
+            inFlight[key] ?: scope.async { fetch(key) }.also {
+                inFlight[key] = it
+            }
+        }
+        return try {
+            deferred.await()
+        } finally {
+            synchronized(this) {
+                if (inFlight[key] === deferred) inFlight.remove(key)
+            }
+        }
+    }
+
+    private suspend fun fetch(key: String): ImageBitmap? {
+        repeat(2) { attempt ->
+            val loaded = runCatching {
+                val connection =
+                    URL(key).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 5_000
+                connection.setRequestProperty(
+                    "User-Agent", "Mozilla/5.0 (Linux; Android)",
+                )
+                val bytes = connection.inputStream.use { it.readBytes() }
+                val bounds = BitmapFactory.Options()
+                    .apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 640) sample *= 2
+                BitmapFactory.decodeByteArray(
+                    bytes, 0, bytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                )?.asImageBitmap()
+            }.getOrNull()
+            if (loaded != null) {
+                synchronized(this) { cache[key] = loaded }
+                return loaded
+            }
+            if (attempt == 0) delay(400)
+        }
+        return null
+    }
 }
 
 /** 设置「清理缓存」同步清封面内存缓存。 */
-fun clearCoverBitmapCache() = CoverBitmapCache.clear()
+fun clearCoverBitmapCache() = CoverLoader.clear()
 
 @Composable
 fun rememberCoverBitmapCached(url: String?): ImageBitmap? {
     var bitmap by remember(url) {
-        mutableStateOf(url?.takeIf { it.isNotEmpty() }?.let { CoverBitmapCache.get(it) })
+        mutableStateOf(url?.takeIf { it.isNotEmpty() }?.let { CoverLoader.peek(it) })
     }
     LaunchedEffect(url) {
         if (url.isNullOrEmpty() || bitmap != null) return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                val decoded: Bitmap? = URL(url).openStream().use { input ->
-                    BitmapFactory.decodeStream(input)
-                }
-                decoded?.asImageBitmap()?.also { CoverBitmapCache.put(url, it) }
-            }.getOrNull()
-        }
+        bitmap = CoverLoader.load(url)
     }
     return bitmap
 }

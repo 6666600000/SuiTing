@@ -1167,6 +1167,16 @@ if "art.url == url" not in _pp:
     fail.append("cover art: stale bitmap ghost guard missing")
 if 'label = "playerTitle"' not in _pp:
     fail.append("cover swipe: title Crossfade missing")
+# 封面统一加载器（深查：双缓存/重复下载/无超时重试致切歌空白）
+_ci = _src("CoverImage.kt")
+for _tok in ("object CoverLoader", "inFlight", "connectTimeout",
+             "coverRequestUrl"):
+    if _tok not in _ci:
+        fail.append(f"cover loader: missing {_tok}")
+if "coverBitmapCache" in _pp or "loadCoverBitmap" in _pp:
+    fail.append("cover loader: player private cache regressed (双缓存)")
+if "CoverLoader.load" not in _pp:
+    fail.append("cover loader: PlayerPane not on unified loader")
 
 # 波浪 C 方案断言：官方默认不传 stroke 覆盖 + Slider thumb 常量
 _player = pathlib.Path("app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()

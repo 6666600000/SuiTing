@@ -27,6 +27,29 @@ class CoverPagerTest {
     }
 
     @Test
+    fun coverRequestUrlDowngradesKugou800To400() {
+        // 真实形态：解析层 normalize 把 {size} 升 800
+        assertEquals(
+            "http://imge.kugou.com/stdmusic/400/20260101/x.jpg",
+            coverRequestUrl("http://imge.kugou.com/stdmusic/800/20260101/x.jpg"),
+        )
+        assertEquals(
+            "https://img.kugou.com/cover/400/a.jpg",
+            coverRequestUrl("https://img.kugou.com/cover/800/a.jpg"),
+        )
+        // 非酷狗域/无尺寸段/已 400 原样
+        assertEquals(
+            "https://example.com/800/x.jpg",
+            coverRequestUrl("https://example.com/800/x.jpg"),
+        )
+        assertEquals(
+            "http://imge.kugou.com/stdmusic/400/x.jpg",
+            coverRequestUrl("http://imge.kugou.com/stdmusic/400/x.jpg"),
+        )
+        assertEquals("", coverRequestUrl(""))
+    }
+
+    @Test
     fun slotsAreOnePageApart() {
         assertEquals(-320f, coverPagerSlotDp(-1, 0f, 320f), 0.01f)
         assertEquals(0f, coverPagerSlotDp(0, 0f, 320f), 0.01f)

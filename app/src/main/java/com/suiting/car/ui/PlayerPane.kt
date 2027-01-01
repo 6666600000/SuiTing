@@ -20,7 +20,6 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
 import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
 import io.github.hlcaptain.symbols.material.rounded.vectors.DragHandle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
-import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -95,7 +94,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -803,11 +801,12 @@ private fun CoverWithSwipe(
             displayUrls = Triple(previousCoverUrl, coverUrl, nextCoverUrl)
         }
     }
-    // 邻位预加载：上下首提前进缓存，切歌同步显图不空白
+    // 邻位预加载：上下首并行进统一缓存（旧版串行+独立缓存，
+    // 下一首被上一首堵住、列表已加载图也复用不到）
     LaunchedEffect(previousCoverUrl, nextCoverUrl) {
         listOf(previousCoverUrl, nextCoverUrl)
             .filter { it.isNotEmpty() }
-            .forEach { loadCoverBitmap(it) }
+            .forEach { url -> launch { CoverLoader.load(url) } }
     }
     val arts = listOf(
         rememberCoverArt(displayUrls.first),
@@ -966,63 +965,26 @@ private fun CoverWithSwipe(
     }
 }
 
-/** 封面图状态：url 与 bitmap 同体，Crossfade 以此为 target（等价 url 键且旧层保留旧图）。 */
+/** 封面图状态：url 与 bitmap 同体。 */
 private data class CoverArt(val url: String, val bitmap: ImageBitmap?)
 
 /**
- * 封面位图加载（无图库依赖，IO 线程解码）：切歌不重置为 null，
- * 旧图保留至新图就绪（或加载失败回退品牌面）才整体切换，防双闪。
+ * 封面图状态走全站统一 CoverLoader（单缓存+在途去重+超时重试，
+ * 见 CoverImage.kt 深查注释）；url 已换而新图未就绪不显旧图防残影，
+ * 缓存命中同步显图。
  */
-private val coverBitmapCache = mutableMapOf<String, ImageBitmap>()
-
-/** 封面下载+降采样解码（目标 640px，防全尺寸慢解码空白），入缓存。 */
-private suspend fun loadCoverBitmap(url: String): ImageBitmap? {
-    coverBitmapCache[url]?.let { return it }
-    val loaded = withContext(Dispatchers.IO) {
-        runCatching {
-            val bytes = java.net.URL(url).openStream().use { it.readBytes() }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= 640) sample *= 2
-            BitmapFactory.decodeByteArray(
-                bytes, 0, bytes.size,
-                BitmapFactory.Options().apply { inSampleSize = sample },
-            )?.asImageBitmap()
-        }.getOrNull()
-    }
-    if (loaded != null) {
-        // LRU 式淘汰最旧，不全清（全清致邻位预加载白做、切歌空白）
-        while (coverBitmapCache.size >= 60) {
-            coverBitmapCache.remove(coverBitmapCache.keys.first())
-        }
-        coverBitmapCache[url] = loaded
-    }
-    return loaded
-}
-
 @Composable
 private fun rememberCoverArt(url: String): CoverArt {
     var art by remember {
-        mutableStateOf(CoverArt(url, coverBitmapCache[url]))
+        mutableStateOf(CoverArt(url, CoverLoader.peek(url)))
     }
-    // url 已换而新图未就绪：不显旧图（旧封面残影叠新封面根因），
-    // 缓存命中同步显图
     val shown = if (art.url == url) {
         art
     } else {
-        CoverArt(url, coverBitmapCache[url])
+        CoverArt(url, CoverLoader.peek(url))
     }
     LaunchedEffect(url) {
-        if (coverBitmapCache.containsKey(url)) {
-            art = CoverArt(url, coverBitmapCache[url])
-            return@LaunchedEffect
-        }
-        art = if (url.isEmpty()) {
-            CoverArt(url, null)
-        } else {
-            CoverArt(url, loadCoverBitmap(url))
-        }
+        art = CoverArt(url, CoverLoader.load(url))
     }
     return shown
 }
@@ -1141,9 +1103,15 @@ private fun WavySeekBar(
                     .height(Contract.WAVE_SVG_HEIGHT_DP.dp),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.secondaryContainer,
-                // C 方案官方默认：高10/线宽4/波长40/间隙4/stop点4，
-                // 不传 stroke/trackStroke/amplitude 覆盖；
-                // 近 0%/100% 振幅压平为官方默认行为，用户拍板不改
+                // C 方案官方默认：高10/线宽4/波长40，不传
+                // stroke/trackStroke/amplitude 覆盖；近 0%/100%
+                // 振幅压平为官方默认行为，用户拍板不改。
+                // gapSize/stopSize 归零（登记偏差）：官方默认
+                // 间隙 4dp 透出底色成白段、末端 stop 点 4dp，
+                // 用户反馈「一半有白色背景一半没有」，归零后
+                // 波浪与未播轨连续衔接竖条。
+                gapSize = 0.dp,
+                stopSize = 0.dp,
             )
             // Slider thumb 竖线 4×24（用户定版），无白色光环背景，
             // 波浪轨道在竖条后连续通过，按压变 2 宽
