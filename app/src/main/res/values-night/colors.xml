@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色 surface 锚点，与自绘启动页深档底色一致。 -->
+    <color name="window_background">#10131A</color>
+</resources>

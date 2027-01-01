@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- S-27 splash：种子色底 + 图标前景（系统 SplashScreen API）。 -->
+    <!-- 系统 splash 隐身（照 OneBox Neo，用户 2027-01-01 拍板）：
+         图标全透明、背景同自绘启动页 surface（浅/深由
+         values / values-night 的 window_background 分档），
+         冷启动只见同色背景，随后衔接 App 内自绘启动页，
+         不再蓝底大图标闪一页。桌面图标不受影响。 -->
     <style name="Theme.SuiTing" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowSplashScreenBackground">#0F6FD8</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_transparent</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
     </style>
 </resources>

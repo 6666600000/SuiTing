@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 窗口/系统 splash 底色 = 自绘启动页 surface（默认种子 #0F6FD8
+         Fidelity SPEC_2021 算法锚点，浅 #F9F9FF / 深 #10131A）。
+         用户改种子/开动态取色时系统页仍为此固定值，登记见 contract.json。 -->
+    <color name="window_background">#F9F9FF</color>
+</resources>

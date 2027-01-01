@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 系统 splash 占位图标：全透明（照 OneBox Neo，用户 2027-01-01 拍板）。
+     Android 12+ 若不指定 windowSplashScreenAnimatedIcon，
+     系统会回退桌面图标；显式给透明图，冷启动只见同底色
+     背景，随后直接衔接 App 内自绘启动页。桌面图标不受影响。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="1dp"
+    android:height="1dp"
+    android:viewportWidth="1"
+    android:viewportHeight="1">
+    <path
+        android:pathData="M0,0h1v1h-1z"
+        android:fillColor="@android:color/transparent" />
+</vector>

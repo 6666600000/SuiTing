@@ -421,7 +421,16 @@
     "sideButtonDp": 56,
     "splash": {
       "blobDp": 120,
-      "iconDp": 64
+      "iconDp": 64,
+      "systemSplash": {
+        "mode": "hidden-transparent-icon (照 OneBox Neo, 用户 2027-01-01 拍板)",
+        "animatedIcon": "@drawable/splash_icon_transparent",
+        "background": "@color/window_background",
+        "iconBackgroundColor": "@android:color/transparent",
+        "windowBackgroundLight": "#F9F9FF",
+        "windowBackgroundDark": "#10131A",
+        "note": "系统页隐身衔接自绘启动页只见一页; 底色为默认种子 surface 锚点, 用户改种子/动态取色时系统页固定此值; 桌面图标不受影响"
+      }
     },
     "cacheLimitTiersMb": [
       2048,

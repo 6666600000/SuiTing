@@ -381,7 +381,20 @@ OFFICIAL_COMPONENT_SPECS = {
     "icon": {"sizeDp": 24, "largeDp": 28},
     "playButtonDp": 80,  # 2027-01-01 更正：v14 首页 CSS 80，88 为误登记
     "sideButtonDp": 56,
-    "splash": {"blobDp": 120, "iconDp": 64},
+    "splash": {
+        "blobDp": 120, "iconDp": 64,
+        # 系统 splash 隐身（照 OneBox Neo，用户 2027-01-01 拍板）：
+        # 透明图标 + 同 surface 底色，衔接自绘启动页只见一页。
+        "systemSplash": {
+            "mode": "hidden-transparent-icon (照 OneBox Neo, 用户 2027-01-01 拍板)",
+            "animatedIcon": "@drawable/splash_icon_transparent",
+            "background": "@color/window_background",
+            "iconBackgroundColor": "@android:color/transparent",
+            "windowBackgroundLight": "#F9F9FF",
+            "windowBackgroundDark": "#10131A",
+            "note": "系统页隐身衔接自绘启动页只见一页; 底色为默认种子 surface 锚点, 用户改种子/动态取色时系统页固定此值; 桌面图标不受影响",
+        },
+    },
     "cacheLimitTiersMb": [2048, 5120, 10240],
     "libraryTile": {
         "iconDp": 44, "previewCoverDp": 52, "heightDp": 140, "cornerDp": 20,
@@ -620,6 +633,41 @@ for f in kt_files:
     if "播放所选" in code_str[f]:
         fail.append(f"{rel[f]}: multiselect bottom bar label 播放所选 (M15 herobar)")
 
+
+# 系统 splash 隐身（照 OneBox Neo）：透明图标 + 同 surface 底色双档，
+# 改回桌面图标/种子蓝底即红（2027-01-01 用户拍板，两页闪烁回归防线）
+_res = root / "app/src/main/res"
+_splash_expect = {
+    "values-v31/themes.xml": (
+        "windowSplashScreenAnimatedIcon\">@drawable/splash_icon_transparent",
+        "windowSplashScreenBackground\">@color/window_background",
+        "windowSplashScreenIconBackgroundColor\">@android:color/transparent",
+        "windowBackground\">@color/window_background",
+    ),
+    "values/themes.xml": ("windowBackground\">@color/window_background",),
+    "values/colors.xml": ('name="window_background">#F9F9FF',),
+    "values-night/colors.xml": ('name="window_background">#10131A',),
+    "drawable/splash_icon_transparent.xml": (
+        'android:fillColor="@android:color/transparent"',
+    ),
+}
+for _rel, _tokens in _splash_expect.items():
+    _p = _res / _rel
+    if not _p.exists():
+        fail.append(f"splash hidden: missing res/{_rel}")
+        continue
+    _text = _p.read_text()
+    for _tok in _tokens:
+        if _tok not in _text:
+            fail.append(f"splash hidden: res/{_rel} missing {_tok}")
+_v31 = _res / "values-v31/themes.xml"
+if _v31.exists():
+    _v31_text = _v31.read_text()
+    if "ic_launcher_foreground" in _v31_text or "#0F6FD8" in _v31_text:
+        fail.append(
+            "splash hidden: values-v31 themes must not use launcher icon "
+            "or seed-blue background (两页闪烁回归)"
+        )
 
 if fail:
     print("CONTRACT GATE FAIL:")

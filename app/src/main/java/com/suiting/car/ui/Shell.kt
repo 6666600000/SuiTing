@@ -677,8 +677,9 @@ private fun ShellContent(
 /**
  * 启动页 slogan 整屏（v14 .splash，自查 C 段）：blob 120 + music_note 64
  * + 随听 +「夜航有星，好歌有伴」+ 副文，冷启约 1.2s 后淡出让位主界面。
- * 系统 splash（themes.xml）只作首帧底色，整屏形态在此画布内完成，
- * 手机/车机同画面；低版本无系统 splash 时本屏同样成立。
+ * 系统 splash 照 OneBox Neo 隐身（透明图标 + 同 surface 底色，
+ * values-v31/themes.xml），整屏形态在此画布内完成，无缝衔接
+ * 只见一页；低版本无系统 splash 时本屏同样成立。
  */
 @Composable
 private fun SplashScreen() {
