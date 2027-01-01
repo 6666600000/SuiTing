@@ -18,6 +18,9 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -506,6 +509,7 @@ fun HomePage(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(data.cards, key = { it.cardId }) { card ->
                                     RecommendedCardItem(
+                                        modifier = animatedItemModifier(),
                                         card = card,
                                         onOpen = {
                                             openRoute(
@@ -1000,11 +1004,12 @@ private fun RecommendedCardItem(
     card: RecommendedSongCard,
     onOpen: () -> Unit,
     onDirectPlay: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        Modifier
+        modifier
             .width(240.dp)
-            .clickable { onOpen() },
+            .pressClickable { onOpen() },
     ) {
         Box(
             Modifier
@@ -1022,7 +1027,7 @@ private fun RecommendedCardItem(
                     .align(Alignment.BottomEnd)
                     .padding(8.dp)
                     .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                    .clickable { onDirectPlay() },
+                    .pressClickable { onDirectPlay() },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
@@ -1333,23 +1338,45 @@ private fun DiscoverPlaylistsTab(
                                 .copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
+                            modifier = animatedItemModifier()
+                                .padding(start = 8.dp),
                         )
                     } else {
                         val selected = tag.id == selectedTagId
+                        val chipMotion = MaterialTheme.motionScheme
                         FilterChip(
                             selected = selected,
                             onClick = { onSelectTag(tag) },
+                            modifier = animatedItemModifier(),
                             label = {
                                 Text(
                                     tag.name,
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             },
-                            leadingIcon = if (selected) {
-                                { ChipCheckIcon() }
-                            } else {
-                                null
+                            // 勾显隐走横向展开+淡入（批3 B1/L5），
+                            // 不再硬出现致 chip 宽跳；槽位常驻，
+                            // 塌陷时靠官方 icon 间距抵 start padding
+                            leadingIcon = {
+                                AnimatedVisibility(
+                                    visible = selected,
+                                    enter = expandHorizontally(
+                                        animationSpec = chipMotion
+                                            .defaultSpatialSpec(),
+                                    ) + fadeIn(
+                                        animationSpec = chipMotion
+                                            .fastEffectsSpec(),
+                                    ),
+                                    exit = shrinkHorizontally(
+                                        animationSpec = chipMotion
+                                            .defaultSpatialSpec(),
+                                    ) + fadeOut(
+                                        animationSpec = chipMotion
+                                            .fastEffectsSpec(),
+                                    ),
+                                ) {
+                                    ChipCheckIcon()
+                                }
                             },
                         )
                     }
@@ -1399,8 +1426,16 @@ private fun DiscoverPlaylistsTab(
                         )
                     }
                 }
-                items(playlists.drop(1).chunked(3)) { rowPlaylists ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                items(
+                    playlists.drop(1).chunked(3),
+                    key = { row ->
+                        row.joinToString("-") { it.id.ifEmpty { it.title } }
+                    },
+                ) { rowPlaylists ->
+                    Row(
+                        modifier = animatedItemModifier(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         rowPlaylists.forEach { playlist ->
                             PlaylistCard(
                                 playlist = playlist,
@@ -1444,13 +1479,21 @@ private fun DiscoverAlbumsTab(
             loading -> item { LoadingState("正在加载专辑…") }
             error != null -> item { ErrorState(error) { onRetry() } }
             albums.isEmpty() -> item { EmptyState("暂无新碟") }
-            else -> items(albums.chunked(4)) { rowAlbums ->
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            else -> items(
+                albums.chunked(4),
+                key = { row ->
+                    row.joinToString("-") { it.id.ifEmpty { it.name } }
+                },
+            ) { rowAlbums ->
+                Row(
+                    modifier = animatedItemModifier(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     rowAlbums.forEach { album ->
                         Column(
                             Modifier
                                 .weight(1f)
-                                .clickable {
+                                .pressClickable {
                                     openRoute(
                                         ContentRoute(
                                             kind = RouteKind.Album,
@@ -1523,13 +1566,21 @@ private fun DiscoverSingersTab(
             loading -> item { LoadingState("正在加载歌手…") }
             error != null -> item { ErrorState(error) { onRetry() } }
             singers.isEmpty() -> item { EmptyState("暂无歌手") }
-            else -> items(singers.chunked(4)) { rowSingers ->
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            else -> items(
+                singers.chunked(4),
+                key = { row ->
+                    row.joinToString("-") { it.id.ifEmpty { it.name } }
+                },
+            ) { rowSingers ->
+                Row(
+                    modifier = animatedItemModifier(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     rowSingers.forEach { singer ->
                         Column(
                             Modifier
                                 .weight(1f)
-                                .clickable {
+                                .pressClickable {
                                     openRoute(
                                         ContentRoute(
                                             kind = RouteKind.Artist,

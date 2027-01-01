@@ -13,6 +13,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -215,16 +216,27 @@ fun CarCanvas(content: @Composable () -> Unit) {
     // IME 不在 safeDrawing 内：键盘 inset 单独扣（edge-to-edge 下
     // adjustResize 不缩窗，旧实现键盘盖住/裁切搜索框）。底部取
     // safeDrawing 与 ime 较大者，下方密度按可用高封顶防裁切。
+    // 批3 N2 复核：bottomInset 先扣键盘高、availHeight 为键盘上方
+    // 可用高，canvasDensity=min(宽比,高比) 保证 720×density≤可用高
+    // 且 1280×density≤可用宽，画布居中完整落在键盘上方，搜索框
+    // 不裁切（机制成立，无需改）；代价是键盘打开整画布等比缩小。
+    // 车机键盘是否上报 ime inset 仍待实机验证。
     val imeBottom = with(baseDensity) {
         WindowInsets.ime.getBottom(baseDensity).toDp()
     }
     val bottomInset = maxOf(insetBottom, imeBottom)
     // 外层先铺 surface 背景再扣 inset：旧实现 Surface 先 padding
     // 后上色，状态栏/dock inset 区未涂色露出窗口黑底成黑条。
+    // 主题切换背景色走 effects 轨过渡（批3 A9），不硬切。
+    val canvasSurface by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.surface,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "canvasSurface",
+    )
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(canvasSurface),
     ) {
     Surface(
         modifier = Modifier
@@ -235,7 +247,7 @@ fun CarCanvas(content: @Composable () -> Unit) {
                 end = insetEnd,
                 bottom = bottomInset,
             ),
-        color = MaterialTheme.colorScheme.surface,
+        color = canvasSurface,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availWidthPx = with(baseDensity) { maxWidth.toPx() }
@@ -451,7 +463,13 @@ private fun ShellContent(
                     )
                     .clip(CircleShape)
                     .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
+                        animateColorAsState(
+                            targetValue = MaterialTheme.colorScheme
+                                .secondaryContainer,
+                            animationSpec = railMotion
+                                .defaultEffectsSpec(),
+                            label = "railIndicatorColor",
+                        ).value,
                     ),
             )
             Column(
@@ -502,13 +520,18 @@ private fun ShellContent(
                             Icon(
                                 dest.icon,
                                 contentDescription = dest.label,
-                                tint = if (selected) {
-                                    MaterialTheme.colorScheme
-                                        .onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                },
+                                tint = animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme
+                                            .onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                    },
+                                    animationSpec = railMotion
+                                        .fastEffectsSpec(),
+                                    label = "railIconTint",
+                                ).value,
                                 modifier = Modifier.size(
                                     Contract.ICON_SIZE_DP.dp,
                                 ),
@@ -518,11 +541,17 @@ private fun ShellContent(
                             dest.label,
                             style = MaterialTheme.typography.labelMedium
                                 .copy(fontWeight = FontWeight.SemiBold),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                },
+                                animationSpec = railMotion
+                                    .fastEffectsSpec(),
+                                label = "railLabelColor",
+                            ).value,
                         )
                     }
                 }
@@ -693,7 +722,14 @@ private fun SplashOverlay() {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .background(
+                    animateColorAsState(
+                        targetValue = MaterialTheme.colorScheme.surface,
+                        animationSpec = MaterialTheme.motionScheme
+                            .defaultEffectsSpec(),
+                        label = "splashSurface",
+                    ).value,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             val canvasDensity = minOf(
@@ -727,7 +763,12 @@ private fun SplashOverlay() {
 private fun SplashScreen() {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
+        color = animateColorAsState(
+            targetValue = MaterialTheme.colorScheme.surface,
+            animationSpec = MaterialTheme.motionScheme
+                .defaultEffectsSpec(),
+            label = "splashScreenSurface",
+        ).value,
     ) {
         Column(
             Modifier.fillMaxSize(),
@@ -773,6 +814,11 @@ private fun SplashScreen() {
 /** 偏差保留：三柱均衡器动画（eq-bar now-playing animation，contract.json deviations）。 */
 @Composable
 fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    val barColor by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.primary,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "eqBarColor",
+    )
     val transition = rememberInfiniteTransition(label = "eq")
     val phases = listOf(0, 180, 360)
     Row(
@@ -796,7 +842,7 @@ fun EqBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
                     .width(4.dp)
                     .height(heightDp.dp)
                     .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_SMALL_DP.dp))
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(barColor),
             )
         }
     }

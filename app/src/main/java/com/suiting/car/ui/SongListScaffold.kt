@@ -532,6 +532,7 @@ fun SongListScaffold(
                         key = { index, _ -> displayedKeys[index] },
                     ) { index, song ->
                         SongRow(
+                            modifier = animatedItemModifier(),
                             groupIndex = index,
                             groupCount = displayed.size,
                             song = song,

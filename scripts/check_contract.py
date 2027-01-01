@@ -757,6 +757,32 @@ _shell = (root / "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text()
 if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()") != 2:
     fail.append("splash jump: SplashScreen must be called once from SplashOverlay only")
 
+# 批3 动画地基断言：overlay退场/柄拖拽/按压/封面直跟/波浪语义/
+# 歌词规格/animateItem/Crossfade/颜色effects轨，删任一即红
+_batch3_expect = {
+    "CanvasOverlay.kt": ("detectVerticalDragGestures", "paneTitle", "var visible by mutableStateOf"),
+    "SharedComponents.kt": ("fun Modifier.pressScale", "fun Modifier.pressClickable(", "0.94f"),
+    "PlayerPane.kt": ("offsetX.snapTo", "progressBarRangeInfo"),
+    "LyricPage.kt": ("motion.slowSpatialSpec()"),
+    "ContentCommon.kt": ("fun LazyItemScope.animatedItemModifier", "animateColorAsState"),
+    "CoverImage.kt": ("Crossfade("),
+    "Shell.kt": ("animateColorAsState"),
+}
+for _name, _tokens in _batch3_expect.items():
+    _code_text = _code(_name)
+    for _tok in _tokens:
+        if _tok not in _code_text:
+            fail.append(f"batch3 {_name} missing {_tok}")
+_press_sites = sum(_code(_n).count("pressClickable") for _n in (
+    "ContentCommon.kt", "DetailPages.kt", "HomeDiscover.kt", "LibraryPage.kt",
+    "LibrarySheets.kt", "LoginScreen.kt", "LyricPage.kt", "PlayerPane.kt",
+    "SearchPage.kt"))
+if _press_sites < 15:
+    fail.append(f"batch3 pressClickable sites {_press_sites} < 15 (按压共享件未全站接入)")
+if "animateItem()" in "".join(_code(_n) for _n in ("ContentCommon.kt", "HomeDiscover.kt")):
+    fail.append("batch3 bare animateItem() banned (须显式传 MotionScheme 规格)")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -768,5 +794,5 @@ print(
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
     "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
-    "batch1 shared-component + batch2 per-screen form assertions"
+    "batch1 shared-component + batch2 per-screen + batch3 motion assertions"
 )

@@ -20,12 +20,14 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.DragHandle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import android.graphics.BitmapFactory
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,9 +65,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,9 +78,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -101,9 +111,11 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.RepeatOne
 import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipPrevious
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.suiting.car.data.PlayerPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -222,6 +234,7 @@ fun PlayerPane(
             WavySeekBar(
                 positionMs = state.positionMs,
                 durationMs = state.durationMs,
+                isPlaying = state.isPlaying,
                 enabled = song != null,
                 onSeek = { engine.seekTo(it) },
             )
@@ -425,7 +438,7 @@ private fun ModeButton(
     Box(
         Modifier
             .size(Contract.MODE_BUTTON_DP.dp)
-            .clickable { onClick() },
+            .pressClickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -467,7 +480,7 @@ private fun ToolTile(
     Surface(
         modifier = modifier
             .height(Contract.TOOL_TILE_MIN_HEIGHT_DP.dp)
-            .clickable { onClick() },
+            .pressClickable { onClick() },
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -506,7 +519,12 @@ private fun ToolTile(
     }
 }
 
-/** 封面横滑切歌：跟手位移，松手过阈值切歌、未过弹簧回位（spatial default 近似）。 */
+/**
+ * 封面横滑切歌（合同「横滑跟手，松手弹簧落位」）：拖动期 Animatable
+ * snapTo 直跟手指（不经弹簧低通），松手以释放速度为初速
+ * defaultSpatial 弹簧回位、过阈值切歌；blob 背衬与 NOW PLAYING
+ * 药丸随封面同移（药丸在封面 Surface 内、背衬同入位移容器）。
+ */
 @Composable
 private fun CoverWithSwipe(
     coverUrl: String,
@@ -515,132 +533,170 @@ private fun CoverWithSwipe(
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
 ) {
+    val offsetX = remember { Animatable(0f) }
     var dragX by remember { mutableFloatStateOf(0f) }
-    val animatedX by animateFloatAsState(
-        targetValue = dragX,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "coverSwipe",
-    )
-    val bitmap = rememberCoverBitmap(coverUrl)
+    val velocityTracker = remember { VelocityTracker() }
+    val scope = rememberCoroutineScope()
+    val motion by rememberUpdatedState(MaterialTheme.motionScheme)
+    val swipeNext by rememberUpdatedState(onSwipeNext)
+    val swipePrevious by rememberUpdatedState(onSwipePrevious)
+    val art = rememberCoverArt(coverUrl)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.pointerInput(hasSong) {
             if (!hasSong) return@pointerInput
             detectHorizontalDragGestures(
+                onDragStart = {
+                    // 弹簧回位途中再抓：从当前动画位接续，不跳变
+                    dragX = offsetX.value
+                    velocityTracker.resetTracking()
+                    scope.launch { offsetX.snapTo(dragX) }
+                },
                 onDragEnd = {
                     val threshold = 64.dp.toPx()
                     when {
-                        dragX < -threshold -> onSwipeNext()
-                        dragX > threshold -> onSwipePrevious()
+                        dragX < -threshold -> swipeNext()
+                        dragX > threshold -> swipePrevious()
                     }
+                    val velocity = velocityTracker.calculateVelocity().x
                     dragX = 0f
+                    scope.launch {
+                        offsetX.animateTo(
+                            targetValue = 0f,
+                            animationSpec = motion.defaultSpatialSpec(),
+                            initialVelocity = velocity,
+                        )
+                    }
                 },
-                onDragCancel = { dragX = 0f },
-            ) { _, dragAmount ->
+                onDragCancel = {
+                    dragX = 0f
+                    scope.launch {
+                        offsetX.animateTo(
+                            targetValue = 0f,
+                            animationSpec = motion.defaultSpatialSpec(),
+                        )
+                    }
+                },
+            ) { change, dragAmount ->
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
                 dragX = (dragX + dragAmount).coerceIn(-160.dp.toPx(), 160.dp.toPx())
+                scope.launch { offsetX.snapTo(dragX) }
             }
         },
     ) {
-        BlobBackdrop(Modifier.size(Contract.COVER_SIZE_DP.dp))
-        Surface(
-            modifier = Modifier
+        Box(
+            Modifier
                 .size(Contract.COVER_SIZE_DP.dp)
-                .offset { IntOffset(animatedX.roundToInt(), 0) },
-            shape = RoundedCornerShape(Contract.COVER_CORNER_DP.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) },
         ) {
-            Box(Modifier.fillMaxSize()) {
-                // 切歌封面交叉淡入（effects 轨），不硬换图；横滑跟手
-                // 位移仍走 spatial default 弹簧。
-                Crossfade(
-                    targetState = bitmap,
-                    animationSpec = MaterialTheme.motionScheme
-                        .defaultEffectsSpec(),
-                    label = "coverCrossfade",
-                    modifier = Modifier.fillMaxSize(),
-                ) { coverBitmap ->
-                if (coverBitmap != null) {
-                    Image(
-                        bitmap = coverBitmap,
-                        contentDescription = "专辑封面",
-                        contentScale = ContentScale.Crop,
+            BlobBackdrop(Modifier.fillMaxSize())
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(Contract.COVER_CORNER_DP.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    // 切歌封面交叉淡入（effects 轨）：target 为
+                    // url+bitmap 的 CoverArt，新图就绪前旧图保留，
+                    // 不先淡到品牌面再淡到新图（防双闪）。
+                    Crossfade(
+                        targetState = art,
+                        animationSpec = MaterialTheme.motionScheme
+                            .defaultEffectsSpec(),
+                        label = "coverCrossfade",
                         modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                "随听",
-                                style = MaterialTheme.typography
-                                    .headlineLargeEmphasized,
-                                color = MaterialTheme.colorScheme
-                                    .onPrimaryContainer,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                Contract.SLOGAN,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme
-                                    .onPrimaryContainer,
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            EqBars(isPlaying = isPlaying)
+                    ) { coverArt ->
+                    val coverBitmap = coverArt.bitmap
+                    if (coverBitmap != null) {
+                        Image(
+                            bitmap = coverBitmap,
+                            contentDescription = "专辑封面",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    "随听",
+                                    style = MaterialTheme.typography
+                                        .headlineLargeEmphasized,
+                                    color = MaterialTheme.colorScheme
+                                        .onPrimaryContainer,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    Contract.SLOGAN,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme
+                                        .onPrimaryContainer,
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                EqBars(isPlaying = isPlaying)
+                            }
                         }
                     }
-                }
-                }
-                // .p-cover .cs：NOW PLAYING 左上 left20 top16，
-                // 11/700 letter-spacing .14em。位置对合同不变；裸白字压
-                // 浅色封面与封面自带字重叠不可读，改合同 .p-cover .hint
-                // 药丸底（scrim 50% + padding 4/12 + full 圆角）承载。
-                // 封面裁切不动（白边为原图自带）。
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 20.dp, top = 16.dp),
-                    shape = RoundedCornerShape(percent = 50),
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
-                ) {
-                    Text(
-                        "NOW PLAYING",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = Contract.COVER_LABEL_FONT_SP.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.14.em,
-                        ),
-                        color = coverTextColor(0.95f),
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 4.dp,
-                        ),
-                    )
+                    }
+                    // .p-cover .cs：NOW PLAYING 左上 left20 top16，
+                    // 11/700 letter-spacing .14em。位置对合同不变；裸白字压
+                    // 浅色封面与封面自带字重叠不可读，改合同 .p-cover .hint
+                    // 药丸底（scrim 50% + padding 4/12 + full 圆角）承载。
+                    // 封面裁切不动（白边为原图自带）。
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 20.dp, top = 16.dp),
+                        shape = RoundedCornerShape(percent = 50),
+                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
+                    ) {
+                        Text(
+                            "NOW PLAYING",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = Contract.COVER_LABEL_FONT_SP.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.14.em,
+                            ),
+                            color = coverTextColor(0.95f),
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = 4.dp,
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 封面位图加载（无图库依赖，IO 线程解码；失败回退品牌面）。 */
+/** 封面图状态：url 与 bitmap 同体，Crossfade 以此为 target（等价 url 键且旧层保留旧图）。 */
+private data class CoverArt(val url: String, val bitmap: ImageBitmap?)
+
+/**
+ * 封面位图加载（无图库依赖，IO 线程解码）：切歌不重置为 null，
+ * 旧图保留至新图就绪（或加载失败回退品牌面）才整体切换，防双闪。
+ */
 @Composable
-private fun rememberCoverBitmap(url: String): ImageBitmap? {
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+private fun rememberCoverArt(url: String): CoverArt {
+    var art by remember { mutableStateOf(CoverArt("", null)) }
     LaunchedEffect(url) {
-        bitmap = if (url.isEmpty()) {
-            null
+        art = if (url.isEmpty()) {
+            CoverArt(url, null)
         } else {
-            withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     java.net.URL(url).openStream().use { input ->
                         BitmapFactory.decodeStream(input)?.asImageBitmap()
                     }
                 }.getOrNull()
             }
+            CoverArt(url, loaded)
         }
     }
-    return bitmap
+    return art
 }
 
 /**
@@ -649,18 +705,46 @@ private fun rememberCoverBitmap(url: String): ImageBitmap? {
  * 6×30 primary + 5dp surface 光环叠加——material3 1.5.0 无带
  * thumb 的 wavy slider，登记 contract.json registeredGaps）。
  * 触控区 48 高（合同 touch target），波浪区居中 28。
+ * 进度本地 50ms 插值（引擎 ticker 250ms 一跳，参照歌词页口径，
+ * thumb 不阶梯跳）；tap/drag 单一指针侦测（过 touchSlop 为拖动、
+ * 未过为点按，松手 seek）；拖动 thumb fastSpatial 放大；
+ * progressBarRangeInfo 语义供读屏。
  */
 @Composable
 private fun WavySeekBar(
     positionMs: Long,
     durationMs: Long,
+    isPlaying: Boolean,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
+    // 本地插值：播放中按墙钟补齐 ticker 间隔，暂停/跳转以引擎位置为准
+    var interpolatedMs by remember { mutableLongStateOf(positionMs) }
+    LaunchedEffect(positionMs, isPlaying) {
+        interpolatedMs = positionMs
+        if (isPlaying) {
+            val basePosition = positionMs
+            val baseTime = System.currentTimeMillis()
+            while (true) {
+                delay(50)
+                interpolatedMs = basePosition +
+                    (System.currentTimeMillis() - baseTime)
+            }
+        }
+    }
     val fraction = dragFraction
-        ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        ?: if (durationMs > 0) {
+            (interpolatedMs.toFloat() / durationMs).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    val thumbScale by animateFloatAsState(
+        targetValue = if (dragFraction != null) 1.25f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "waveThumbScale",
+    )
     val density = LocalDensity.current
     val strokePx = with(density) { Contract.WAVY_TRACK_HEIGHT_DP.dp.toPx() }
     val haloWidthPx = with(density) {
@@ -671,25 +755,43 @@ private fun WavySeekBar(
             .width(Contract.PLAYER_INNER_WIDTH_DP.dp)
             .height(Contract.TOUCH_TARGET_MIN_DP.dp)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(enabled, durationMs) {
-                if (!enabled || durationMs <= 0) return@pointerInput
-                detectTapGestures { offset ->
-                    onSeek((offset.x / widthPx * durationMs).toLong().coerceIn(0, durationMs))
-                }
+            .semantics {
+                contentDescription = "播放进度"
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = fraction,
+                    range = 0f..1f,
+                )
             }
             .pointerInput(enabled, durationMs) {
                 if (!enabled || durationMs <= 0) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        dragFraction = (offset.x / widthPx).coerceIn(0f, 1f)
-                    },
-                    onDragEnd = {
-                        dragFraction?.let { onSeek((it * durationMs).toLong()) }
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var dragged = false
+                        var lastX = down.position.x
+                        val completed = drag(down.id) { change ->
+                            if (!dragged &&
+                                abs(change.position.x - down.position.x) >
+                                viewConfiguration.touchSlop
+                            ) {
+                                dragged = true
+                            }
+                            if (dragged) {
+                                change.consume()
+                                lastX = change.position.x
+                                dragFraction = (lastX / widthPx)
+                                    .coerceIn(0f, 1f)
+                            }
+                        }
+                        if (completed) {
+                            val targetX = if (dragged) lastX else down.position.x
+                            onSeek(
+                                (targetX / widthPx * durationMs).toLong()
+                                    .coerceIn(0, durationMs),
+                            )
+                        }
                         dragFraction = null
-                    },
-                    onDragCancel = { dragFraction = null },
-                ) { change, _ ->
-                    dragFraction = (change.position.x / widthPx).coerceIn(0f, 1f)
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
@@ -710,7 +812,8 @@ private fun WavySeekBar(
                 stroke = Stroke(width = strokePx),
                 trackStroke = Stroke(width = strokePx),
             )
-            // .wthumb：6×30 竖 pill + 5px surface 光环（外框 16×40）
+            // .wthumb：6×30 竖 pill + 5px surface 光环（外框 16×40），
+            // 拖动放大 1.25（fastSpatial，倍率本地取值待实机）
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
@@ -719,6 +822,10 @@ private fun WavySeekBar(
                             (fraction * widthPx - haloWidthPx / 2).roundToInt(),
                             0,
                         )
+                    }
+                    .graphicsLayer {
+                        scaleX = thumbScale
+                        scaleY = thumbScale
                     }
                     .size(
                         width = (Contract.WAVE_THUMB_WIDTH_DP + 10).dp,
@@ -759,6 +866,7 @@ private fun QueueSheet(
     val state by engine.state.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme
     var selecting by remember { mutableStateOf(false) }
     var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
@@ -805,8 +913,11 @@ private fun QueueSheet(
                                 onNotice("当前没有播放歌曲")
                             } else {
                                 scope.launch {
-                                    listState.animateScrollToItem(
+                                    // 定位类滚动 defaultSpatial（animateScrollToItem
+                                    // 无规格参数，走 LyricPage 同包 helper）
+                                    listState.animateScrollToItemWithSpec(
                                         (state.currentIndex - 2).coerceAtLeast(0),
+                                        motion.defaultSpatialSpec(),
                                     )
                                 }
                             }
@@ -854,7 +965,7 @@ private fun QueueSheet(
                         val density = LocalDensity.current
                         val rowHeightPx = with(density) { 74.dp.toPx() }
                         Surface(
-                            modifier = Modifier.fillMaxWidth().clickable {
+                            modifier = Modifier.fillMaxWidth().pressClickable {
                                 if (selecting) {
                                     if (current) {
                                         onNotice("当前曲不可选")

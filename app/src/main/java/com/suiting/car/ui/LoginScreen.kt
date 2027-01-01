@@ -356,7 +356,7 @@ private fun MobileLoginDialog(
                 } else {
                     accounts.forEach { account ->
                         Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { doLogin(account.userId) },
+                            modifier = Modifier.fillMaxWidth().pressClickable { doLogin(account.userId) },
                             shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {

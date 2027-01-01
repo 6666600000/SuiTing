@@ -20,8 +20,15 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
 import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -400,7 +407,7 @@ fun PlaylistCard(
     onDelete: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier.clickable { onOpen() }) {
+    Column(modifier.pressClickable { onOpen() }) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -417,7 +424,7 @@ fun PlaylistCard(
                     .align(Alignment.BottomEnd)
                     .padding(8.dp)
                     .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                    .clickable { onDirectPlay() },
+                    .pressClickable { onDirectPlay() },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
@@ -436,7 +443,7 @@ fun PlaylistCard(
                     Surface(
                         modifier = Modifier
                             .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                            .clickable { menuOpen = true },
+                            .pressClickable { menuOpen = true },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.scrim
                             .copy(alpha = 0.45f),
@@ -489,6 +496,25 @@ fun PlaylistCard(
 }
 
 /**
+ * 列表项入场/增删/重排动画（批3 H8）：animateItem 显式传
+ * MotionScheme 规格——fade 走 effects 轨（alpha 不过冲）、
+ * placement 走 spatial 轨（位置可过冲）；裸 animateItem() 用
+ * foundation 默认 spring 非 MotionScheme，禁止。须配稳定 key
+ * （items(key=...)），key 不稳定处不加、登记待改。
+ * SongRow 等共享行本身不在 LazyItemScope 内，调用方在 item 内
+ * 以 modifier = animatedItemModifier() 传入。
+ */
+@Composable
+fun LazyItemScope.animatedItemModifier(): Modifier {
+    val motion = MaterialTheme.motionScheme
+    return Modifier.animateItem(
+        fadeInSpec = motion.defaultEffectsSpec(),
+        placementSpec = motion.defaultSpatialSpec(),
+        fadeOutSpec = motion.defaultEffectsSpec(),
+    )
+}
+
+/**
  * 歌曲行（自查 C 段）：官方 SegmentedListItem 两行 72、thumb 48、
  * 段落圆角组外 large 16 内 medium 12（ListItemDefaults.segmentedShapes
  * 按组内 index/count，行间 SegmentedGap 2dp 由列表 spacedBy(2.dp) 对齐）。
@@ -522,6 +548,7 @@ fun SongRow(
     val account = LocalAccount.current
     val onNotice = LocalNotice.current
     val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme
     val unavailable = song.hash.isEmpty()
     val subtitle = listOf(song.singer, song.albumName)
         .filter { it.isNotEmpty() }
@@ -538,36 +565,62 @@ fun SongRow(
             .heightIn(min = Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
             .alpha(if (unavailable) 0.45f else 1f),
         colors = ListItemDefaults.segmentedColors(
-            containerColor = if (isCurrent) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
+            // 当前行容器色过渡走 effects 轨（批3 B2，颜色不过冲）
+            containerColor = animateColorAsState(
+                targetValue = if (isCurrent) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                animationSpec = motion.defaultEffectsSpec(),
+                label = "songRowContainer",
+            ).value,
         ),
         leadingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (selecting) {
-                    Checkbox(
-                        checked = selected,
-                        onCheckedChange = { onToggleSelect?.invoke() },
-                        enabled = !unavailable,
-                    )
+            // 间距放进显隐块内：AnimatedVisibility 塌陷后仍是
+            // Row 子项，spacedBy 会留幻影间距使封面右移
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 多选 Checkbox 显隐动画（批3 B1）：横向展开走
+                // spatial 轨、淡入淡出走 effects 轨，不再硬出现
+                AnimatedVisibility(
+                    visible = selecting,
+                    enter = expandHorizontally(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeIn(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                    exit = shrinkHorizontally(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeOut(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = { onToggleSelect?.invoke() },
+                            enabled = !unavailable,
+                        )
+                        Spacer(Modifier.width(16.dp))
+                    }
                 }
                 if (numberLabel != null) {
                     Text(
                         numberLabel,
                         style = MaterialTheme.typography.titleLargeEmphasized,
-                        color = if (numberEmphasis) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = animateColorAsState(
+                            targetValue = if (numberEmphasis) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = motion.fastEffectsSpec(),
+                            label = "songRowNumber",
+                        ).value,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.width(44.dp),
                     )
+                    Spacer(Modifier.width(16.dp))
                 }
                 CoverImage(
                     url = song.image.takeIf { it.isNotEmpty() },
@@ -592,12 +645,24 @@ fun SongRow(
             null
         },
         trailingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (isCurrent) {
-                    EqBars(isPlaying = isPlaying)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(
+                    visible = isCurrent,
+                    enter = expandHorizontally(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeIn(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                    exit = shrinkHorizontally(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeOut(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EqBars(isPlaying = isPlaying)
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
                 if (song.duration > 0) {
                     Text(
@@ -605,8 +670,31 @@ fun SongRow(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    AnimatedVisibility(
+                        visible = showMore && !selecting && !unavailable,
+                        enter = expandHorizontally(
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ),
+                        exit = shrinkHorizontally(
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ),
+                    ) {
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
-                if (showMore && !selecting && !unavailable) {
+                AnimatedVisibility(
+                    visible = showMore && !selecting && !unavailable,
+                    enter = expandHorizontally(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeIn(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                    exit = shrinkHorizontally(
+                        animationSpec = motion.defaultSpatialSpec(),
+                    ) + fadeOut(
+                        animationSpec = motion.defaultEffectsSpec(),
+                    ),
+                ) {
                     Box {
                         IconButton(
                             onClick = { menuOpen = true },

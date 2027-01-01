@@ -6,6 +6,8 @@
 // 官方组件优先：SplitButtonLayout/Switch/Button/DropdownMenuItem
 // 均为锁定 material3 1.5.0（composeBom 2026.11.01）签名，
 // SplitButton 用法与 DetailPages 私人 FM 既有编译用法一致。
+// 批3 按压共享件 pressScale（H5）：自绘可点面 0.94 缩放
+// fastSpatial，本文件内部件已接入，全站自绘面后续同法接入。
 package com.suiting.car.ui
 
 import io.github.hlcaptain.symbols.Symbols
@@ -23,7 +25,11 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Shuffle
 import io.github.hlcaptain.symbols.material.rounded.vectors.WorkspacePremium
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,9 +66,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +107,45 @@ fun paneContentPadding(
     top = topDp.dp,
     bottom = bottomDp.dp,
 )
+
+// ---------------------------------------------------------------- 按压
+
+/**
+ * 按压缩放共享件（批3 H5，合同动效节「按压回弹 spatial fast」+
+ * 0.94 缩放口径）：[interactionSource] 驱动，按下缩到 0.94、松开
+ * 回弹，规格只取 MaterialTheme.motionScheme.fastSpatialSpec()，
+ * 不自研弹簧。自绘可点面接入法：同一 interactionSource 同时传
+ * clickable 与本 modifier——
+ * `val src = remember { MutableInteractionSource() }` 后
+ * `Modifier.pressScale(src).clip(shape).clickable(src, LocalIndication.current) { … }`。
+ * 官方 Button/IconButton/Chip 自带 pressed morph/ripple，不叠加。
+ */
+@Composable
+fun Modifier.pressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.94f,
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "pressScale",
+    )
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/** 自绘可点面一键接入：pressScale + clickable 共用同一 interactionSource。 */
+@Composable
+fun Modifier.pressClickable(
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier {
+    val source = remember { MutableInteractionSource() }
+    return pressScale(source).clickable(source, LocalIndication.current, enabled = enabled, onClick = onClick)
+}
 
 // ---------------------------------------------------------------- 设置系
 
@@ -171,14 +219,25 @@ fun SettingsRow(
         SettingsIconTone.D -> scheme.surfaceContainerHighest to
             scheme.onSurface
     }
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Contract.SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+            .then(
+                if (onClick != null) {
+                    Modifier.pressScale(interactionSource)
+                } else {
+                    Modifier
+                },
+            )
             .clip(RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp))
             .then(
                 if (onClick != null) {
-                    Modifier.clickable { onClick() }
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                    ) { onClick() }
                 } else {
                     Modifier
                 },
@@ -677,10 +736,18 @@ fun QuickEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val (iconShape, container, onContainer) = quickShapeStyle(shape)
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .height(Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
-            .clickable { onClick() },
+            .pressScale(interactionSource)
+            .clip(
+                RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+            ) { onClick() },
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -744,10 +811,16 @@ fun FeatCard(
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onOpen() },
+            .pressScale(interactionSource)
+            .clip(RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+            ) { onOpen() },
         shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -826,11 +899,17 @@ fun HeroHeader(
     ) {
         CoverBackdrop(url = coverUrl, modifier = Modifier.fillMaxSize())
         HeroScrim()
+        val backInteractionSource = remember { MutableInteractionSource() }
         Surface(
             modifier = Modifier
                 .padding(20.dp)
                 .size(Contract.SIDE_BUTTON_DP.dp)
-                .clickable { onBack() },
+                .pressScale(backInteractionSource)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = backInteractionSource,
+                    indication = LocalIndication.current,
+                ) { onBack() },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
         ) {
@@ -1040,7 +1119,7 @@ fun CanvasDialogScaffold(
     confirmEnabled: Boolean = true,
     content: (@Composable () -> Unit)? = null,
 ) {
-    CanvasAlertDialog(onDismiss = onDismiss) {
+    CanvasAlertDialog(onDismiss = onDismiss, paneTitle = title) {
         Column(
             Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

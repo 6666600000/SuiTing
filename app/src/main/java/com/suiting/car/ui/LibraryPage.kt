@@ -381,7 +381,7 @@ private fun LibraryTile(tile: TileSpec, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier
             .height(Contract.LIBRARY_TILE_MIN_HEIGHT_DP.dp)
-            .clickable { tile.onClick() },
+            .pressClickable { tile.onClick() },
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -922,7 +922,7 @@ private fun FollowsPage(
             ) {
                 items(follows, key = { it.id.ifEmpty { it.name } }) { artist ->
                     Surface(
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.pressClickable {
                             if (artist.id.isEmpty()) {
                                 onNotice("该歌手缺少 id，无法打开")
                             } else {

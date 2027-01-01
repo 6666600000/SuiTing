@@ -1,19 +1,16 @@
 // 内容页封面图：无图库依赖（批2 左播放器同路），IO 线程解码 + 内存 LRU 缓存。
-// 失败/无图回退品牌面（surfaceContainer + 音符字形），不留空白假图。
+// 失败/无图回退纯色品牌面（surfaceContainerHigh），不留空白假图；
+// 图片就绪 Crossfade 入场（批3 H10，defaultEffects 轨），占位去星形
+// 字形避免滚动加载时星形闪烁后硬弹成图。
 package com.suiting.car.ui
 
-import io.github.hlcaptain.symbols.Symbols
-import io.github.hlcaptain.symbols.material.Filled
-import io.github.hlcaptain.symbols.material.Material
-import io.github.hlcaptain.symbols.material.Rounded
-import io.github.hlcaptain.symbols.material.rounded.vectors.Star
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,11 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -74,7 +72,11 @@ fun rememberCoverBitmapCached(url: String?): ImageBitmap? {
     return bitmap
 }
 
-/** 封面填充图；无图时品牌面 + 星形字形（与导航发现图标同源）。 */
+/**
+ * 封面填充图；无图时纯面占位（surfaceContainerHigh）。
+ * bitmap 就绪 Crossfade（defaultEffects，alpha 不过冲）；缓存命中
+ * 首帧即图不播动画，未缓存滚动加载不再硬弹（批3 H10）。
+ */
 @Composable
 fun CoverImage(
     url: String?,
@@ -83,42 +85,59 @@ fun CoverImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val bitmap = rememberCoverBitmapCached(url)
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = contentScale,
-        )
-    } else {
-        Box(
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Symbols.Material.Rounded.Filled.Star,
+    Crossfade(
+        targetState = bitmap,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        modifier = modifier,
+        label = "coverImage",
+    ) { bmp ->
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                    .semantics {
+                        if (contentDescription != null) {
+                            this.contentDescription = contentDescription
+                        }
+                    },
             )
         }
     }
 }
 
-/** 全幅封面背景（Hero/宽卡），无图时 primaryContainer 面。 */
+/** 全幅封面背景（Hero/宽卡），无图时 primaryContainer 纯面，入场同上。 */
 @Composable
 fun CoverBackdrop(url: String?, modifier: Modifier = Modifier) {
     val bitmap = rememberCoverBitmapCached(url)
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            modifier = modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-    } else {
-        Box(
-            modifier = modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.primaryContainer),
-        )
+    Crossfade(
+        targetState = bitmap,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        modifier = modifier.fillMaxSize(),
+        label = "coverBackdrop",
+    ) { bmp ->
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            )
+        }
     }
 }

@@ -396,6 +396,7 @@ fun SearchPage(
                                             },
                                         ) { index, song ->
                                             SongRow(
+                                                modifier = animatedItemModifier(),
                                                 groupIndex = index,
                                                 groupCount = songs.size,
                                                 song = song,
@@ -529,7 +530,7 @@ fun SearchPage(
                                                     Column(
                                                         Modifier
                                                             .weight(1f)
-                                                            .clickable {
+                                                            .pressClickable {
                                                                 openRoute(
                                                                     ContentRoute(
                                                                         kind = RouteKind.Album,
@@ -600,7 +601,7 @@ fun SearchPage(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .padding(vertical = 3.dp)
-                                                    .clickable {
+                                                    .pressClickable {
                                                         if (artist.id.isEmpty()) {
                                                             onNotice(
                                                                 "「${artist.name}」暂无艺人页",

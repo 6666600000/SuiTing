@@ -850,6 +850,7 @@ private fun RankListPage(
                             key = { index, _ -> songKeys[index] },
                         ) { index, song ->
                             SongRow(
+                                modifier = animatedItemModifier(),
                                 groupIndex = index,
                                 groupCount = songs.size,
                                 song = song,
@@ -879,7 +880,7 @@ private fun RankCategoryCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.clickable { onOpen() },
+        modifier = modifier.pressClickable { onOpen() },
         shape = RoundedCornerShape(Contract.CARD_CORNER_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -1156,7 +1157,7 @@ private fun StationRow(
             Column(
                 Modifier
                     .weight(1f)
-                    .clickable { onOpen(station) },
+                    .pressClickable { onOpen(station) },
             ) {
                 Box(
                     Modifier
@@ -1174,7 +1175,7 @@ private fun StationRow(
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
                             .size(Contract.CARD_PLAY_BUTTON_DP.dp)
-                            .clickable { onDirectPlay(station) },
+                            .pressClickable { onDirectPlay(station) },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
@@ -1499,7 +1500,7 @@ private fun ArtistPage(
                                 Column(
                                     Modifier
                                         .weight(1f)
-                                        .clickable {
+                                        .pressClickable {
                                             openRoute(
                                                 ContentRoute(
                                                     kind = RouteKind.Album,
@@ -1588,6 +1589,7 @@ private fun ArtistPage(
                         ) {
                             hotSongs.forEachIndexed { index, song ->
                                 SongRow(
+                                    modifier = animatedItemModifier(),
                                     groupIndex = index,
                                     groupCount = hotSongs.size,
                                     song = song,

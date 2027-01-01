@@ -4,8 +4,11 @@
 // 偏移工具栏 -0.5s/重置/+0.5s（.toolbar toolbtn 48）、翻译开关与
 // 字号/偏移联动批4 设置（PlayerPrefs 同一数据源）；无歌词/加载/错误
 // 走共享状态同构（ContentCommon Empty/Loading/ErrorState）。
-// 动效：行推进 spatial slow 弹簧 stiffness 200/damping 0.8（v15 expressive，裁决C3），
-// 逐字高亮线性跟随时间轴（LyricParser.sungFraction）；用户手动滚动后
+// 动效：行推进 spatial slow 弹簧 stiffness 200/damping 0.8（expressive
+// 六档 slowSpatial，裁决C3；animateScrollToItem 无规格参数，经
+// animateScrollToItemWithSpec 以 animateScrollBy 传规格等价落地），
+// 逐字高亮线性跟随时间轴（LyricParser.sungFraction，边界字颜色羽化）；
+// 当前行字号/字重 defaultSpatial 过渡。用户手动滚动后
 // 暂停自动跟随，点「回到当前行」恢复（经典歌词口径，防抢滚动）。
 package com.suiting.car.ui
 
@@ -20,8 +23,10 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
 import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
 import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
 import io.github.hlcaptain.symbols.material.rounded.vectors.Tune
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,9 +59,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +79,7 @@ import com.suiting.car.player.LyricLine
 import com.suiting.car.player.LyricParser
 import com.suiting.car.player.LyricStatus
 import com.suiting.car.player.PlayerEngine
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -107,6 +116,7 @@ fun LyricPage(
     val currentIndex = LyricParser.indexAt(lines, adjustedPosition)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme
     var followCurrent by remember(song?.hash) { mutableStateOf(true) }
     var programmaticScroll by remember { mutableStateOf(false) }
 
@@ -118,9 +128,10 @@ fun LyricPage(
         if (followCurrent && currentIndex >= 0 && lines.isNotEmpty()) {
             programmaticScroll = true
             try {
-                listState.animateScrollToItem(
+                // 整窗格行推进 slowSpatial（expressive 200/0.8）
+                listState.animateScrollToItemWithSpec(
                     index = (currentIndex - 2).coerceAtLeast(0),
-                    scrollOffset = 0,
+                    animationSpec = motion.slowSpatialSpec(),
                 )
             } finally {
                 programmaticScroll = false
@@ -311,8 +322,9 @@ fun LyricPage(
                         followCurrent = true
                         scope.launch {
                             if (currentIndex >= 0) {
-                                listState.animateScrollToItem(
+                                listState.animateScrollToItemWithSpec(
                                     (currentIndex - 2).coerceAtLeast(0),
+                                    motion.slowSpatialSpec(),
                                 )
                             }
                         }
@@ -384,7 +396,7 @@ private fun TonalLargeIconButton(
 ) {
     Surface(
         modifier = Modifier.size(Contract.ICON_BUTTON_LARGE_DP.dp)
-            .clickable { onClick() },
+            .pressClickable { onClick() },
         shape = CircleShape,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
@@ -424,30 +436,76 @@ private fun LyricRow(
         animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
         label = "lyricAlpha",
     )
-    val baseSize = if (isCurrent) {
-        Contract.LYRIC_CURRENT_FONT_SP
-    } else {
-        Contract.LYRIC_LINE_FONT_SP
-    }
+    // 当前行字号 21→30 / 字重 600→800 走 defaultSpatial 过渡，
+    // 不硬跳致整列重排（字重中间值依赖可变字体，非可变时按档取近）
+    val animatedBaseSize by animateFloatAsState(
+        targetValue = if (isCurrent) {
+            Contract.LYRIC_CURRENT_FONT_SP.toFloat()
+        } else {
+            Contract.LYRIC_LINE_FONT_SP.toFloat()
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "lyricFontSize",
+    )
+    val animatedWeight by animateFloatAsState(
+        targetValue = if (isCurrent) 800f else 600f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "lyricFontWeight",
+    )
     val sungColor = MaterialTheme.colorScheme.primary
     val unsungColor = if (isCurrent) {
         MaterialTheme.colorScheme.onSurface
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val annotated = remember(line, isCurrent, adjustedPosition, nextTimeMs) {
-        if (!isCurrent) {
-            buildAnnotatedString { append(line.text) }
-        } else {
-            val sungChars = LyricParser.sungCharCount(
+    // remember 键含颜色：深浅切换不滞留旧色；非当前行不随
+    // adjustedPosition 每 50ms 重建 annotated
+    val annotated = if (!isCurrent) {
+        remember(line) { buildAnnotatedString { append(line.text) } }
+    } else {
+        remember(
+            line, adjustedPosition, nextTimeMs, sungColor, unsungColor,
+        ) {
+            // 逐字羽化：已唱字符数为小数，边界字按小数部分在
+            // 未唱→已唱色间插值，不整字跳色
+            val sungFloat = LyricParser.sungFraction(
                 line, adjustedPosition, nextTimeMs,
-            )
+            ) * line.text.length
+            val wholeChars = sungFloat.toInt()
+                .coerceIn(0, line.text.length)
+            val boundaryFraction = (sungFloat - wholeChars)
+                .coerceIn(0f, 1f)
             buildAnnotatedString {
-                withStyle(SpanStyle(color = sungColor)) {
-                    append(line.text.substring(0, sungChars))
+                if (wholeChars > 0) {
+                    withStyle(SpanStyle(color = sungColor)) {
+                        append(line.text.substring(0, wholeChars))
+                    }
                 }
-                withStyle(SpanStyle(color = unsungColor)) {
-                    append(line.text.substring(sungChars))
+                if (wholeChars < line.text.length) {
+                    if (boundaryFraction > 0f) {
+                        withStyle(
+                            SpanStyle(
+                                color = lerp(
+                                    unsungColor,
+                                    sungColor,
+                                    boundaryFraction,
+                                ),
+                            ),
+                        ) {
+                            append(line.text[wholeChars].toString())
+                        }
+                        if (wholeChars + 1 < line.text.length) {
+                            withStyle(SpanStyle(color = unsungColor)) {
+                                append(
+                                    line.text.substring(wholeChars + 1),
+                                )
+                            }
+                        }
+                    } else {
+                        withStyle(SpanStyle(color = unsungColor)) {
+                            append(line.text.substring(wholeChars))
+                        }
+                    }
                 }
             }
         }
@@ -461,9 +519,11 @@ private fun LyricRow(
         Text(
             style = MaterialTheme.typography.bodyMedium,
             text = annotated,
-            fontSize = (baseSize * fontScale).sp,
-            lineHeight = (baseSize * fontScale * 1.5f).sp,
-            fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
+            fontSize = (animatedBaseSize * fontScale).sp,
+            lineHeight = (animatedBaseSize * fontScale * 1.5f).sp,
+            fontWeight = FontWeight(
+                animatedWeight.roundToInt().coerceIn(100, 1000),
+            ),
             color = unsungColor,
         )
         val subLine = when {
@@ -483,4 +543,81 @@ private fun LyricRow(
             )
         }
     }
+}
+
+/**
+ * 带 MotionScheme 规格滚到目标行：锁定版 foundation 的
+ * LazyListState.animateScrollToItem(index, scrollOffset) 无
+ * animationSpec 参数（走 foundation 默认规格），故以
+ * animateScrollBy(value, animationSpec) 等价落地，落点与
+ * animateScrollToItem(index, 0) 一致（目标行顶对齐含 contentPadding）。
+ * 目标在可视区：按可见行 offset 差精确算距离；不在可视区（远跳）：
+ * 先瞬时落到目标邻近（官方 animateScrollToItem 远跳同为先跳近再滚），
+ * 等一帧布局后量测再弹簧滚入；落点校验偏差再修正一次。
+ */
+internal suspend fun LazyListState.animateScrollToItemWithSpec(
+    index: Int,
+    animationSpec: AnimationSpec<Float>,
+) {
+    if (index < 0) return
+    val total = layoutInfo.totalItemsCount
+    if (total == 0) {
+        // 尚未布局（歌词刚加载首帧）：瞬时落位保定位，不丢初入滚动
+        scrollToItem(index)
+        return
+    }
+    val targetIndex = index.coerceAtMost(total - 1)
+    if (layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+        val visible = layoutInfo.visibleItemsInfo
+        val firstVisible = visible.firstOrNull()?.index
+        if (firstVisible == null) {
+            scrollToItem(targetIndex)
+            return
+        }
+        if (targetIndex > firstVisible) {
+            // 向下远跳：落到目标上方 3 行，目标进入可视区
+            scrollToItem((targetIndex - 3).coerceAtLeast(0))
+        } else {
+            // 向上远跳：落到目标下方 3 行并下推约 4 行高，
+            // 使目标行进入可视区上部再向上滚入
+            val pitch = if (visible.size > 1) {
+                (visible.last().offset - visible.first().offset).toFloat() /
+                    (visible.size - 1)
+            } else {
+                visible.first().size.toFloat()
+            }
+            val approach = (targetIndex + 3).coerceAtMost(total - 1)
+            scrollToItem(
+                approach,
+                -((approach - targetIndex + 1) * pitch).roundToInt(),
+            )
+        }
+        withFrameNanos { }
+    }
+    scrollBySpecTo(targetIndex, animationSpec)
+    // 落点校验：估算/过冲偏差时同规格修正，仍不可见则瞬时落位；
+    // 目标已是首行但 offset 残留多为列表界钳制，不重复动画
+    if (firstVisibleItemIndex != targetIndex ||
+        firstVisibleItemScrollOffset > 8
+    ) {
+        if (layoutInfo.visibleItemsInfo.any { it.index == targetIndex }) {
+            scrollBySpecTo(targetIndex, animationSpec)
+        } else {
+            scrollToItem(targetIndex)
+        }
+    }
+}
+
+/** 目标行可见时按 offset 差滚到顶对齐（与坐标系原点无关的距离公式）。 */
+private suspend fun LazyListState.scrollBySpecTo(
+    targetIndex: Int,
+    animationSpec: AnimationSpec<Float>,
+) {
+    val visible = layoutInfo.visibleItemsInfo
+    val first = visible.firstOrNull { it.index == firstVisibleItemIndex }
+        ?: visible.firstOrNull() ?: return
+    val target = visible.firstOrNull { it.index == targetIndex } ?: return
+    val delta = (target.offset - first.offset).toFloat() -
+        firstVisibleItemScrollOffset
+    if (delta != 0f) animateScrollBy(delta, animationSpec)
 }

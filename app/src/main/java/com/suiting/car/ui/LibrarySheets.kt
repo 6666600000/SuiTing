@@ -166,7 +166,7 @@ fun AddToPlaylistSheet(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = !busy) {
+                                        .pressClickable(enabled = !busy) {
                                             busy = true
                                             scope.launch {
                                                 onNotice(
