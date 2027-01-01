@@ -34,6 +34,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.toggleable
@@ -735,13 +736,16 @@ private fun ToolTile(
     }
 }
 
-/** 封面分页决策：松手过半页切歌，不过半回弹（纯函数单测）。 */
-internal fun coverPagerDecision(dragDp: Float, pageDp: Float): Int =
-    when {
-        dragDp < -pageDp / 2f -> 1
-        dragDp > pageDp / 2f -> -1
-        else -> 0
-    }
+/** 封面分页决策：拖过 72dp 或甩速过 350dp/s 切歌（旧过半页
+ * 168dp 太难滑，用户实机反馈），否则回弹（纯函数单测）。 */
+internal fun coverPagerDecision(
+    dragDp: Float,
+    velocityDpPerSec: Float = 0f,
+): Int = when {
+    dragDp < -72f || velocityDpPerSec < -350f -> 1
+    dragDp > 72f || velocityDpPerSec > 350f -> -1
+    else -> 0
+}
 
 /** 落位同帧轮转三封面：与 offset 归零同帧，画面像素不变防闪。 */
 internal fun coverPagerRotate(
@@ -761,7 +765,7 @@ internal fun coverPagerSlotDp(page: Int, dragDp: Float, pageDp: Float): Float =
  * 封面横滑切歌 B 横向分页（用户选 b）：上一首/当前/下一首三封面
  * 并排整行跟手，320 方形框内裁切不溢出窗格；松手过半切歌、
  * 不过半回弹，落位走 defaultSpatial 弹簧带释放速度。blob 背衬
- * 与 NOW PLAYING 药丸固定不随封面，标题 Crossfade 干净切换。
+ * 标题 Crossfade 干净切换（NOW PLAYING 药丸 2027-01-01 用户要求去掉）。
  * 随机模式邻位按队列序预置（实际下一首由引擎随机决定，登记）。
  */
 @Composable
@@ -776,7 +780,7 @@ private fun CoverWithSwipe(
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
 ) {
-    val offsetX = remember { Animatable(0f) }
+    var offsetPx by remember { mutableFloatStateOf(0f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     val velocityTracker = remember { VelocityTracker() }
     val scope = rememberCoroutineScope()
@@ -807,15 +811,14 @@ private fun CoverWithSwipe(
             if (!hasSong) return@pointerInput
             detectHorizontalDragGestures(
                 onDragStart = {
-                    dragX = offsetX.value
+                    dragX = offsetPx
                     velocityTracker.resetTracking()
-                    scope.launch { offsetX.snapTo(dragX) }
                 },
                 onDragEnd = {
                     val velocity = velocityTracker.calculateVelocity().x
                     val decision = coverPagerDecision(
                         dragX / density.density,
-                        (Contract.COVER_SIZE_DP + 16).toFloat(),
+                        velocity / density.density,
                     )
                     val target = when (decision) {
                         1 -> if (hasNext) -pagePx else 0f
@@ -825,14 +828,14 @@ private fun CoverWithSwipe(
                     dragX = 0f
                     settling = true
                     scope.launch {
-                        offsetX.animateTo(
+                        Animatable(offsetPx).animateTo(
                             targetValue = target,
-                            animationSpec = motion.slowSpatialSpec(),
+                            animationSpec = motion.defaultSpatialSpec(),
                             initialVelocity = velocity,
-                        )
+                        ) { offsetPx = value }
                         if (target != 0f) {
                             displayUrls = coverPagerRotate(displayUrls, decision)
-                            offsetX.snapTo(0f)
+                            offsetPx = 0f
                             if (decision == 1) swipeNext() else swipePrevious()
                         }
                         settling = false
@@ -841,16 +844,18 @@ private fun CoverWithSwipe(
                 onDragCancel = {
                     dragX = 0f
                     scope.launch {
-                        offsetX.animateTo(
+                        Animatable(offsetPx).animateTo(
                             targetValue = 0f,
-                            animationSpec = motion.slowSpatialSpec(),
-                        )
+                            animationSpec = motion.defaultSpatialSpec(),
+                        ) { offsetPx = value }
                     }
                 },
             ) { change, dragAmount ->
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
+                // 直跟手：同步写 offset，不经协程 snap（旧写法每帧
+                // launch 排队，手感发涩难滑）
                 dragX = (dragX + dragAmount).coerceIn(-pagePx, pagePx)
-                scope.launch { offsetX.snapTo(dragX) }
+                offsetPx = dragX
             }
         },
     ) {
@@ -863,7 +868,7 @@ private fun CoverWithSwipe(
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(Contract.COVER_CORNER_DP.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.surface,
             ) {
                 Box(Modifier.fillMaxSize()) {
                     // 三封面整行：槽位 -320/0/+320 + 同一 offset，
@@ -873,6 +878,10 @@ private fun CoverWithSwipe(
                         Box(
                             Modifier
                                 .size(Contract.COVER_SIZE_DP.dp)
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .surfaceContainerHigh,
+                                )
                                 .clip(
                                     RoundedCornerShape(
                                         Contract.COVER_CORNER_DP.dp,
@@ -882,7 +891,7 @@ private fun CoverWithSwipe(
                                     IntOffset(
                                         coverPagerSlotDp(
                                             page,
-                                            offsetX.value / density.density,
+                                            offsetPx / density.density,
                                             (Contract.COVER_SIZE_DP + 16).toFloat(),
                                         ).dp.roundToPx(),
                                         0,
@@ -928,28 +937,6 @@ private fun CoverWithSwipe(
                             }
                         }
                     }
-                    // NOW PLAYING 药丸固定 overlay，不随封面滑动。
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 20.dp, top = 16.dp),
-                        shape = RoundedCornerShape(percent = 50),
-                        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
-                    ) {
-                        Text(
-                            "NOW PLAYING",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = Contract.COVER_LABEL_FONT_SP.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.14.em,
-                            ),
-                            color = coverTextColor(0.95f),
-                            modifier = Modifier.padding(
-                                horizontal = 12.dp,
-                                vertical = 4.dp,
-                            ),
-                        )
-                    }
                 }
             }
         }
@@ -970,7 +957,18 @@ private fun rememberCoverArt(url: String): CoverArt {
     var art by remember {
         mutableStateOf(CoverArt(url, coverBitmapCache[url]))
     }
+    // url 已换而新图未就绪：不显旧图（旧封面残影叠新封面根因），
+    // 缓存命中同步显图
+    val shown = if (art.url == url) {
+        art
+    } else {
+        CoverArt(url, coverBitmapCache[url])
+    }
     LaunchedEffect(url) {
+        if (coverBitmapCache.containsKey(url)) {
+            art = CoverArt(url, coverBitmapCache[url])
+            return@LaunchedEffect
+        }
         art = if (url.isEmpty()) {
             CoverArt(url, null)
         } else {
@@ -988,7 +986,7 @@ private fun rememberCoverArt(url: String): CoverArt {
             CoverArt(url, loaded)
         }
     }
-    return art
+    return shown
 }
 
 /**
@@ -1109,7 +1107,7 @@ private fun WavySeekBar(
                 // C 方案官方默认：高10/线宽4/波长40/间隙4/stop点4，
                 // 不传 stroke/trackStroke 覆盖
             )
-            // C 方案官方 Slider thumb：4×44 竖线 + 两侧间隙 6
+            // C 方案 Slider thumb 竖线 4×28（44 太高降，登记）+ 间隙 6
             // （surface 光环宽 16），按压变 2 宽
             Box(
                 Modifier

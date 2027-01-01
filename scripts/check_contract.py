@@ -780,7 +780,7 @@ if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()")
 _batch3_expect = {
     "CanvasOverlay.kt": ("detectVerticalDragGestures", "paneTitle", "var visible by mutableStateOf"),
     "SharedComponents.kt": ("fun Modifier.pressScale", "fun Modifier.pressClickable(", "0.94f"),
-    "PlayerPane.kt": ("offsetX.snapTo", "progressBarRangeInfo"),
+    "PlayerPane.kt": ("offsetPx = dragX", "progressBarRangeInfo"),
     "LyricPage.kt": ("motion.slowSpatialSpec()"),
     "ContentCommon.kt": ("fun LazyItemScope.animatedItemModifier", "animateColorAsState"),
     "CoverImage.kt": ("Crossfade("),
@@ -816,7 +816,7 @@ _EXPECTED_REG = {
     "N18_inputField": ("OutlinedTextField", "CanvasSearchBar", "56"),
     "O2_updateDialog": ("稍后", "下载更新", "320"),
     "M4_blobBackdrop": ("tertiaryContainer", "0.52w", "320"),
-    "M5_wave48Placeholder": ("48", "44", "4x44"),
+    "M5_wave48Placeholder": ("48", "44", "4x28"),
     "L10_buttonGroupContainer": ("ConnectedSpaceBetween=2", "40"),
     "A6_homeOnlyPullRefresh": ("PullToRefreshBox", "唯一调用点"),
     "L1_discoverTabFade": ("defaultEffectsSpec", "fastEffectsSpec", "discoverTab"),
@@ -1152,13 +1152,19 @@ if ".clip(RoundedCornerShape(Contract.COVER_CORNER_DP.dp))" not in _seg:
     fail.append("cover swipe: fixed frame clip missing (溢出盖 rail)")
 if _seg.index("BlobBackdrop") > _seg.index(".offset {"):
     fail.append("cover swipe: blob must be fixed before offset image")
-if _seg.index('"NOW PLAYING"') < _seg.index(".offset {"):
-    fail.append("cover swipe: NOW PLAYING pill must be fixed overlay")
+if '"NOW PLAYING"' in _seg:
+    fail.append("cover swipe: NOW PLAYING pill removed by user, regressed")
 for _tok in ("coverPagerDecision", "coverPagerSlotDp",
              "coverPagerRotate", "displayUrls",
              "previousCoverUrl", "nextCoverUrl"):
     if _tok not in _seg:
         fail.append(f"cover pager B: missing {_tok}")
+if "color = MaterialTheme.colorScheme.primaryContainer" in _seg:
+    fail.append("cover pager: gap background blue regressed")
+if "offsetPx = dragX" not in _seg or "snapTo(dragX)" in _seg:
+    fail.append("cover pager: direct follow-hand offset missing")
+if "art.url == url" not in _pp:
+    fail.append("cover art: stale bitmap ghost guard missing")
 if 'label = "playerTitle"' not in _pp:
     fail.append("cover swipe: title Crossfade missing")
 

@@ -5,11 +5,16 @@ import org.junit.Test
 
 class CoverPagerTest {
     @Test
-    fun decisionOverHalfCommits() {
-        assertEquals(1, coverPagerDecision(-161f, 320f))
-        assertEquals(-1, coverPagerDecision(161f, 320f))
-        assertEquals(0, coverPagerDecision(-160f, 320f))
-        assertEquals(0, coverPagerDecision(0f, 320f))
+    fun decisionThresholdAndFling() {
+        // 72dp 阈值（旧过半页 168dp 太难滑）
+        assertEquals(1, coverPagerDecision(-73f))
+        assertEquals(-1, coverPagerDecision(73f))
+        assertEquals(0, coverPagerDecision(-72f))
+        assertEquals(0, coverPagerDecision(0f))
+        // 甩速切歌
+        assertEquals(1, coverPagerDecision(-20f, -400f))
+        assertEquals(-1, coverPagerDecision(20f, 400f))
+        assertEquals(0, coverPagerDecision(-20f, -300f))
     }
 
     @Test

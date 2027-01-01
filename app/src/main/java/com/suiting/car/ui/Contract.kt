@@ -52,7 +52,7 @@ object Contract {
 
     /** 官方 Slider 竖线 thumb 4×44、间隙 6、按压变 2 宽。 */
     const val WAVE_THUMB_WIDTH_DP = 4
-    const val WAVE_THUMB_HEIGHT_DP = 44
+    const val WAVE_THUMB_HEIGHT_DP = 28
     const val WAVE_THUMB_PRESSED_WIDTH_DP = 2
     const val WAVE_THUMB_GAP_DP = 6
 
@@ -199,7 +199,6 @@ object Contract {
     const val CAROUSEL_TITLE_RISE_DP = 10
 
     /** 封面 NOW PLAYING 标签 11/700 ls.14em（.cov .cs，.p-cover .cs left20 top16）。 */
-    const val COVER_LABEL_FONT_SP = 11
 
     /** 快捷卡 b15/700 span13（.quick b/span，ic48 四形状 sh-a/b/c/d）。 */
     const val QUICK_TITLE_FONT_SP = 15
