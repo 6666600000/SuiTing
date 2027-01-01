@@ -70,6 +70,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -215,6 +216,7 @@ fun CanvasOverlayHost(state: CanvasOverlayHostState) {
  * 遍历组 + 焦点出口 Cancel 做模态隔离（背景无障碍树隔离需
  * Shell 侧配合，见批3回报残留项）。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun OverlayEntry(
     entry: CanvasOverlayEntry,
