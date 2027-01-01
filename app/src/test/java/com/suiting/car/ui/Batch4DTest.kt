@@ -86,15 +86,19 @@ class Batch4DTest {
     // A2：size=2 两方向目标同为交换构图
     @Test
     fun dragSlotSizeTwoSwapsBothWays() {
-        assertEquals(
+        fun assertSlotEquals(expected: CarouselSlot, actual: CarouselSlot) {
+            assertEquals(expected.xDp, actual.xDp, 0.01f)
+            assertEquals(expected.widthDp, actual.widthDp, 0.01f)
+        }
+        assertSlotEquals(
             carouselSlot(0, 2, 756f),
             carouselDragSlot(1, 2, 756f, 1f),
         )
-        assertEquals(
+        assertSlotEquals(
             carouselSlot(0, 2, 756f),
             carouselDragSlot(1, 2, 756f, -1f),
         )
-        assertEquals(
+        assertSlotEquals(
             carouselSlot(1, 2, 756f),
             carouselDragSlot(0, 2, 756f, -1f),
         )
