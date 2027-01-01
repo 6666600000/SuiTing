@@ -816,7 +816,7 @@ _EXPECTED_REG = {
     "N18_inputField": ("OutlinedTextField", "CanvasSearchBar", "56"),
     "O2_updateDialog": ("稍后", "下载更新", "320"),
     "M4_blobBackdrop": ("tertiaryContainer", "0.52w", "320"),
-    "M5_wave48Placeholder": ("48", "28", "6x30"),
+    "M5_wave48Placeholder": ("48", "44", "4x44"),
     "L10_buttonGroupContainer": ("ConnectedSpaceBetween=2", "40"),
     "A6_homeOnlyPullRefresh": ("PullToRefreshBox", "唯一调用点"),
     "L1_discoverTabFade": ("defaultEffectsSpec", "fastEffectsSpec", "discoverTab"),
@@ -1161,6 +1161,14 @@ for _tok in ("coverPagerDecision", "coverPagerSlotDp",
         fail.append(f"cover pager B: missing {_tok}")
 if 'label = "playerTitle"' not in _pp:
     fail.append("cover swipe: title Crossfade missing")
+
+# 波浪 C 方案断言：官方默认不传 stroke 覆盖 + Slider thumb 常量
+_player = pathlib.Path("app/src/main/java/com/suiting/car/ui/PlayerPane.kt").read_text()
+if "stroke = Stroke" in _player or "trackStroke = Stroke" in _player:
+    fail.append("wave C: stroke override present, official defaults required")
+for _c in ("WAVE_THUMB_PRESSED_WIDTH_DP", "WAVE_THUMB_GAP_DP"):
+    if _c not in _player:
+        fail.append(f"wave C: {_c} not used in PlayerPane")
 
 if fail:
     print("CONTRACT GATE FAIL:")

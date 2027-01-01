@@ -94,7 +94,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -993,10 +992,10 @@ private fun rememberCoverArt(url: String): CoverArt {
 }
 
 /**
- * 官方波浪进度 + 点按/拖动 seek（v14 .wave：容器高28、svg 高20、
- * stroke5、已播 primary 未播 secondaryContainer；.wthumb 竖 pill
- * 6×30 primary + 5dp surface 光环叠加——material3 1.5.0 无带
- * thumb 的 wavy slider，登记 contract.json registeredGaps）。
+ * 波浪进度 C 方案（2027-01-01 用户选）：官方波浪默认参数
+ * （高10/线宽4/波长40/间隙4/stop点4）+ 官方 Slider thumb
+ * 4×44 间隙6 按压变2宽；material3 无带 thumb wavy slider，
+ * 两官方形态拼合，登记 contract.json registeredGaps）。
  * 触控区 48 高（合同 touch target），波浪区居中 28。
  * 进度本地 50ms 插值（引擎 ticker 250ms 一跳，参照歌词页口径，
  * thumb 不阶梯跳）；tap/drag 单一指针侦测（过 touchSlop 为拖动、
@@ -1033,15 +1032,20 @@ private fun WavySeekBar(
         } else {
             0f
         }
-    val thumbScale by animateFloatAsState(
-        targetValue = if (dragFraction != null) 1.25f else 1f,
+    // C 方案：官方 Slider thumb 按压变 2 宽（fastSpatial）
+    val thumbWidthDp by animateFloatAsState(
+        targetValue = if (dragFraction != null) {
+            Contract.WAVE_THUMB_PRESSED_WIDTH_DP.toFloat()
+        } else {
+            Contract.WAVE_THUMB_WIDTH_DP.toFloat()
+        },
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "waveThumbScale",
+        label = "waveThumbWidth",
     )
     val density = LocalDensity.current
-    val strokePx = with(density) { Contract.WAVY_TRACK_HEIGHT_DP.dp.toPx() }
     val haloWidthPx = with(density) {
-        (Contract.WAVE_THUMB_WIDTH_DP + 10).dp.toPx()
+        (Contract.WAVE_THUMB_WIDTH_DP + 2 * Contract.WAVE_THUMB_GAP_DP)
+            .dp.toPx()
     }
     Box(
         modifier = Modifier
@@ -1102,11 +1106,11 @@ private fun WavySeekBar(
                     .height(Contract.WAVE_SVG_HEIGHT_DP.dp),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.secondaryContainer,
-                stroke = Stroke(width = strokePx),
-                trackStroke = Stroke(width = strokePx),
+                // C 方案官方默认：高10/线宽4/波长40/间隙4/stop点4，
+                // 不传 stroke/trackStroke 覆盖
             )
-            // .wthumb：6×30 竖 pill + 5px surface 光环（外框 16×40），
-            // 拖动放大 1.25（fastSpatial，倍率本地取值待实机）
+            // C 方案官方 Slider thumb：4×44 竖线 + 两侧间隙 6
+            // （surface 光环宽 16），按压变 2 宽
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
@@ -1116,13 +1120,10 @@ private fun WavySeekBar(
                             0,
                         )
                     }
-                    .graphicsLayer {
-                        scaleX = thumbScale
-                        scaleY = thumbScale
-                    }
                     .size(
-                        width = (Contract.WAVE_THUMB_WIDTH_DP + 10).dp,
-                        height = (Contract.WAVE_THUMB_HEIGHT_DP + 10).dp,
+                        width = (Contract.WAVE_THUMB_WIDTH_DP +
+                            2 * Contract.WAVE_THUMB_GAP_DP).dp,
+                        height = Contract.WAVE_THUMB_HEIGHT_DP.dp,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1133,7 +1134,7 @@ private fun WavySeekBar(
                 ) {}
                 Surface(
                     modifier = Modifier.size(
-                        width = Contract.WAVE_THUMB_WIDTH_DP.dp,
+                        width = thumbWidthDp.dp,
                         height = Contract.WAVE_THUMB_HEIGHT_DP.dp,
                     ),
                     shape = RoundedCornerShape(percent = 50),

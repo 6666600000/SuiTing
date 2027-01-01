@@ -42,16 +42,19 @@ object Contract {
     const val SHAPE_EXTRA_LARGE_INCREASED_DP = 32
     const val SHAPE_EXTRA_EXTRA_LARGE_DP = 48
 
-    /** 波浪进度 stroke 5dp（v14 .wave svg stroke-width:5，官方 LinearWavyProgressIndicator）。 */
-    const val WAVY_TRACK_HEIGHT_DP = 5
+    /** 波浪进度 C 方案（2027-01-01 用户选）：官方 LinearWavyProgressIndicator
+     * 默认参数（高10/线宽4/波长40/间隙4/stop点4，不传 stroke 覆盖）。 */
+    const val WAVY_TRACK_HEIGHT_DP = 4
 
-    /** 波浪区高 28 / svg 高 20（v14 .wave height:28、svg height:20）。 */
-    const val WAVE_CONTAINER_HEIGHT_DP = 28
-    const val WAVE_SVG_HEIGHT_DP = 20
+    /** 波浪容器高 44（容纳 Slider thumb）/ 波浪高 10（官方默认）。 */
+    const val WAVE_CONTAINER_HEIGHT_DP = 44
+    const val WAVE_SVG_HEIGHT_DP = 10
 
-    /** 波浪 thumb 竖 pill 6×30 + 5dp surface 光环（v14 .wthumb）。 */
-    const val WAVE_THUMB_WIDTH_DP = 6
-    const val WAVE_THUMB_HEIGHT_DP = 30
+    /** 官方 Slider 竖线 thumb 4×44、间隙 6、按压变 2 宽。 */
+    const val WAVE_THUMB_WIDTH_DP = 4
+    const val WAVE_THUMB_HEIGHT_DP = 44
+    const val WAVE_THUMB_PRESSED_WIDTH_DP = 2
+    const val WAVE_THUMB_GAP_DP = 6
 
     /** 蓝牙标题歌词提前量 400ms（AVRCP 链路延迟补偿，player_controller.lyrics.dart）。 */
     const val BLUETOOTH_LYRIC_LEAD_MS = 400
