@@ -95,6 +95,12 @@ fun LyricPage(
     engine: PlayerEngine,
     onBack: () -> Unit,
     onNotice: (String) -> Unit,
+    // 手机批3：偏移只在设置调（定稿 10 屏无偏移栏/无长按），
+    // 底部保留波浪+控制行由手机壳传入；默认全开=车机原样。
+    showOffsetToolbar: Boolean = true,
+    lineSeekEnabled: Boolean = true,
+    phoneLayout: Boolean = false,
+    footer: @Composable () -> Unit = {},
 ) {
     val state by engine.state.collectAsState()
     val context = LocalContext.current
@@ -156,7 +162,14 @@ fun LyricPage(
     }
 
     Column(
-        Modifier.fillMaxSize().panePadding(),
+        if (phoneLayout) {
+            Modifier.fillMaxSize().padding(
+                horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                vertical = 12.dp,
+            )
+        } else {
+            Modifier.fillMaxSize().panePadding()
+        },
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         // 页头 .pane-head：返回 tonal large 56 + 歌名 24/歌手 + 翻译/调节
@@ -336,6 +349,7 @@ fun LyricPage(
                             fontScale = fontScale,
                             translationOn = translationOn,
                             onClick = {
+                                if (!lineSeekEnabled) return@LyricRow
                                 // 点行跳转：seek 到行起点（偏移已含在显示位置，
                                 // 跳转目标减偏移使高亮落在该行）
                                 engine.seekTo(
@@ -378,7 +392,7 @@ fun LyricPage(
         }
 
         // 偏移工具栏 .toolbar：-0.5s / 重置 / +0.5s（toolbtn 48，居中）
-        Row(
+        if (showOffsetToolbar) Row(
             Modifier.fillMaxWidth()
                 .heightIn(min = Contract.TOOLBAR_MIN_HEIGHT_DP.dp),
             // A-14：统一 gap8（v15 .toolbar），左右组对称
@@ -435,6 +449,7 @@ fun LyricPage(
                 },
             )
         }
+        footer()
     }
 }
 

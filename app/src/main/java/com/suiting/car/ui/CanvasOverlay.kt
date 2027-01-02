@@ -53,6 +53,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
@@ -222,6 +224,46 @@ fun CanvasBottomSheet(
     content: @Composable () -> Unit,
 ) {
     RegisterCanvasOverlay(CanvasOverlayKind.Sheet, paneTitle, onDismiss, content)
+}
+
+/**
+ * 自适应底抽屉宿主（手机批3）：车机画布宿主在场走画布内抽屉
+ * （宽 680 锚定画布，车机路径原样）；无画布宿主（手机壳）
+ * 走官方 ModalBottomSheet（定稿 12/17/18 屏：拖拽柄 32×4、
+ * 顶圆角 28 官方形态）。内容同一实现双端共用，不分叉。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdaptiveBottomSheet(
+    onDismiss: () -> Unit,
+    paneTitle: String = "底部抽屉",
+    content: @Composable () -> Unit,
+) {
+    if (LocalCanvasOverlay.current != null) {
+        CanvasBottomSheet(onDismiss, paneTitle, content)
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+            ),
+            shape = RoundedCornerShape(
+                topStart = Contract.SHAPE_EXTRA_LARGE_DP.dp,
+                topEnd = Contract.SHAPE_EXTRA_LARGE_DP.dp,
+            ),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                        end = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                        bottom = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                    ),
+            ) { content() }
+        }
+    }
 }
 
 /** 画布内居中弹窗：宽 DIALOG_WIDTH_DP 440、圆角 extraLarge 28。 */

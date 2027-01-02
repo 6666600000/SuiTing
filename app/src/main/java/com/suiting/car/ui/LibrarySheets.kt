@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,7 +81,7 @@ fun AddToPlaylistSheet(
     }
 
     // 画布内 overlay 底抽屉（自查 C 段：锚定 1280×720 画布，不贴物理屏）
-    CanvasBottomSheet(onDismiss = onDismiss) {
+    AdaptiveBottomSheet(onDismiss = onDismiss, paneTitle = "加入歌单") {
         // M18/Q4/N16：内边距宿主统一横28/底28；qhead 标题+
         // 新建 btn-tonal(48) 同行，副标题在标题下
         Column(Modifier.fillMaxWidth()) {
@@ -221,7 +222,7 @@ fun AddToPlaylistSheet(
                         }
                     } else {
                         LazyColumn(
-                            Modifier.height(360.dp),
+                            Modifier.heightIn(max = 360.dp),
                             verticalArrangement =
                                 Arrangement.spacedBy(2.dp),
                         ) {

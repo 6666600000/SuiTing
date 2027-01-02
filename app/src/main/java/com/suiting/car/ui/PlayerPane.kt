@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -637,7 +638,7 @@ fun PlayerPane(
  * scale/fade 显隐（spatial/effects 分轨）。
  */
 @Composable
-private fun ModeButton(
+internal fun ModeButton(
     icon: ImageVector,
     label: String,
     selected: Boolean,
@@ -711,7 +712,7 @@ private fun ModeButton(
  * secondaryContainer 与 toolbtn sel 档同口径。
  */
 @Composable
-private fun ToolTile(
+internal fun ToolTile(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
@@ -1255,6 +1256,10 @@ internal fun WavySeekBar(
     isPlaying: Boolean,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
+    // 手机批3：宽度由宿主定（fillMaxWidth）；默认车机内宽 336 原样
+    modifier: Modifier = Modifier.width(
+        Contract.PLAYER_INNER_WIDTH_DP.dp,
+    ),
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
@@ -1300,8 +1305,7 @@ internal fun WavySeekBar(
         Contract.WAVE_THUMB_WIDTH_DP.dp.toPx()
     }
     Box(
-        modifier = Modifier
-            .width(Contract.PLAYER_INNER_WIDTH_DP.dp)
+        modifier = modifier
             .height(Contract.TOUCH_TARGET_MIN_DP.dp)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .semantics {
@@ -1475,7 +1479,7 @@ internal fun queueNeighborShiftPx(
  * 当前曲不可选、批量下一首/移除、点曲播放不关抽屉、拖柄重排。
  */
 @Composable
-private fun QueueSheet(
+internal fun QueueSheet(
     engine: PlayerEngine,
     onNotice: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -1502,7 +1506,7 @@ private fun QueueSheet(
         }
     }
 
-    CanvasBottomSheet(onDismiss = onDismiss) {
+    AdaptiveBottomSheet(onDismiss = onDismiss, paneTitle = "播放队列") {
         Column(Modifier.fillMaxWidth()) {
             // qhead：标题 + 副同行 + 多选 toolbtn 右置
             Row(
@@ -1553,7 +1557,7 @@ private fun QueueSheet(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.height(420.dp),
+                    modifier = Modifier.heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     itemsIndexed(

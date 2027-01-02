@@ -291,6 +291,34 @@ internal fun PhoneHomePage(
                                             onNotice("这首歌暂不可播放")
                                         }
                                     },
+                                    // 艺人/专辑详情批4：菜单项
+                                    // 明示批次（同搜索页口径）
+                                    onOpenArtist = song.singers
+                                        .firstOrNull {
+                                            it.id.isNotEmpty()
+                                        }
+                                        ?.let { artist ->
+                                            {
+                                                onNotice(
+                                                    batch4Notice(
+                                                        artist.name,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                    onOpenAlbum = song.albumId
+                                        .takeIf {
+                                            it.isNotEmpty() && it != "0"
+                                        }
+                                        ?.let {
+                                            {
+                                                onNotice(
+                                                    batch4Notice(
+                                                        song.albumName,
+                                                    ),
+                                                )
+                                            }
+                                        },
                                 )
                             }
                         }

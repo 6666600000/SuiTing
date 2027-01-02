@@ -1007,7 +1007,7 @@ _EXPECTED_REG = {
     "O1_focusAutofocus": ("autoFocus", "FocusRequester", "onKeyEvent"),
     "L7_reducedMotion": ("MotionScheme.standard", "animatorDurationScale"),
     "L9_haptics": ("performHapticFeedback", "LongPress", "TextHandleMove"),
-    "H10_crossfadeResidual": ("八处", "fastEffectsSpec", "8"),
+    "H10_crossfadeResidual": ("十一处", "fastEffectsSpec", "11"),
 }
 if set(_reg) != set(_EXPECTED_REG) | {"source"}:
     fail.append(
@@ -1122,11 +1122,11 @@ for f in kt_files:
     if f.name not in ("ContentCommon.kt", "HomeDiscover.kt") \
             and re.search(r"\bPullRefreshBox\s*\(", code[f]):
         fail.append(f"{rel[f]}: PullRefreshBox outside home (A6仅首页下拉)")
-# H10：Crossfade 仅状态图标八处；切歌路径（标题/封面/背景）
+# H10：Crossfade 仅状态图标十一处（车机八处+手机批3三处）；切歌路径（标题/封面/背景）
 # 禁淡入淡出——新旧重影即用户报的「闪一下」（2027-01-01 根治）
 _crossfade = sum(len(re.findall(r"\bCrossfade\s*\(", code[f])) for f in kt_files)
-if _crossfade != 8:
-    fail.append(f"Crossfade sites {_crossfade} != 8 registered (H10残留登记)")
+if _crossfade != 11:
+    fail.append(f"Crossfade sites {_crossfade} != 11 registered (H10残留登记)")
 # O1 方向键导航仍不支持登记与代码一致；L7/L9 批4包D 已做，
 # 登记已同步（见 batch4D 段形态断言），不再禁 performHapticFeedback/
 # animatorDurationScale。
@@ -1528,7 +1528,7 @@ for _f in kt_files:
     _keys = re.findall(r"pointerInput\(([^)]*)\)", code[_f])
     if any(k.strip() != "Unit" for k in _keys) and "rememberUpdatedState" not in code[_f]:
         fail.append(f"{rel[_f]}: pointerInput without rememberUpdatedState (捕获陈旧风险)")
-# 登记一致性：H10 八处与代码计数一致（上方 _crossfade==8），禁旧十二处
+# 登记一致性：H10 十一处与代码计数一致（上方 _crossfade==11），禁旧十二处
 if "十二处" in str(contract):
     fail.append("contract still registers 十二处 Crossfade (B25 登记未更正)")
 if not motion.get("registeredParams"):
@@ -1641,14 +1641,15 @@ if "generation++" not in _cover5 or "deferred.isCompleted" not in _cover5:
 _store5 = code[root / "app/src/main/java/com/suiting/car/data/LibraryStore.kt"]
 if "queueSnapshotWindow" not in _store5 or "submitIo" not in _store5:
     fail.append("C-M13/L07 snapshot window/async encode regressed")
-# contentDescription=null 计数锁（D-L1）：装饰图标 39 处，
+# contentDescription=null 计数锁（D-L1）：装饰图标 41 处
+# （车机 39 + 手机批3 播放/歌词播放键图标 2，语义在按钮上），
 # 新增须逐处核语义并改计数，不许悄悄扩
 _null_desc = sum(
     len(re.findall(r"contentDescription\s*=\s*null", code[_f]))
     for _f in kt_files)
-if _null_desc != 39:
+if _null_desc != 41:
     fail.append(
-        f"contentDescription=null x{_null_desc} != registered 39 "
+        f"contentDescription=null x{_null_desc} != registered 41 "
         "(新增装饰图标须核语义改登记)")
 
 
@@ -1756,6 +1757,57 @@ _home_discover_code = strip_comments(
 if "loadHomeContent(" not in _home_discover_code or \
         "loadHomeContent(" not in _phone_code:
     fail.append("home loader not shared by car+phone (HomeLoader)")
+
+# 手机版批3 播放门禁：三封面分页/歌词页/抽屉宿主/迷你滑切
+# 真接线（token 在剥注释代码里，注释提名不算数）、批3 尺寸
+# 走合同常量、偏差 D-P3/D-P12/D-P13 登记在案
+for _const in (
+    "PHONE_PLAYER_COVER_PEEK_DP", "PHONE_PLAYER_COVER_SPACING_DP",
+    "PHONE_MINI_SWIPE_THRESHOLD_DP", "PHONE_LYRIC_PLAY_BUTTON_DP",
+    "PHONE_LYRIC_HEADER_EXCLUDE_DP",
+    "PHONE_LYRIC_FOOTER_EXCLUDE_DP",
+):
+    if f"Contract.{_const}" not in _phone_code:
+        fail.append(f"phone batch3 constant {_const} not used in ui/phone")
+for _tok in (
+    "HorizontalPager(", "PageSize.Fixed(",
+    "beyondViewportPageCount = 1", "getOffsetFractionForPage(",
+    "phoneCoverPagerDecision(", "settledPage",
+    "PhoneLyricPage(", "showOffsetToolbar = false",
+    "lineSeekEnabled = false", "phoneLayout = true",
+    "detectHorizontalDragGestures(", "phoneMiniSwipeDecision(",
+    "LocalOpenLogin provides",
+    "QueueSheet(", "EqualizerSheet(",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batch3 missing {_tok} (player/lyric/mini wiring)")
+if not (_phone_dir / "PhoneLyric.kt").exists():
+    fail.append("phone batch3 PhoneLyric.kt missing")
+# 抽屉宿主：AdaptiveBottomSheet 定义在 CanvasOverlay 且手机
+# 走官方 ModalBottomSheet；队列/音效/加入歌单三抽屉都调用它
+_overlay_code = _code("CanvasOverlay.kt")
+if "fun AdaptiveBottomSheet(" not in _overlay_code or \
+        "ModalBottomSheet(" not in _overlay_code:
+    fail.append("AdaptiveBottomSheet/ModalBottomSheet host missing in CanvasOverlay")
+for _sheet_file in ("PlayerPane.kt", "SettingsPage.kt", "LibrarySheets.kt"):
+    if "AdaptiveBottomSheet(" not in _code(_sheet_file):
+        fail.append(f"phone batch3 {_sheet_file} sheet not on AdaptiveBottomSheet")
+# 工具行定稿顺序 歌词/音质/音效/队列（图标 token 先后）
+_player_raw = (_phone_dir / "PhonePlayer.kt").read_text()
+_tool_order = [
+    _player_raw.find(_icon)
+    for _icon in ("Filled.Lyrics", "Filled.HighQuality",
+                  "Filled.GraphicEq", "Filled.QueueMusic")
+]
+if -1 in _tool_order or _tool_order != sorted(_tool_order):
+    fail.append("phone batch3 tool order must be 歌词/音质/音效/队列")
+# 歌曲行菜单宿主：手机各页 SongRow 须传下一首/艺人/专辑
+for _tok in ("onPlayNext", "onOpenArtist", "onOpenAlbum"):
+    if _phone_code.count(_tok) < 2:
+        fail.append(f"phone batch3 SongRow {_tok} missing on a phone page")
+for _dev in ("D-P3", "D-P12", "D-P13"):
+    if not any(d.startswith(_dev) for d in _phone_dev):
+        fail.append(f"phoneDeviations must register {_dev} (batch3)")
 
 if fail:
     print("CONTRACT GATE FAIL:")

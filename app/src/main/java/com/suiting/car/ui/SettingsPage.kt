@@ -1626,14 +1626,16 @@ internal fun EqualizerSheet(
     prefs: PlayerPrefs,
     onNotice: (String) -> Unit,
     onDismiss: () -> Unit,
+    compactTrackHeightDp: Int = Contract.EQ_SHEET_TRACK_HEIGHT_DP,
 ) {
-    CanvasBottomSheet(onDismiss = onDismiss) {
+    AdaptiveBottomSheet(onDismiss = onDismiss, paneTitle = "均衡器") {
         EqualizerPage(
             engine = engine,
             prefs = prefs,
             onNotice = onNotice,
             onBack = onDismiss,
             compact = true,
+            compactTrackHeightDp = compactTrackHeightDp,
         )
     }
 }

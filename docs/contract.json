@@ -132,7 +132,13 @@
     "PHONE_CARD_PLAY_BUTTON_DP": 44,
     "PHONE_LIBRARY_TILE_MIN_HEIGHT_DP": 96,
     "PHONE_ARTIST_AVATAR_DP": 56,
-    "PHONE_EQ_TRACK_HEIGHT_DP": 230
+    "PHONE_EQ_TRACK_HEIGHT_DP": 230,
+    "PHONE_PLAYER_COVER_PEEK_DP": 24,
+    "PHONE_PLAYER_COVER_SPACING_DP": 20,
+    "PHONE_MINI_SWIPE_THRESHOLD_DP": 64,
+    "PHONE_LYRIC_PLAY_BUTTON_DP": 64,
+    "PHONE_LYRIC_HEADER_EXCLUDE_DP": 96,
+    "PHONE_LYRIC_FOOTER_EXCLUDE_DP": 180
   },
   "shapeLadderDp": [
     4,
@@ -716,7 +722,7 @@
     "O1_focusAutofocus": "焦点（批4包D 已做 autofocus+首焦点，方向键仍不支持）：搜索页 CanvasSearchBar autoFocus=true 进入即 FocusRequester.requestFocus 落输入框弹 IME（详情内搜/设置搜索默认 false 不抢焦点）；overlay 打开首焦点落容器（sheet/dialog Surface focusRequester+focusable，exit=Cancel 隔离保留，容器获焦不弹 IME，关闭后焦点回落系统默认登记残留）；全站 0 处 onKeyEvent/方向键/D-pad 适配，触控目标最小48dp，Tab 顺序为 Compose 默认遍历未专项验证",
     "L7_reducedMotion": "减少动效（批4包D 已做）：Theme 读 Settings.Global.ANIMATOR_DURATION_SCALE（animatorDurationScale，ContentObserver 监听变更），=0 切 MotionScheme.standard（spatial 1400/700/300@0.9 少过冲，effects 轨不变）+ LocalReducedMotion=true 停轮播自动轮换；非 0（0.5/1/1.5）恒 MotionScheme.expressive 六档（spatial 800/380/200、effects 3800/1600/800）不自创中间档；判定纯函数 reducedMotionEnabled 单测覆盖",
     "L9_haptics": "触觉反馈（批4包D 已做关键动作）：LocalHapticFeedback.performHapticFeedback 官方入口不用 Vibrator，播放/收藏强档 HapticFeedbackType.LongPress、切歌（按钮+封面滑）/模式（shuffle/repeat）轻档 TextHandleMove，共 8 处调用点；只在动作真生效时触发（无歌/已到首尾/收藏忙碌不震），系统触觉开关自动生效；其余按压仍 pressScale 0.94 视觉反馈，拖拽/列表不震",
-    "H10_crossfadeResidual": "Crossfade 残留登记（批3动画 B25 更正）：全站八处 Crossfade 均为状态图标 fastEffectsSpec（railIcon/favoriteIcon/playPauseIcon/modeIcon/toolTileIcon/toolButtonIcon/menuItemIcon/translateIcon，描边↔实心或播放暂停）；切歌封面/标题禁 Crossfade 同帧直换（用户重影禁令），列表封面 bitmap 就绪直显不淡入（N4 登记保留待拍板）；tint 在 Crossfade 外按外层状态动画；新增须登记于此并改门禁计数 8"
+    "H10_crossfadeResidual": "Crossfade 残留登记（批3动画 B25 更正）：全站十一处 Crossfade 均为状态图标 fastEffectsSpec（railIcon/favoriteIcon/playPauseIcon/modeIcon/toolTileIcon/toolButtonIcon/menuItemIcon/translateIcon + 手机批3 phoneFavoriteIcon/phonePlayPauseIcon/phoneLyricPlayPauseIcon，描边↔实心或播放暂停）；切歌封面/标题禁 Crossfade 同帧直换（用户重影禁令），列表封面 bitmap 就绪直显不淡入（N4 登记保留待拍板）；tint 在 Crossfade 外按外层状态动画；新增须登记于此并改门禁计数 11"
   },
   "batch4BRegistrations": {
     "source": "批4包B登记 2027-01-01：播放器/歌词/启动清项形态登记，门禁 check_contract.py 批4B段核登记+代码 token；改形态须同步改登记",
@@ -724,7 +730,7 @@
     "M3_playMorph": "播放键80 primaryContainer/onPrimaryContainer FilledTonalButton，shape=rememberPlayButtonShape MaterialShapes序列morph 9形 Circle→Cookie9Sided→Square→Flower→Clover4Leaf→PuffyDiamond→Cookie4Sided→Sunny→Gem→Circle 播放中每段slowSpatialSpec弹簧+停留900ms放慢循环持续形变（用户2027-01-02选A后追加太快形状太少），暂停回Circle静止，减少动效恒Circle，图标 PlayArrow/Pause Crossfade fastEffects，图标40",
     "M20_N11_lyric": "歌词行距恒6dp(LYRIC_LINE_GAP_DP spacedBy，行内无vertical padding叠加，行高min48居中)；翻译钮恒tonal secondaryContainer不切primaryContainer，选中靠实心图标+selected语义；翻译/音译副行15sp只当前行；远行单层alpha(文字恒onSurface，alpha当前1/邻0.75/远0.5 slowEffects)；偏移首钮固定文案-0.5s，当前偏移固定宽96dp文本，步进500ms",
     "O3_selectedSemantics": "选中语义全覆盖：ModeButton48 toggleable Role.Switch value=selected读屏报开关态，ToolTile高64/ToolButton高48/CanvasMenuItem行高48/TonalLargeIconButton56 semantics selected随状态上报，ToolTile打开态(队列/音质菜单/音效抽屉)容器secondaryContainer+实心图标，rail selectable Role.Tab恒一项选中",
-    "A8_statusIconAnim": "状态图标动画：八处 Crossfade fastEffectsSpec(rail/收藏/播放暂停/mode/toolTile/toolButton/菜单行/翻译)，tint animateColorAsState fastEffects，ModeButton圆点4dp AnimatedVisibility scaleIn/Out fastSpatial+fade fastEffects",
+    "A8_statusIconAnim": "状态图标动画：十一处 Crossfade fastEffectsSpec(rail/收藏/播放暂停/mode/toolTile/toolButton/菜单行/翻译/手机收藏/手机播放暂停/手机歌词播放暂停)，tint animateColorAsState fastEffects，ModeButton圆点4dp AnimatedVisibility scaleIn/Out fastSpatial+fade fastEffects",
     "H5_pressResidual": "按压残留清：轮播卡 pressScale+clip28+clickable同源，轮播/歌单卡/推荐卡/电台行播放钮 clip CircleShape 后 pressClickable，歌词行 clip16+pressClickable，rail pressScale+selectable同源；自绘面0.94 fastSpatial",
     "L1_snackbarShape": "Snackbar圆角 extraSmall 4dp(SHAPE_EXTRA_SMALL_DP)，锚内容窗格底部居中（批4 UI A-13：offset右移(rail80+player384)/2=232对齐内容中心872，568宽x588-1156不压播放器工具行），padding横16/纵24，action知道了 Short",
     "L2_splash": "启动页圆角矩形28 logo120（与桌面图标 G A线性版同步，用户2027-01-02选A）primary底白Hugeicons music-note-01线性双音符96（同 ic_launcher_foreground 真字形），gap20，标题displaySmallEmphasized，slogan22sp/700 primary，副文bodyMedium，整屏独立层1.2s淡出；桌面图标 adaptive 背景种子蓝#0F6FD8圆角矩形底+前景Hugeicons线性字形白描边scale2.0内收留白（72dp可见区占比约55%，用户2027-01-02占太满缩小），单色层同字形同scale，启动页同drawable同步缩小",
@@ -793,6 +799,10 @@
     "phone settings rows reuse car SettingsRow min-height 64 (design dense 57 not copied, shared component)",
     "phone dialogs centered contract-derived form width min(440, screen-32) via own Dialog host (car CanvasOverlay host absent on phone)",
     "phone batch2 secondary destinations (playlist/album/artist detail, collected/cloud/follows/recent, account, login) labeled batch4/batch5 on tap, no fake navigation; direct-play paths real",
-    "phone discover/search tabs PrimaryTabRow official (design spec) with slide+fade transition same as car discover (audit D5 registered)"
+    "phone discover/search tabs PrimaryTabRow official (design spec) with slide+fade transition same as car discover (audit D5 registered)",
+    "D-P3 batch3 landed: three-cover pager cover312 peek24 spacing20 neighbour scale0.90, engine prev/next neighbours (shuffle/repeat consistent), phone-only pager not touching car cover gesture code",
+    "D-P12 batch3 play button follows car current form: primaryContainer + MaterialShapes morph while playing, pause round (design 09 primary rounded32 not copied; pending user verdict)",
+    "D-P13 batch3 mini-player horizontal swipe prev/next threshold64 (audit I3); lyric page tap lyric area returns to player, line-seek disabled on phone, offset only in settings (design 10)",
+    "phone batch3 sheets: queue/add-to-playlist/EQ content shared with car, host switches canvas sheet (car) vs official ModalBottomSheet (phone); song menu artist/album entries labeled batch4"
   ]
 }

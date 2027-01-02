@@ -322,6 +322,21 @@ object Contract {
     /** 均衡器五段竖滑杆轨高 230（车机整页 300/抽屉 240 手机适配登记）。 */
     const val PHONE_EQ_TRACK_HEIGHT_DP = 230
 
+    // 手机版批3 播放（定稿 v3 09/10/12/17/18 屏）
+    /** 三封面分页：邻封面露出约 24、页间距 20（400 设计宽居中边距 44−20=24）、邻封面缩放 0.90（D-P3）。 */
+    const val PHONE_PLAYER_COVER_PEEK_DP = 24
+    const val PHONE_PLAYER_COVER_SPACING_DP = 20
+
+    /** 迷你条左右滑切歌阈值 64（自查 I3，低风险落地登记 D-P13）。 */
+    const val PHONE_MINI_SWIPE_THRESHOLD_DP = 64
+
+    /** 歌词页底部播放键小档 64（定稿 .playbtn.small，图标 32）。 */
+    const val PHONE_LYRIC_PLAY_BUTTON_DP = 64
+
+    /** 歌词页点按回播放页排除区：页头顶部约 96、footer 底部约 180（D-P13）。 */
+    const val PHONE_LYRIC_HEADER_EXCLUDE_DP = 96
+    const val PHONE_LYRIC_FOOTER_EXCLUDE_DP = 180
+
     /** 五目的地，顺序与设计稿一致。 */
     val DESTINATIONS = listOf("首页", "发现", "搜索", "资料库", "设置")
 }

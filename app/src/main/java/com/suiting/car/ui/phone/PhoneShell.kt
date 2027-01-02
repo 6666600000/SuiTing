@@ -3,6 +3,7 @@ package com.suiting.car.ui.phone
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,14 +29,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +55,7 @@ import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.Destination
 import com.suiting.car.ui.LocalAccount
 import com.suiting.car.ui.LocalNotice
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.ThemeSettings
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -73,6 +79,27 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
  */
 internal fun isPhoneWidth(widthDp: Float): Boolean =
     widthDp < Contract.PHONE_BREAKPOINT_DP
+
+/** 迷你条左右滑切歌决策（纯函数单测覆盖）。 */
+internal enum class PhoneMiniSwipeDecision {
+    Stay,
+    Previous,
+    Next,
+}
+
+/**
+ * 迷你条滑切判定（D-P13）：左滑（位移为负）过阈值下一首、
+ * 右滑过阈值上一首，阈值含边界；未过阈值不切（点按打开
+ * 播放页不受影响，拖动消费后 clickable 不触发）。
+ */
+internal fun phoneMiniSwipeDecision(
+    dragDp: Float,
+    thresholdDp: Float,
+): PhoneMiniSwipeDecision = when {
+    dragDp <= -thresholdDp -> PhoneMiniSwipeDecision.Next
+    dragDp >= thresholdDp -> PhoneMiniSwipeDecision.Previous
+    else -> PhoneMiniSwipeDecision.Stay
+}
 
 /** 迷你条进度比例：时长未知/0 时 0，钳制 0..1（单测覆盖）。 */
 internal fun miniProgressFraction(positionMs: Long, durationMs: Long): Float =
@@ -132,6 +159,9 @@ fun PhoneShell(
     CompositionLocalProvider(
         LocalAccount provides account,
         LocalNotice provides { notice = it },
+        // 登录页批5 落地：加入歌单等游客入口点按明示批次，
+        // 不画假跳转（漏挂 Provider 会当场崩，批3 补齐）
+        LocalOpenLogin provides { notice = "登录功能批5落地" },
     ) {
         Box(
             Modifier
@@ -142,6 +172,8 @@ fun PhoneShell(
                 PhonePlayerPage(
                     engine = engine,
                     state = playerState,
+                    prefs = prefs,
+                    onNotice = { notice = it },
                     onClose = { showPlayer = false },
                 )
             } else {
@@ -194,7 +226,24 @@ fun PhoneShell(
                             state = playerState,
                             onOpenPlayer = { showPlayer = true },
                             onTogglePlay = { engine.togglePlay() },
-                            onNext = { engine.next() },
+                            onNext = {
+                                if (!engine.next()) {
+                                    notice = "已经是最后一首"
+                                }
+                            },
+                            onSwipe = { decision ->
+                                when (decision) {
+                                    PhoneMiniSwipeDecision.Next ->
+                                        if (!engine.next()) {
+                                            notice = "已经是最后一首"
+                                        }
+                                    PhoneMiniSwipeDecision.Previous ->
+                                        if (!engine.previousTrack()) {
+                                            notice = "已经是第一首"
+                                        }
+                                    PhoneMiniSwipeDecision.Stay -> Unit
+                                }
+                            },
                         )
                         Spacer(
                             Modifier.height(
@@ -257,18 +306,48 @@ private fun PhoneMiniPlayer(
     onOpenPlayer: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onSwipe: (PhoneMiniSwipeDecision) -> Unit,
 ) {
     val song = state.current ?: return
+    // 左右滑切歌（D-P13）：累积横向位移跟手平移，松手按
+    // 阈值判定；拖动消费事件后 clickable 不再触发打开。
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    val onSwipeNow by rememberUpdatedState(onSwipe)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Contract.PHONE_MINI_MARGIN_DP.dp)
             .height(Contract.PHONE_MINI_HEIGHT_DP.dp)
+            .graphicsLayer { translationX = dragPx }
             .clip(
                 RoundedCornerShape(
                     Contract.SHAPE_LARGE_INCREASED_DP.dp,
                 ),
             )
+            .pointerInput(Unit) {
+                var totalDragPx = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        totalDragPx = 0f
+                        dragPx = 0f
+                    },
+                    onDragEnd = {
+                        val decision = phoneMiniSwipeDecision(
+                            dragDp = totalDragPx.toDp().value,
+                            thresholdDp =
+                                Contract.PHONE_MINI_SWIPE_THRESHOLD_DP
+                                    .toFloat(),
+                        )
+                        dragPx = 0f
+                        onSwipeNow(decision)
+                    },
+                    onDragCancel = { dragPx = 0f },
+                ) { change, dragAmount ->
+                    change.consume()
+                    totalDragPx += dragAmount
+                    dragPx = totalDragPx
+                }
+            }
             .clickable { onOpenPlayer() },
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
