@@ -20,7 +20,7 @@ class PlaybackStopBleedTest {
             1 to -1,
             neighborIndices(PlayMode.RepeatOne, 2, 3, 1, -1),
         )
-        // 列表循环首尾绕回、单曲绕回自身
+        // 列表循环首尾绕回；A5 单曲无邻位防守卫空白
         assertEquals(
             2 to 1,
             neighborIndices(PlayMode.RepeatAll, 0, 3, -1, 1),
@@ -30,7 +30,7 @@ class PlaybackStopBleedTest {
             neighborIndices(PlayMode.RepeatAll, 2, 3, 1, -1),
         )
         assertEquals(
-            0 to 0,
+            -1 to -1,
             neighborIndices(PlayMode.RepeatAll, 0, 1, -1, -1),
         )
         // 随机用 player 预抽序，预览=落位

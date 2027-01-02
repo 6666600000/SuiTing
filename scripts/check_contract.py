@@ -668,14 +668,14 @@ if "detectHorizontalDragGestures" not in home_discover or "carouselSwipeTarget" 
 if "carouselSlot" not in home_discover \
         or "BoxWithConstraints" not in home_discover \
         or "Animatable" not in home_discover \
-        or "carouselClampWidthDp(displaySlot.widthDp)" not in home_discover \
+        or "carouselClampWidthDp(" not in home_discover \
         or "defaultSpatialSpec" not in home_discover:
     fail.append("home carousel must use slot animation (carouselSlot + BoxWithConstraints + Animatable + clamp)")
 # 0.7.27 单一进度门禁：全卡槽位由同一 progressAnim 经
 # carouselDragSlot 导出；每卡独立 Animatable（anims 列表/
 # xAnim/widthAnim）已删，残留即红（重叠重影根因）。
 if "progressAnim" not in home_discover \
-        or "carouselDragSlot(\n                    offset, size, paneWidthDp, displayProgress" not in home_discover:
+        or "displayProgressState" not in home_discover:
     fail.append("home carousel must use single-progress slot interpolation (progressAnim + carouselDragSlot)")
 # 0.7.29 形变动画门禁：进度弹簧 slowSpatial + 过冲外推
 # （lerp 不钳 0..1）+ 圆角随进度插值，钳制回退即红。

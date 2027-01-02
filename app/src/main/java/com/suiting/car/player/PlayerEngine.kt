@@ -1122,7 +1122,11 @@ internal fun neighborIndices(
     playerPrevious: Int,
     playerNext: Int,
 ): Pair<Int, Int> {
-    if (queueSize <= 0 || currentIndex !in 0 until queueSize) return -1 to -1
+    // A5：单曲队列无邻位（RepeatAll 绕回自身会让封面守卫轮转
+    // 出空白槽位）；自动循环播放不依赖邻位预览
+    if (queueSize <= 1 || currentIndex !in 0 until queueSize) {
+        return -1 to -1
+    }
     return when (mode) {
         PlayMode.Shuffle -> playerPrevious to playerNext
         PlayMode.RepeatAll ->

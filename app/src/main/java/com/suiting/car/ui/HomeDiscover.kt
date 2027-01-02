@@ -1075,90 +1075,115 @@ private fun HomeCarousel(
         } else {
             mainW
         }
-        // 显示进度：拖拽中跟手，静止/落位走单一进度动画
-        val displayProgress = if (dragging) {
-            carouselGrabProgress(
-                baseProgress = dragBaseProgress,
-                dragDp = dragXPx / density.density,
-                fullDp = smallW + 12f,
-            )
-        } else {
-            progressAnim.value
+        // B15：进度只在 layout/graphicsLayer 阶段读取，
+        // 动画帧不触发整卡重组与文字逐帧 measure
+        val displayProgressState = remember(dragging, smallW) {
+            derivedStateOf {
+                if (dragging) {
+                    carouselGrabProgress(
+                        baseProgress = dragBaseProgress,
+                        dragDp = dragXPx / density.density,
+                        fullDp = smallW + 12f,
+                    )
+                } else {
+                    progressAnim.value
+                }
+            }
         }
         items.indices.forEach { itemIndex ->
             key(itemIndex) {
                 val item = items[itemIndex]
                 val offset = (itemIndex - mainIndex + size) % size
                 val isMain = offset == 0
-                // 入场卡（下一张 offset=visibleCount / 上一张
-                // offset=size-1）在动画中可见，进无障碍树；
-                // 其余隐藏卡清语义。
                 val visible = offset < visibleCount ||
-                    (displayProgress > 0f && offset == visibleCount) ||
-                    (displayProgress < 0f && offset == size - 1)
-                val displaySlot = carouselDragSlot(
-                    offset, size, paneWidthDp, displayProgress,
-                )
-                val cardWidthDp =
-                    carouselClampWidthDp(displaySlot.widthDp)
-                // 主卡进度由 width 插值：small 宽=0、主卡宽=1
-                val mainProgress = if (size <= 1) {
-                    1f
-                } else {
-                    carouselMainProgress(cardWidthDp, smallW, mainW)
-                }
-                val mainAlpha = mainProgress.coerceIn(0f, 1f)
-                val titleAlpha = carouselTitleAlpha(mainProgress)
-                val subtitleAlpha = carouselSubtitleAlpha(mainProgress)
+                    offset == visibleCount || offset == size - 1
                 val cardSource = remember {
                     MutableInteractionSource()
                 }
-                if (cardWidthDp > 0.5f) {
+                // 主卡进度（layout/layer 阶段算，纯函数）
+                fun mainProgressOf(progress: Float): Float {
+                    if (size <= 1) return 1f
+                    val slot = carouselDragSlot(
+                        offset, size, paneWidthDp, progress,
+                    )
+                    return carouselMainProgress(
+                        carouselClampWidthDp(slot.widthDp),
+                        smallW, mainW,
+                    )
+                }
+                Box(
+                    Modifier
+                        // 几何在 layout 阶段读进度：measure 定宽
+                        // 内容（mainW）不随形变重测文字
+                        .layout { measurable, _ ->
+                            val slot = carouselDragSlot(
+                                offset, size, paneWidthDp,
+                                displayProgressState.value,
+                            )
+                            val wPx = with(density) {
+                                carouselClampWidthDp(slot.widthDp)
+                                    .dp.roundToPx()
+                            }
+                            val hPx = with(density) {
+                                Contract.CAROUSEL_HEIGHT_DP.dp
+                                    .roundToPx()
+                            }
+                            val placeable = measurable.measure(
+                                Constraints.fixed(wPx, hPx),
+                            )
+                            layout(wPx, hPx) {
+                                placeable.place(
+                                    with(density) {
+                                        slot.xDp.dp.roundToPx()
+                                    }, 0,
+                                )
+                            }
+                        }
+                        .then(
+                            if (!visible) {
+                                Modifier.clearAndSetSemantics { }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .pressScale(cardSource)
+                        .graphicsLayer {
+                            val mp = mainProgressOf(
+                                displayProgressState.value,
+                            )
+                            shape = RoundedCornerShape(
+                                carouselCornerDp(mp).dp,
+                            )
+                            clip = true
+                        }
+                        .clickable(
+                            interactionSource = cardSource,
+                            indication = LocalIndication.current,
+                            enabled = visible && !transitioning,
+                        ) {
+                            if (isMain) {
+                                if (item.playlist == null) {
+                                    onOpenDaily()
+                                } else {
+                                    onOpenPlaylist(item.playlist)
+                                }
+                            } else {
+                                goSteps(offset, resetTimer = true)
+                            }
+                        },
+                ) {
+                    // 内容定宽 mainW 左锚，卡宽形变只裁切，
+                    // 文字/封面不逐帧重测
                     Box(
                         Modifier
-                            .offset(x = displaySlot.xDp.dp)
-                            .width(cardWidthDp.dp)
-                            .height(Contract.CAROUSEL_HEIGHT_DP.dp)
-                            // N3：隐藏卡不进无障碍树
-                            .then(
-                                if (!visible) {
-                                    Modifier.clearAndSetSemantics { }
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            // H5 残留：轮播卡按压回弹与全站同口径
-                            .pressScale(cardSource)
-                            .clip(
-                                RoundedCornerShape(
-                                    carouselCornerDp(mainProgress).dp,
-                                ),
-                            )
-                            .clickable(
-                                interactionSource = cardSource,
-                                indication = LocalIndication.current,
-                                enabled = visible && !transitioning,
-                            ) {
-                                if (isMain) {
-                                    if (item.playlist == null) {
-                                        onOpenDaily()
-                                    } else {
-                                        onOpenPlaylist(item.playlist)
-                                    }
-                                } else {
-                                    goSteps(offset, resetTimer = true)
-                                }
-                            },
+                            .width(mainW.dp)
+                            .height(Contract.CAROUSEL_HEIGHT_DP.dp),
                     ) {
                         CoverBackdrop(url = item.coverUrl)
-                        // A-11 轮播 cov 档：alpha 0.28 / transparent 55%
                         HeroScrim(
                             bottomAlpha = 0.28f,
                             transparentFraction = 0.55f,
                         )
-                        // N3：标签常驻定高 16（labelMedium 行高），
-                        // alpha 随主卡进度显隐，不增删节点跳变；
-                        // alpha≈0 时清语义不让读屏念隐藏文案
                         Text(
                             item.label,
                             style = MaterialTheme.typography.labelMedium
@@ -1175,25 +1200,20 @@ private fun HomeCarousel(
                                 .align(Alignment.TopStart)
                                 .padding(start = 24.dp, top = 18.dp)
                                 .height(16.dp)
-                                .then(
-                                    if (titleAlpha <= 0.01f) {
-                                        Modifier
-                                            .clearAndSetSemantics { }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .graphicsLayer { alpha = titleAlpha },
+                                .graphicsLayer {
+                                    alpha = carouselTitleAlpha(
+                                        mainProgressOf(
+                                            displayProgressState.value,
+                                        ),
+                                    )
+                                },
                         )
                         Column(
                             Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(
                                     start = 24.dp,
-                                    // end 内边距随进度插值：small16→主80
-                                    // （给播放钮让位），不硬跳
-                                    end = (16f + (Contract.PLAY_BUTTON_DP - 16) *
-                                        mainAlpha).dp,
+                                    end = Contract.PLAY_BUTTON_DP.dp,
                                     bottom = 20.dp,
                                 ),
                         ) {
@@ -1201,40 +1221,28 @@ private fun HomeCarousel(
                                 item.title,
                                 style = MaterialTheme.typography
                                     .headlineSmallEmphasized.copy(
-                                        // B方案：固定最终字号，
-                                        // 不随形变插值
                                         fontSize = Contract
                                             .CAROUSEL_TITLE_FONT_SP.sp,
-                                        // A-24：行高 31.2=26x1.2
                                         lineHeight = Contract
                                             .CAROUSEL_TITLE_LINE_HEIGHT_SP
                                             .sp,
                                         fontWeight = FontWeight.ExtraBold,
                                     ),
                                 color = coverTextColor(),
-                                // N3：maxLines 恒 1，标题高恒定；
-                                // B方案 alpha/上移随 55% 后进度
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .then(
-                                        if (titleAlpha <= 0.01f) {
-                                            Modifier
-                                                .clearAndSetSemantics { }
-                                        } else {
-                                            Modifier
-                                        },
+                                modifier = Modifier.graphicsLayer {
+                                    val a = carouselTitleAlpha(
+                                        mainProgressOf(
+                                            displayProgressState.value,
+                                        ),
                                     )
-                                    .graphicsLayer {
-                                        alpha = titleAlpha
-                                        translationY =
-                                            carouselTitleRiseDp(
-                                                titleAlpha,
-                                            ) * density.density
-                                    },
+                                    alpha = a
+                                    translationY =
+                                        carouselTitleRiseDp(a) *
+                                            density.density
+                                },
                             )
-                            // N3：副题常驻定高 20（bodyMedium 行高）
-                            // alpha 显隐，small 卡占位不推标题
                             Text(
                                 item.subtitle,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1243,26 +1251,19 @@ private fun HomeCarousel(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .height(20.dp)
-                                    .then(
-                                        if (subtitleAlpha <= 0.01f) {
-                                            Modifier
-                                                .clearAndSetSemantics { }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
                                     .graphicsLayer {
-                                        alpha = subtitleAlpha
+                                        val a = carouselSubtitleAlpha(
+                                            mainProgressOf(
+                                                displayProgressState.value,
+                                            ),
+                                        )
+                                        alpha = a
                                         translationY =
-                                            carouselTitleRiseDp(
-                                                subtitleAlpha,
-                                            ) * density.density
+                                            carouselTitleRiseDp(a) *
+                                                density.density
                                     },
                             )
                         }
-                        // N3：播放钮常驻 alpha 显隐（small 卡
-                        // alpha0 + disabled + 清语义）；A-06
-                        // 共享 CardPlayButton 56 档（图标 28）
                         CardPlayButton(
                             description = "播放${item.title}",
                             onClick = {
@@ -1275,15 +1276,13 @@ private fun HomeCarousel(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 16.dp, bottom = 16.dp)
-                                .then(
-                                    if (subtitleAlpha <= 0.01f) {
-                                        Modifier
-                                            .clearAndSetSemantics { }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .graphicsLayer { alpha = subtitleAlpha },
+                                .graphicsLayer {
+                                    alpha = carouselSubtitleAlpha(
+                                        mainProgressOf(
+                                            displayProgressState.value,
+                                        ),
+                                    )
+                                },
                             sizeDp = Contract.SIDE_BUTTON_DP,
                             iconSizeDp = Contract.ICON_SIZE_LARGE_DP,
                             enabled = isMain &&
