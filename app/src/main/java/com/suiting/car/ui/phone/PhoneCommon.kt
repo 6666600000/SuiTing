@@ -66,7 +66,7 @@ internal fun batch4Notice(feature: String): String =
 
 /** 批5 登录标注文案。 */
 internal fun batch5LoginNotice(feature: String): String =
-    "$feature需登录，登录页批5施工中"
+    "${feature}需登录，登录页批5施工中"
 
 /** 歌单方形封面边长：2 列等分（边距 16×2+列隙 12），400 设计宽=178。 */
 internal fun phonePlaylistCoverDp(containerWidthDp: Float): Float =
