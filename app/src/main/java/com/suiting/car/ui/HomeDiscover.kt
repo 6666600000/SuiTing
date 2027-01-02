@@ -402,11 +402,20 @@ fun HomePage(
                             )
                         }
                         item {
+                            // 推荐歌曲双列与新歌速递统一（用户拍板）：
+                            // 仍6首3行，chunked(2)+weight1+窄行去more
                             Column(
                                 verticalArrangement = Arrangement
-                                    .spacedBy(2.dp),
+                                    .spacedBy(8.dp),
                             ) {
-                                recommendedSongs.forEachIndexed { index, song ->
+                                recommendedSongs.chunked(2)
+                                    .forEachIndexed { rowIndex, rowSongs ->
+                                    Row(
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(8.dp),
+                                    ) {
+                                    rowSongs.forEachIndexed { colIndex, song ->
+                                        val index = rowIndex * 2 + colIndex
                                     SongRow(
                                         song = song,
                                         isCurrent = song.hash.isNotEmpty() &&
@@ -464,8 +473,15 @@ fun HomePage(
                                                     )
                                                 }
                                             },
+                                        modifier = Modifier.weight(1f),
+                                        showMore = false,
                                     )
-                                }
+                                    }
+                                    if (rowSongs.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                    }
+                                    }
                             }
                         }
                     }
