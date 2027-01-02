@@ -1591,18 +1591,23 @@ fun DiscoverPage(
             )
         }
         // B11：同级页签 lateral 滑动（Transitions），方向按
-        // 页签序，不用 fade；退场 fastSpatial 加速
+        // 页签序；退场 fastSpatial 加速。必须叠 fade：只滑
+        // full/8 无淡入淡出时新旧两页 7/8 面积同屏叠加
+        // 重影（2027-01-02 实机视频），与 Shell 二级页同式
         val motion = MaterialTheme.motionScheme
         AnimatedContent(
             targetState = selectedTab,
             transitionSpec = {
                 val forward = targetState > initialState
-                slideInHorizontally(
+                val enter = slideInHorizontally(
                     animationSpec = motion.defaultSpatialSpec(),
-                ) { full -> if (forward) full / 8 else -full / 8 } togetherWith
-                    slideOutHorizontally(
-                        animationSpec = motion.fastSpatialSpec(),
-                    ) { full -> if (forward) -full / 8 else full / 8 }
+                ) { full -> if (forward) full / 8 else -full / 8 } +
+                    fadeIn(animationSpec = motion.defaultEffectsSpec())
+                val exit = slideOutHorizontally(
+                    animationSpec = motion.fastSpatialSpec(),
+                ) { full -> if (forward) -full / 8 else full / 8 } +
+                    fadeOut(animationSpec = motion.fastEffectsSpec())
+                enter togetherWith exit
             },
             modifier = Modifier.weight(1f).fillMaxWidth(),
             label = "discoverTab",

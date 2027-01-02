@@ -976,7 +976,7 @@ _EXPECTED_REG = {
     "M5_wave48Placeholder": ("48", "44", "4x24"),
     "L10_buttonGroupContainer": ("ConnectedSpaceBetween=2", "40"),
     "A6_homeOnlyPullRefresh": ("PullToRefreshBox", "唯一调用点"),
-    "L1_discoverTabFade": ("defaultSpatialSpec", "fastSpatialSpec", "discoverTab"),
+    "L1_discoverTabFade": ("defaultSpatialSpec", "fastSpatialSpec", "discoverTab", "fadeIn", "fadeOut", "defaultEffectsSpec", "fastEffectsSpec"),
     "O1_focusAutofocus": ("autoFocus", "FocusRequester", "onKeyEvent"),
     "L7_reducedMotion": ("MotionScheme.standard", "animatorDurationScale"),
     "L9_haptics": ("performHapticFeedback", "LongPress", "TextHandleMove"),
@@ -1598,6 +1598,14 @@ if _null_desc != 39:
     fail.append(
         f"contentDescription=null x{_null_desc} != registered 39 "
         "(新增装饰图标须核语义改登记)")
+
+
+# 发现页签切换必须 slide+fade（只滑 full/8 新旧叠加重影）
+_disc = home_discover
+_di = _disc.find('label = "discoverTab"')
+_dblock = _disc[max(0, _di - 1200):_di] if _di >= 0 else ""
+if "fadeIn(" not in _dblock or "fadeOut(" not in _dblock:
+    fail.append("discoverTab transitionSpec 缺 fadeIn/fadeOut（只滑不淡叠加重影）")
 
 
 if fail:
