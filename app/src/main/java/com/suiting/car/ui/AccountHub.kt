@@ -284,7 +284,8 @@ class AccountController(
             likedPlaylist
         } ?: return "未找到「我喜欢」歌单，同步后重试"
         val listId = liked.listId ?: return "「我喜欢」缺少 listid，同步后重试"
-        val current = ensureLikedSongs()
+        // A2：手动收藏强制加载，关同步不恒失败
+        val current = ensureLikedSongs(force = true)
             ?: return "收藏状态同步失败，稍后重试"
         val existing = current.firstOrNull { it.hash == song.hash }
         return if (existing != null) {
@@ -322,7 +323,7 @@ class AccountController(
             likedPlaylist
         } ?: return "未找到「我喜欢」歌单，同步后重试"
         val listId = liked.listId ?: return "「我喜欢」缺少 listid，同步后重试"
-        val existingHashes = (ensureLikedSongs()
+        val existingHashes = (ensureLikedSongs(force = true)
             ?: return "收藏状态同步失败，稍后重试")
             .map { it.hash }.toSet()
         val toAdd = songs.filter { it.hash.isNotEmpty() && it.hash !in existingHashes }

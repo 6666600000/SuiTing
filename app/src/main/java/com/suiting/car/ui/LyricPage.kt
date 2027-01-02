@@ -107,9 +107,12 @@ fun LyricPage(
     // 逐字高亮位置插值：引擎 ticker 250ms 一跳，歌词页本地 50ms
     // 插值推进（播放中按墙钟补齐，暂停/跳转以引擎位置为准）。
     var interpolatedMs by remember(song?.hash) { mutableLongStateOf(state.positionMs) }
-    LaunchedEffect(state.positionMs, state.isPlaying, song?.hash) {
+    // A3：buffering 停插值，歌词不墙钟无界跑
+    LaunchedEffect(
+        state.positionMs, state.isPlaying, state.isBuffering, song?.hash,
+    ) {
         interpolatedMs = state.positionMs
-        if (state.isPlaying) {
+        if (state.isPlaying && !state.isBuffering) {
             val basePosition = state.positionMs
             val baseTime = System.currentTimeMillis()
             // B16：帧同步推进，不再 50ms 轮询 20fps

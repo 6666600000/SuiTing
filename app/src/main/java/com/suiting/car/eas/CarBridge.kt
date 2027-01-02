@@ -66,7 +66,20 @@ object CarBridge {
     private val io = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "suiting-eas-io").apply { isDaemon = true }
     }
-    @Volatile private var pendingRequestPlay = false
+    @Volatile private var pendingRequestPlayAt = 0L
+    /** A8：pending 带 10s 过期，迟到不抢焦点。 */
+    private fun markPendingRequestPlay() {
+        pendingRequestPlayAt = SystemClock.elapsedRealtime()
+    }
+    private fun consumePendingRequestPlay(): Boolean {
+        val at = pendingRequestPlayAt
+        pendingRequestPlayAt = 0L
+        return at > 0L &&
+            SystemClock.elapsedRealtime() - at <= 10_000L
+    }
+    private fun clearPendingRequestPlay() {
+        pendingRequestPlayAt = 0L
+    }
 
     private fun registerAsync() {
         io.execute { register() }
@@ -135,6 +148,7 @@ object CarBridge {
     }
 
     private fun shutdown() {
+        clearPendingRequestPlay() // A8
         cancelRegisterRetry()
         stopTicker()
         val tok = token
@@ -239,8 +253,15 @@ object CarBridge {
             s.setRecoveryCallback(tok, RecoveryListenerBinder)
             ready = true
             cancelRegisterRetry()
-            if (pendingRequestPlay) {
-                pendingRequestPlay = false
+            // A8：注册途中关方控，完成后复查立即注销
+            if (!enabled) {
+                ready = false
+                token = null
+                clearPendingRequestPlay()
+                runCatching { s.unregister(tok) }
+                return
+            }
+            if (consumePendingRequestPlay()) {
                 runCatching { s.requestPlay(tok) }
             }
             startTicker()
@@ -252,6 +273,7 @@ object CarBridge {
             }
             EasLog.log("[nfull] 注册成功")
         }.onFailure {
+            clearPendingRequestPlay() // A8 失败清 pending
             val tok = token
             ready = false
             token = null
@@ -282,7 +304,7 @@ object CarBridge {
             refreshSvcAsync("recoverRegistration")
             return
         }
-        pendingRequestPlay = true
+        markPendingRequestPlay()
         reRegisterAsync(reason)
         startTicker()
         longArrayOf(600L, 1600L, 3200L, 6000L).forEach { delay ->
@@ -401,7 +423,7 @@ object CarBridge {
         if (!ready || token == null) {
             ready = false
             token = null
-            pendingRequestPlay = true
+            markPendingRequestPlay()
             registerAsync()
             startTicker()
             return
@@ -414,6 +436,7 @@ object CarBridge {
 
     /** 暂停：推状态 + 补焦（暂停后车机停派键），后台执行。 */
     fun notifyPaused() {
+        clearPendingRequestPlay() // A8 暂停清 pending
         if (!enabled || !ready || token == null) return
         io.execute {
             doPushState()
@@ -473,10 +496,13 @@ object CarBridge {
         return pos
     }
 
-    @Synchronized
+    // A1：ticker 独立锁，主线程不进 register 共用监视器
+    private val tickerLock = Any()
     private fun startTicker() {
-        if (tickerRunning || !enabled) return
-        tickerRunning = true
+        synchronized(tickerLock) {
+            if (tickerRunning || !enabled) return
+            tickerRunning = true
+        }
         val runnable = object : Runnable {
             override fun run() {
                 if (!tickerRunning) return
@@ -504,9 +530,8 @@ object CarBridge {
         main.postDelayed(runnable, 1000L)
     }
 
-    @Synchronized
     private fun stopTicker() {
-        tickerRunning = false
+        synchronized(tickerLock) { tickerRunning = false }
     }
 
     private object ExCallbackBinder : Binder() {

@@ -151,6 +151,8 @@ class PlayerEngine(
         List(count) { nextQueueEntryId++ }
     private var consecutiveErrors = 0
     private var playingSinceMs = 0L
+    /** A4：累计真播放时长，buffering 只暂停计时不清零。 */
+    private var accumulatedPlayingMs = 0L
     private var lastHandledEntryId: Long? = null
     private var lastMetadataKey: String? = null
     private var lyricJobHash: String? = null
@@ -175,7 +177,11 @@ class PlayerEngine(
                 }
                 CarBridge.notifyPlayStarted()
             } else {
-                playingSinceMs = 0L
+                if (playingSinceMs > 0L) {
+                    accumulatedPlayingMs +=
+                        System.currentTimeMillis() - playingSinceMs
+                    playingSinceMs = 0L
+                }
                 if (!player.playWhenReady) CarBridge.notifyPaused()
             }
             refreshPlayIntent()
@@ -199,7 +205,16 @@ class PlayerEngine(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            _state.update { it.copy(currentIndex = player.currentMediaItemIndex) }
+            // A6：切歌同帧重置进度/时长，不显旧值帧
+            _state.update {
+                it.copy(
+                    currentIndex = player.currentMediaItemIndex,
+                    positionMs = 0L,
+                    durationMs = (_state.value.queue
+                        .getOrNull(player.currentMediaItemIndex)
+                        ?.duration ?: 0) * 1000L,
+                )
+            }
             refreshNeighborIndices()
             // 与 loadQueue 手动一路去双份：同 entryId 只处理一次
             onTrackChanged()
@@ -214,7 +229,8 @@ class PlayerEngine(
             // 报错失效该曲取流缓存，跳回/重试不拿死链
             if (failedHash != null) evictUrlCache(failedHash)
             playingSinceMs = 0L
-            consecutiveErrors++
+            // A4：暂停态报错不计熔断
+            if (player.playWhenReady) consecutiveErrors++
             val skip = errorSkipDecision(
                 playWhenReady = player.playWhenReady,
                 consecutiveErrors = consecutiveErrors,
@@ -520,6 +536,7 @@ class PlayerEngine(
             if (player.playbackState == Player.STATE_ENDED) {
                 player.seekTo(0)
             }
+            consecutiveErrors = 0
             player.play()
             ensureServiceStarted()
         }
@@ -543,6 +560,7 @@ class PlayerEngine(
 
     fun next(): Boolean {
         if (!player.hasNextMediaItem()) return false
+        consecutiveErrors = 0 // A4 手动干预清熔断
         // C-M06：切歌保留播放意向，暂停态切歌不强制开播
         val wasPlaying = player.playWhenReady
         player.seekToNextMediaItem()
@@ -566,6 +584,7 @@ class PlayerEngine(
     /** 封面滑动上一首专用：强制真换曲，不走 >3s 回开头（封面已轮转）。 */
     fun previousTrack(): Boolean {
         if (!player.hasPreviousMediaItem()) return false
+        consecutiveErrors = 0 // A4 手动干预清熔断
         val wasPlaying = player.playWhenReady
         player.seekToPreviousMediaItem()
         if (wasPlaying) {
@@ -592,9 +611,11 @@ class PlayerEngine(
 
     fun playAt(index: Int) {
         if (index !in 0 until player.mediaItemCount) return
+        consecutiveErrors = 0 // A4 手动干预清熔断
         player.seekTo(index, 0L)
         player.play()
         ensureServiceStarted()
+        refreshPlayIntent() // A6
     }
 
     fun cycleMode() = setMode(_state.value.mode.next())
@@ -996,7 +1017,8 @@ class PlayerEngine(
             singer = song.singer,
             lines = _state.value.lyricLines,
             positionMs = player.currentPosition + _state.value.lyricOffsetMs,
-            playing = player.isPlaying,
+            // A3：蓝牙标题用播放意向，buffering 不翻回歌名
+            playing = _state.value.isPlaying,
             bluetoothEnabled = _state.value.bluetoothLyrics,
             notificationEnabled = _state.value.notificationLyrics,
         )
@@ -1050,10 +1072,16 @@ class PlayerEngine(
                 val intent = player.playWhenReady &&
                     player.playbackState != Player.STATE_ENDED
                 // 持续真播放满 10s 才清熔断：短暂起播再报错不重置
-                if (player.isPlaying && playingSinceMs > 0L &&
-                    System.currentTimeMillis() - playingSinceMs >= 10_000L
-                ) {
+                val playedMs = accumulatedPlayingMs +
+                    if (playingSinceMs > 0L) {
+                        System.currentTimeMillis() - playingSinceMs
+                    } else {
+                        0L
+                    }
+                if (player.isPlaying && playedMs >= 10_000L) {
                     consecutiveErrors = 0
+                    accumulatedPlayingMs = 0L
+                    playingSinceMs = System.currentTimeMillis()
                 }
                 _state.update {
                     it.copy(
