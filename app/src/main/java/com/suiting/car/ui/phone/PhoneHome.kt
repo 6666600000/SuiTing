@@ -93,7 +93,7 @@ private data class PhoneHomeData(
 )
 
 @Composable
-fun PhoneHomePage(
+internal fun PhoneHomePage(
     engine: PlayerEngine,
     account: AccountController,
     onNotice: (String) -> Unit,
