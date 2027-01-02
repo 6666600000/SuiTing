@@ -183,6 +183,17 @@ fun SuiTingShell(
         contrastLevel = theme.contrastLevel,
     ) {
         Box(Modifier.fillMaxSize()) {
+        // 手机版批1：宽度自适应切换集中一处——窗口宽 <600dp 走
+        // 手机壳（ui/phone 独立包），≥600dp 现有车机三窗格原样。
+        // 判定用真实窗口 dp（CarCanvas 密度覆写之前），车机
+        // 1280 逻辑宽恒 ≥600 不受影响；手机横屏落车机壳登记。
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (com.suiting.car.ui.phone.isPhoneWidth(maxWidth.value)) {
+                com.suiting.car.ui.phone.PhoneShell(
+                    engine = engine,
+                    account = account,
+                )
+            } else {
         CarCanvas {
             ShellContent(
                 gateway = gateway,
@@ -201,6 +212,8 @@ fun SuiTingShell(
                 },
                 onLoginSuccess = onLoginSuccess,
             )
+        }
+            }
         }
         // 启动页整屏独立居中，不进 CarCanvas 的 inset 避让区：
         // 冷启首帧 safeDrawing inset 尚未上报（为 0），inset 到达后

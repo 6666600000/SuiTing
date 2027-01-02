@@ -112,7 +112,20 @@
     "CAROUSEL_TITLE_LINE_HEIGHT_SP": 31.2,
     "STATE_PADDING_VERTICAL_DP": 24,
     "STATE_PADDING_HORIZONTAL_DP": 32,
-    "STATE_CONTENT_GAP_DP": 12
+    "STATE_CONTENT_GAP_DP": 12,
+    "PHONE_BREAKPOINT_DP": 600,
+    "PHONE_PAGE_MARGIN_DP": 16,
+    "PHONE_NAV_BAR_HEIGHT_DP": 80,
+    "PHONE_MINI_HEIGHT_DP": 64,
+    "PHONE_MINI_MARGIN_DP": 12,
+    "PHONE_MINI_GAP_DP": 8,
+    "PHONE_MINI_COVER_DP": 48,
+    "PHONE_MINI_PROGRESS_DP": 3,
+    "PHONE_CAROUSEL_WIDTH_DP": 316,
+    "PHONE_CAROUSEL_HEIGHT_DP": 240,
+    "PHONE_CAROUSEL_PEEK_DP": 40,
+    "PHONE_PLAYER_COVER_DP": 312,
+    "PHONE_CAROUSEL_DOT_DP": 7
   },
   "shapeLadderDp": [
     4,
@@ -759,5 +772,13 @@
     "R27_settingsStyleSpec": "设置配色风格/色彩规范两行登记：外观卡种子行同构（tonal48+expand_more 菜单、SPEC FilterChip 2021/2025），v15 设置屏只有深浅/动态/种子三行为功能扩展保留登记，形态不改",
     "animN1N6": "动画遗漏N1-N6清销：N1 pointerInput 捕获全扫（批1/3）+门禁捕获扫描；N2 轮播动画中播放钮禁用（批3）；N3 Shell 同深度 fade 不冒充方向（批3）；N4 列表封面直显登记保留（L15/H10，用户重影禁令扩大适用，待拍板）；N5 官方组件内部动画登记 motion.internalComponents；N6 Snackbar 锚内容窗格且 overlay 之上（批3/4）",
     "playbackRetained": "播放中低登记保留：C-L02 时长未知（元数据0且 player TIME_UNSET）进度条不可拖（无定位基准，时长到达自动可拖）；C-L05 内容列表同 hash 多行同标当前曲为歌曲身份口径（队列内按 index/entryId 唯一）；C-M15 EAS loop code 暂按 PlayMode 序号待实车校准；HUD 歌词开关只关当前行、整篇歌词推媒体中心（中心屏歌词页数据源，设置副题明示当前行口径）；C-M11 取流逐档降为原版口径保留（同 hash 在途去重已加锁）"
-  }
+  },
+  "phoneDeviations": [
+    "D-P1 mini player floating card h64/margin12/gap8/cover48/progress3 (no official component)",
+    "D-P2/D-P10 home carousel 316x240 peek40 paging (user A-case 2027-01-02, car wide-card values not reused)",
+    "D-P3 player cover 312 (three-cover paging batch3)",
+    "D-P11 home recommended songs single-column on phone (car double-column 6 not copied: 176dp columns truncate + lose more-menu; pending user final ruling, audit 2027-01-02 D1)",
+    "phone shell width<600dp, >=600dp car shell (phone landscape falls to car shell, registered)",
+    "phone batch1 startup: queue restored paused, no auto-play/confirm yet (D3 continue-play trigger undefined, pending ruling)"
+  ]
 }

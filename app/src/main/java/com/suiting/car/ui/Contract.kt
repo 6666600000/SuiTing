@@ -271,6 +271,36 @@ object Contract {
     /** slogan（2026-12-30 拍板）。 */
     const val SLOGAN = "夜航有星，好歌有伴"
 
+    // 手机版批1 壳（定稿 music-md3ex-phone-design-v3.html 规格节，
+    // 用户 2027-01-02 全 A 拍板；偏差 D-P1/D-P2/D-P10/D-P11 见
+    // contract.json phoneDeviations，不称官方）
+    /** 宽度断点：<600 手机壳、≥600 车机壳（官方 compact/medium 界）。 */
+    const val PHONE_BREAKPOINT_DP = 600
+
+    /** 页面水平边距 16（官方 compact 窗口边距）。 */
+    const val PHONE_PAGE_MARGIN_DP = 16
+
+    /** 底栏高 80（官方 NavigationBar 默认形态，含手势区留白）。 */
+    const val PHONE_NAV_BAR_HEIGHT_DP = 80
+
+    /** 迷你条高 64 / 左右边距 12 / 与底栏间隙 8 / 封面 48 / 底进度 3（D-P1）。 */
+    const val PHONE_MINI_HEIGHT_DP = 64
+    const val PHONE_MINI_MARGIN_DP = 12
+    const val PHONE_MINI_GAP_DP = 8
+    const val PHONE_MINI_COVER_DP = 48
+    const val PHONE_MINI_PROGRESS_DP = 3
+
+    /** 首页轮播主卡 316×240 圆角 28、邻卡露出 40（A 案用户拍板，D-P2/D-P10）。 */
+    const val PHONE_CAROUSEL_WIDTH_DP = 316
+    const val PHONE_CAROUSEL_HEIGHT_DP = 240
+    const val PHONE_CAROUSEL_PEEK_DP = 40
+
+    /** 播放页主封面 312 圆角 28（D-P3，三封面分页批3）。 */
+    const val PHONE_PLAYER_COVER_DP = 312
+
+    /** 轮播指示点 7 / 选中 20（定稿规格节）。 */
+    const val PHONE_CAROUSEL_DOT_DP = 7
+
     /** 五目的地，顺序与设计稿一致。 */
     val DESTINATIONS = listOf("首页", "发现", "搜索", "资料库", "设置")
 }

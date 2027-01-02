@@ -1249,7 +1249,7 @@ private fun rememberCoverArt(url: String): CoverArt {
  * progressBarRangeInfo 语义供读屏。
  */
 @Composable
-private fun WavySeekBar(
+internal fun WavySeekBar(
     positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,

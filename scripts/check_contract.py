@@ -1695,6 +1695,39 @@ if "FlowRow(" not in _home or "tagListState" in _home:
 if 'searchedKeyword = ""' not in _search:
     fail.append("清除搜索词未清 searchedKeyword 回搜索首页")
 
+
+# 手机版批1 壳门禁：宽度切换集中一处、手机 UI 独立包、关键尺寸走合同常量、
+# 偏差登记在案（D-P1/D-P11 不称官方）
+_phone_dir = root / "app/src/main/java/com/suiting/car/ui/phone"
+_phone_code = "\n".join(
+    strip_comments(f.read_text(), blank_strings=True)
+    for f in sorted(_phone_dir.glob("*.kt"))
+)
+_shell_code = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text(),
+    blank_strings=True,
+)
+if "isPhoneWidth(maxWidth.value)" not in _shell_code:
+    fail.append("phone width switch missing in Shell.kt (isPhoneWidth)")
+if _phone_code.count("NavigationBar(") != 1:
+    fail.append("phone shell must use exactly one official NavigationBar")
+for _const in (
+    "PHONE_BREAKPOINT_DP", "PHONE_NAV_BAR_HEIGHT_DP",
+    "PHONE_MINI_HEIGHT_DP", "PHONE_MINI_MARGIN_DP",
+    "PHONE_MINI_GAP_DP", "PHONE_MINI_PROGRESS_DP",
+    "PHONE_CAROUSEL_WIDTH_DP", "PHONE_CAROUSEL_HEIGHT_DP",
+    "PHONE_PLAYER_COVER_DP",
+):
+    if f"Contract.{_const}" not in _phone_code and _const != "PHONE_BREAKPOINT_DP":
+        fail.append(f"phone constant {_const} not used in ui/phone")
+if "PHONE_BREAKPOINT_DP" not in _phone_code:
+    fail.append("PHONE_BREAKPOINT_DP not used by isPhoneWidth")
+_phone_dev = contract.get("phoneDeviations", [])
+if not any(d.startswith("D-P1") for d in _phone_dev) or not any(
+    d.startswith("D-P11") for d in _phone_dev
+):
+    fail.append("phoneDeviations must register D-P1 and D-P11")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
