@@ -1671,6 +1671,13 @@ if "likedCovers" not in _lib_ms or "ensureLikedSongs()" not in _lib_ms:
     fail.append("我喜欢磁贴未取曲目封面 likedCovers/ensureLikedSongs")
 
 
+# 搜索热搜换行+清词回首页（2027-01-02 实机）
+_search = _src("SearchPage.kt")
+if _search.count("FlowRow(") < 2 or "LazyRow" in _search:
+    fail.append("搜索历史/热搜未换行 FlowRow 或残留 LazyRow 单行裁切")
+if 'searchedKeyword = ""' not in _search:
+    fail.append("清除搜索词未清 searchedKeyword 回搜索首页")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:

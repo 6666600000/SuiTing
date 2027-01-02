@@ -34,6 +34,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +45,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -96,6 +97,7 @@ private enum class SearchTab(val label: String) {
     Artist("歌手"),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchPage(
     engine: PlayerEngine,
@@ -265,7 +267,21 @@ fun SearchPage(
         ) {
             CanvasSearchBar(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = { text ->
+                    query = text
+                    // 清除搜索词回搜索首页：清已搜词/结果/错误/联想，
+                    // 内容态只剩历史+热搜（旧实现只改 query，结果残留）
+                    if (text.isBlank()) {
+                        searchedKeyword = ""
+                        suggestions = emptyList()
+                        searchError = null
+                        searching = false
+                        songs = emptyList()
+                        playlists = emptyList()
+                        albums = emptyList()
+                        artists = emptyList()
+                    }
+                },
                 onSearch = { doSearch(it) },
                 placeholder = "搜索歌曲、歌单、专辑、歌手",
                 modifier = Modifier.weight(1f),
@@ -746,11 +762,13 @@ fun SearchPage(
                                     )
                                     // 历史 chip 无单条删除盒（批2 H7 登记），
                                 // 只保留清空
-                                    LazyRow(
+                                    FlowRow(
                                         horizontalArrangement =
                                             Arrangement.spacedBy(8.dp),
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(8.dp),
                                     ) {
-                                        items(history, key = { it }) { keyword ->
+                                        history.forEach { keyword ->
                                             FilterChip(
                                                 modifier = animatedItemModifier(),
                                                 selected = false,
@@ -785,15 +803,15 @@ fun SearchPage(
                                         "热门搜索",
                                         showActionIcon = false,
                                     )
-                                    // 热门编号 chip 单行（批2 H7）
-                                    LazyRow(
+                                    // 热门编号 chip 换行流式（旧 LazyRow
+                                    // 单行右端裁切），间距 8/8 统一
+                                    FlowRow(
                                         horizontalArrangement =
                                             Arrangement.spacedBy(8.dp),
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(8.dp),
                                     ) {
-                                        itemsIndexed(
-                                            hotKeywords,
-                                            key = { _, it -> it.keyword },
-                                        ) { index, hot ->
+                                        hotKeywords.forEachIndexed { index, hot ->
                                             FilterChip(
                                                 modifier = animatedItemModifier(),
                                                 selected = false,
