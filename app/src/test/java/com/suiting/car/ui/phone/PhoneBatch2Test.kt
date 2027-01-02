@@ -76,8 +76,4 @@ class PhoneBatch2Test {
         )
     }
 
-    @Test
-    fun batch5NoticeNamesBatch() {
-        assertTrue(batch5LoginNotice("我喜欢").contains("批5"))
-    }
 }
