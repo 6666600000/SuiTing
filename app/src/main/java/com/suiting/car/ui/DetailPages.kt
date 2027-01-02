@@ -245,6 +245,8 @@ private fun DailyPage(
         onNotice = onNotice,
         openRoute = openRoute,
         heroKicker = "每日推荐",
+        forceSort = true,
+        showFavoriteAll = true,
     )
 }
 

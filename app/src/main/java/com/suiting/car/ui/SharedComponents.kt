@@ -878,6 +878,9 @@ fun SplitPlayButton(
 ) {
     val height = Contract.SPLIT_BUTTON_HEIGHT_DP.dp
     SplitButtonLayout(
+        // 终稿 .splitbtn 连体：官方 spacing 默认 2dp 改 0，
+        // 两半贴合仅内角分隔（2027-01-02 对比图①）
+        spacing = 0.dp,
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onPlay,
@@ -933,6 +936,9 @@ fun SplitScanButton(
 ) {
     val height = Contract.SPLIT_BUTTON_HEIGHT_DP.dp
     SplitButtonLayout(
+        // 终稿 .splitbtn 连体：官方 spacing 默认 2dp 改 0，
+        // 两半贴合仅内角分隔（2027-01-02 对比图①）
+        spacing = 0.dp,
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onClick,
@@ -1207,7 +1213,7 @@ fun HeroHeader(
         Column(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(horizontal = 32.dp, vertical = 28.dp),
+                .padding(start = 32.dp, end = 32.dp, bottom = 28.dp), // ht bottom28 终稿④
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (!kicker.isNullOrEmpty()) {
@@ -1250,9 +1256,9 @@ fun HeroHeader(
 
 /**
  * herobar（v15 .herobar：无底、margin-top:-28、padding 0/24、gap 12）。
- * pane gap 16 与 -28 叠加净重叠 Hero 底 12；布局高 = 内容高−28，
- * 视觉上移 28，下方仍留 pane gap 16 接列表（旧胶囊条 offset
- * 只移视觉留 28 空档已删，高1）。须紧跟 [HeroHeader] 之后、
+ * pane gap 16 与 -28 叠加净重叠 Hero 底 12；布局高 = 内容高−44，
+ * 视觉上移 28，pane gap16 抵消后列表紧接按钮行底
+ * （2027-01-02 对比图③删按钮行下空白）。须紧跟 [HeroHeader] 之后、
  * 父级间距为 [Contract.PANE_GAP_DP]。
  */
 @Composable
@@ -1263,7 +1269,7 @@ fun HeroBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .height((contentHeightDp - 28).dp),
+            .height((contentHeightDp - 44).dp),
     ) {
         Row(
             Modifier

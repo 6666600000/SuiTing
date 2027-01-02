@@ -103,6 +103,10 @@ fun SongListScaffold(
     // N8：专辑行无 more 钮（合同 grow 带 more 的只有
     // 首页推荐/歌单详情/搜索/云盘），专辑页传 false
     showMore: Boolean = true,
+    // 每日推荐补收藏+排序（2027-01-02 对比图②）：排序本地真可用，
+    // 收藏=收藏全部显示歌曲（真接口 favoriteSongs）
+    forceSort: Boolean = false,
+    showFavoriteAll: Boolean = false,
 ) {
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -142,7 +146,11 @@ fun SongListScaffold(
     } else {
         songs
     }
-    val displayed = if (kind.hasSort) filtered.sortedByMode(sortMode) else filtered
+    val displayed = if (kind.hasSort || forceSort) {
+        filtered.sortedByMode(sortMode)
+    } else {
+        filtered
+    }
     val playablePool = displayed.filter { it.hash.isNotEmpty() }
     val currentHash = playerState.current?.hash
     val selectedSongs = selection.selectedSongs(playablePool)
@@ -402,6 +410,25 @@ fun SongListScaffold(
                         }
                     },
                 )
+                if (showFavoriteAll) {
+                    val account = LocalAccount.current
+                    HeroIconButton(
+                        icon = Symbols.Material.Rounded.Filled.Favorite,
+                        description = "收藏全部",
+                        onClick = {
+                            if (playablePool.isEmpty()) {
+                                onNotice("暂无可收藏歌曲")
+                            } else {
+                                scope.launch {
+                                    onNotice(
+                                        account?.favoriteSongs(playablePool)
+                                            ?: "登录后才能收藏，点右上账号扫码登录",
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
                 if (extraActionLabel != null && onExtraAction != null) {
                     if (extraActionIcon != null) {
                         HeroIconButton(
@@ -434,7 +461,7 @@ fun SongListScaffold(
                         }
                     },
                 )
-                if (kind.hasSort) {
+                if (kind.hasSort || forceSort) {
                     Box {
                         ToolButton(
                             icon = Symbols.Material.Rounded.Filled.Sort,
