@@ -947,7 +947,7 @@ if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()")
     fail.append("splash jump: SplashScreen must be called once from SplashOverlay only")
 # 桌面图标 G A线性版 Hugeicons music-note-01 圆角矩形底（用户 2027-01-02 选 A）
 _fg = (root / "app/src/main/res/drawable/ic_launcher_foreground.xml").read_text(encoding="utf-8") if (root / "app/src/main/res/drawable/ic_launcher_foreground.xml").exists() else ""
-for _tok in ("Hugeicons", "music-note-01", "strokeColor", "#FFFFFF"):
+for _tok in ("Hugeicons", "music-note-01", "strokeColor", "#FFFFFF", 'scaleX="2.0"', 'translateX="30"'):
     if _tok not in _fg:
         fail.append(f"launcher icon G: foreground missing {_tok}")
 _bg = (root / "app/src/main/res/drawable/ic_launcher_background.xml").read_text(encoding="utf-8")
