@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -1276,6 +1277,11 @@ fun HeroBar(
         Row(
             Modifier
                 .offset(y = (-28).dp)
+                // Box 布局高只有内容高−28，不加 requiredHeight
+                // 会把 Row 子项约束压扁到 28dp（0.7.68 实机
+                // split/toolbtn/收藏钮全扁）；requiredHeight
+                // 让 Row 按内容高测量、溢出 Box 显示。
+                .requiredHeight(contentHeightDp.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -764,6 +764,9 @@ else:
     # herobar 布局高必须 = 内容高−28（0.7.67 −44 按钮被列表盖住裁切）
     if "(contentHeightDp - 28).dp" not in shared_code or "(contentHeightDp - 44)" in shared_code:
         fail.append("HeroBar layout height must be contentHeightDp-28")
+    # HeroBar Row 必须 requiredHeight(内容高)，否则 Box 28dp 约束压扁按钮（0.7.68）
+    if "requiredHeight(contentHeightDp.dp)" not in shared_code:
+        fail.append("HeroBar Row must requiredHeight(contentHeightDp.dp)")
     for token in (
         "surfaceContainerLow", "SHAPE_EXTRA_LARGE_DP",
         "SETTINGS_ROW_MIN_HEIGHT_DP", "ACCOUNT_AVATAR_DP",
