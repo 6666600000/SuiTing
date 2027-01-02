@@ -1458,6 +1458,12 @@ if "tertiaryContainer" not in _acct or "onTertiaryContainer" not in _acct:
     fail.append("VIP badge must be tertiary tonal")
 if "outlineVariant" in _acct:
     fail.append("VIP badge grey outline must not return")
+# split 官方间隙 2dp + EQ 默认关
+if "spacing = 0.dp" in _shared_vip or _shared_vip.count("spacing = 2.dp") < 2:
+    fail.append("split button spacing must be official 2dp")
+_prefs = (root / "app/src/main/java/com/suiting/car/data/PlayerPrefs.kt").read_text(encoding="utf-8")
+if "getBoolean(KEY_EQ_ENABLED, false)" not in _prefs:
+    fail.append("EQ must default off")
 # VIP 同步中只许 loading 时出现（同行守卫）
 for f in kt_files:
     for _line in code_str[f].splitlines():

@@ -103,7 +103,7 @@ class PlayerPrefs(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_LYRIC_TRANSLATION, value).apply()
 
     var eqEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EQ_ENABLED, true)
+        get() = prefs.getBoolean(KEY_EQ_ENABLED, false) // 默认关（用户要求），已有存档不覆盖
         set(value) = prefs.edit().putBoolean(KEY_EQ_ENABLED, value).apply()
 
     var eqPresetName: String

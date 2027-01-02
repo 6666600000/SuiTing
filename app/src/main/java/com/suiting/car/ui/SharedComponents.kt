@@ -896,9 +896,8 @@ fun SplitPlayButton(
 ) {
     val height = Contract.SPLIT_BUTTON_HEIGHT_DP.dp
     SplitButtonLayout(
-        // 终稿 .splitbtn 连体：官方 spacing 默认 2dp 改 0，
-        // 两半贴合仅内角分隔（2027-01-02 对比图①）
-        spacing = 0.dp,
+        // 官方 spacing 2dp（用户 2027-01-02 恢复官方间隙）
+        spacing = 2.dp,
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onPlay,
@@ -954,9 +953,8 @@ fun SplitScanButton(
 ) {
     val height = Contract.SPLIT_BUTTON_HEIGHT_DP.dp
     SplitButtonLayout(
-        // 终稿 .splitbtn 连体：官方 spacing 默认 2dp 改 0，
-        // 两半贴合仅内角分隔（2027-01-02 对比图①）
-        spacing = 0.dp,
+        // 官方 spacing 2dp（用户 2027-01-02 恢复官方间隙）
+        spacing = 2.dp,
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onClick,
