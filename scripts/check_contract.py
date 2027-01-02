@@ -1608,6 +1608,14 @@ if "fadeIn(" not in _dblock or "fadeOut(" not in _dblock:
     fail.append("discoverTab transitionSpec 缺 fadeIn/fadeOut（只滑不淡叠加重影）")
 
 
+# 封面滑动跟手+落位动画防回归（动画被改没了实机反馈）
+_pp = _src("PlayerPane.kt")
+for _tok in ("detectHorizontalDragGestures(", "coverPagerDragOffset(",
+             "slowSpatialSpec()", "prevIdx", "nextIdx"):
+    if _tok not in _pp:
+        fail.append(f"封面滑动动画缺 {_tok}（跟手/落位/邻位兜底）")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:

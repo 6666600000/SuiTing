@@ -230,12 +230,19 @@ fun PlayerPane(
         ) {
             // 邻位用引擎真实 prev/next（随机预抽/列表循环绕回），
             // 预览与落位一致；守卫身份用 entryId 不用封面 URL
+            // 邻位兜底：引擎邻位未刷新（-1）但队列有相邻曲时
+            // 用相邻曲预览，否则 hasNext=false 拖拽被 0.35 阻力
+            // 衰减、松手不切歌，滑动动画像被改没了
+            val prevIdx = state.previousIndex.takeIf { it >= 0 }
+                ?: (state.currentIndex - 1)
+            val nextIdx = state.nextIndex.takeIf { it >= 0 }
+                ?: (state.currentIndex + 1)
             CoverWithSwipe(
                 coverUrl = song?.cover().orEmpty(),
                 previousCoverUrl = state.queue
-                    .getOrNull(state.previousIndex)?.cover().orEmpty(),
+                    .getOrNull(prevIdx)?.cover().orEmpty(),
                 nextCoverUrl = state.queue
-                    .getOrNull(state.nextIndex)?.cover().orEmpty(),
+                    .getOrNull(nextIdx)?.cover().orEmpty(),
                 centerEntryId = state.queueEntryIds
                     .getOrNull(state.currentIndex),
                 // C-M05：预加载扩到 ±2，连滑不冷下载
@@ -243,8 +250,8 @@ fun PlayerPane(
                     state.queue.getOrNull(state.currentIndex + offset)
                         ?.cover()?.takeIf { it.isNotEmpty() }
                 },
-                hasPrevious = state.previousIndex >= 0,
-                hasNext = state.nextIndex >= 0,
+                hasPrevious = prevIdx in state.queue.indices,
+                hasNext = nextIdx in state.queue.indices,
                 isPlaying = state.isPlaying,
                 hasSong = song != null,
                 onSwipeNext = {
@@ -970,7 +977,7 @@ private fun CoverWithSwipe(
                         try {
                             Animatable(offsetPx).animateTo(
                                 targetValue = target,
-                                animationSpec = motion.defaultSpatialSpec(),
+                                animationSpec = motion.slowSpatialSpec(),
                                 initialVelocity = velocity,
                                 // B15：过冲钳一页内，不露空白/对侧邻封面
                             ) {
@@ -1012,7 +1019,7 @@ private fun CoverWithSwipe(
                         try {
                             Animatable(offsetPx).animateTo(
                                 targetValue = 0f,
-                                animationSpec = motion.defaultSpatialSpec(),
+                                animationSpec = motion.slowSpatialSpec(),
                             ) { offsetPx = value }
                         } finally {
                             settling = false
