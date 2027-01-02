@@ -987,7 +987,7 @@ private fun CoverWithSwipe(
                     var overSlop = 0f
                     val slopChange =
                         awaitHorizontalTouchSlopOrCancellation(
-                            down.id, down.type,
+                            down.id,
                         ) { change, over ->
                             overSlop = over
                             change.consume()
