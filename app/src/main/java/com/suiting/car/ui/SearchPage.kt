@@ -529,8 +529,6 @@ fun SearchPage(
                                             Column(
                                                 modifier =
                                                     animatedItemModifier(),
-                                                icon = Symbols.Material
-                                                    .Rounded.Filled.Search,
                                             ) {
                                             Spacer(Modifier.height(14.dp))
                                             Row(
@@ -597,8 +595,6 @@ fun SearchPage(
                                             Column(
                                                 modifier =
                                                     animatedItemModifier(),
-                                                icon = Symbols.Material
-                                                    .Rounded.Filled.Search,
                                             ) {
                                             Spacer(Modifier.height(14.dp))
                                             Row(
