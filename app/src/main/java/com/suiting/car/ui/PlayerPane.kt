@@ -437,19 +437,13 @@ fun PlayerPane(
                         modifier = Modifier.size(Contract.ICON_SIZE_LARGE_DP.dp),
                     )
                 }
-                // M3：primaryContainer 底 + blob↔正圆 morph——
-                // 暂停态有机 blob、播放态正圆，expressive spatial
-                // 弹簧驱动 BlobCircleShape progress；图标 Crossfade
-                // B21：减少动效停装饰 morph，直达终态形
+                // M3：primaryContainer 底 + MaterialShapes 序列
+                // morph 持续形变（用户选 A）：播放中圆→Cookie→
+                // 方圆→花瓣循环，暂停回正圆静止；减少动效恒正圆。
                 val reducedMotion = LocalReducedMotion.current
-                val playMorph by animateFloatAsState(
-                    targetValue = if (state.isPlaying) 1f else 0f,
-                    animationSpec = if (reducedMotion) {
-                        androidx.compose.animation.core.snap()
-                    } else {
-                        MaterialTheme.motionScheme.defaultSpatialSpec()
-                    },
-                    label = "playButtonMorph",
+                val playShape = rememberPlayButtonShape(
+                    isPlaying = state.isPlaying,
+                    reducedMotion = reducedMotion,
                 )
                 FilledTonalButton(
                     onClick = {
@@ -468,7 +462,7 @@ fun PlayerPane(
                                 "播放"
                             }
                         },
-                    shape = BlobCircleShape(circleProgress = playMorph),
+                    shape = playShape,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme
                             .primaryContainer,

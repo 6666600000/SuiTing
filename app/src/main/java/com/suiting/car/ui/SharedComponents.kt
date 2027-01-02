@@ -74,6 +74,11 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
+import androidx.compose.material3.toPath
+import androidx.graphics.shapes.Morph
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SplitButtonDefaults
@@ -243,6 +248,65 @@ internal class BlobCircleShape(
         other is BlobCircleShape && other.circleProgress == circleProgress
 
     override fun hashCode(): Int = circleProgress.hashCode()
+}
+
+/**
+ * 播放键持续形变（用户 2027-01-02 选 A，偏差登记）：官方
+ * MaterialShapes 序列 Circle→Cookie9Sided→Square→Flower→Circle
+ * 经 graphics-shapes Morph 逐段插值，播放中每段 slowSpatialSpec
+ * 弹簧循环；暂停回 Circle 静止；减少动效恒 Circle。
+ * MaterialShapes 为归一化 0..1，toPath 后按绘制尺寸缩放。
+ */
+internal class PlayMorphShape(
+    private val morphs: List<Morph>,
+    private val progress: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val seg = progress.toInt().coerceIn(0, morphs.lastIndex)
+        val frac = (progress - seg).coerceIn(0f, 1f)
+        val path = morphs[seg].toPath(frac)
+        path.transform(Matrix().apply { scale(size.width, size.height) })
+        return Outline.Generic(path)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is PlayMorphShape && other.progress == progress
+
+    override fun hashCode(): Int = progress.hashCode()
+}
+
+@Composable
+internal fun rememberPlayButtonShape(
+    isPlaying: Boolean,
+    reducedMotion: Boolean,
+): Shape {
+    val morphs = remember {
+        listOf(
+            Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided),
+            Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Square),
+            Morph(MaterialShapes.Square, MaterialShapes.Flower),
+            Morph(MaterialShapes.Flower, MaterialShapes.Circle),
+        )
+    }
+    val progress = remember { Animatable(0f) }
+    val settleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val segmentSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    LaunchedEffect(isPlaying, reducedMotion) {
+        if (isPlaying && !reducedMotion) {
+            while (true) {
+                val next = (progress.value.toInt() + 1).toFloat()
+                progress.animateTo(next, segmentSpec)
+                if (next >= morphs.size.toFloat()) progress.snapTo(0f)
+            }
+        } else if (progress.value != 0f) {
+            progress.animateTo(0f, settleSpec)
+        }
+    }
+    return PlayMorphShape(morphs, progress.value)
 }
 
 // ---------------------------------------------------------------- 设置系
