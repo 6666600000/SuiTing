@@ -4,7 +4,6 @@
 // 字形避免滚动加载时星形闪烁后硬弹成图。
 package com.suiting.car.ui
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,7 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 /**
  * 封面请求 URL 归一（纯函数单测）：解析层 normalizeImageUrl 把

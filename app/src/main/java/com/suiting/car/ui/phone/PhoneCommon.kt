@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.RankCategory
@@ -56,8 +57,9 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
 
 /**
- * 手机版批2 共享件（定稿 v3 02–08 屏）：页头 headlineMedium 28
- * （官方字阶）、tab 行官方 PrimaryTabRow（规格节：文字 15 档
+ * 手机版批2 共享件（定稿 v3 02–08 屏）：页头标题批D裁定②
+ * 二级20（屏面backbar档，规格表28作废；首页问候大字保留28）、
+ * tab 行官方 PrimaryTabRow（规格节：文字 15 档
  * labelLarge、选中指示条 3dp 主色官方默认）、tab 转场 slide+fade
  * 与车机发现同口径（自查 D5 登记：位移 full/8、入 defaultSpatial+
  * defaultEffects、出 fastSpatial+fastEffects，只滑不淡叠重影）。
@@ -93,6 +95,15 @@ internal fun phoneRoutePush(
 /** 导航栈 pop（纯函数单测覆盖）：空栈原样返回。 */
 internal fun phoneRoutePop(stack: List<String>): List<String> =
     if (stack.isEmpty()) stack else stack.dropLast(1)
+
+/**
+ * 二级页 SaveableState 键（批C 中12，纯函数单测）：深度+
+ * 路由编码串，push/pop 两端同源生成——pop 时 PhoneShell
+ * 以此键 removeState 清掉该页保存态，防 pop 后状态永驻
+ * 泄漏/重进复活（多选/筛选等瞬时态另改 remember）。
+ */
+internal fun phoneRouteStateKey(depth: Int, encodedRoute: String): String =
+    "route-$depth-$encodedRoute"
 
 /** 底栏可见判定（定稿：二级页隐藏底栏只留迷你条）。 */
 internal fun phoneBottomBarVisible(routeDepth: Int): Boolean =
@@ -201,6 +212,13 @@ internal fun phonePlaylistCoverDp(containerWidthDp: Float): Float =
         .coerceAtMost(Contract.PHONE_PLAYLIST_COVER_DP.toFloat())
         .coerceAtLeast(0f)
 
+/**
+ * 标题档判定（批D 中4，纯函数单测）：二级页/一级页头统一20，
+ * 首页问候大字保留 headlineMedium 28 不在此档。
+ */
+internal fun phonePageTitleFontSp(): Int =
+    Contract.PHONE_SECONDARY_TITLE_SP
+
 @Composable
 internal fun PhonePageHeader(
     title: String,
@@ -227,7 +245,9 @@ internal fun PhonePageHeader(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = phonePageTitleFontSp().sp,
+                ),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -418,7 +438,8 @@ internal fun PhoneArtistRow(
 
 /**
  * 手机居中弹窗（合同派生形态，用户拍板居中，不称官方
- * AlertDialog）：圆角 28、内边距 24、宽 min(440, 屏宽-32)。
+ * AlertDialog）：圆角 28、内边距 24、宽336（批D附录P11，
+ * 窄屏 min(336, 屏宽-32)）、按钮高44。
  * 车机 CanvasOverlay 宿主手机不存在，故手机自有 Dialog 宿主。
  */
 @Composable
@@ -434,7 +455,7 @@ internal fun PhoneCenterDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = Contract.DIALOG_WIDTH_DP.dp),
+                .widthIn(max = Contract.PHONE_DIALOG_WIDTH_DP.dp),
             shape = RoundedCornerShape(Contract.SHAPE_EXTRA_LARGE_DP.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -459,7 +480,7 @@ internal fun PhoneCenterDialog(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = onDismiss,
                                 modifier = Modifier.height(
-                                    Contract.TOUCH_TARGET_MIN_DP.dp,
+                                    Contract.PHONE_DIALOG_BUTTON_HEIGHT_DP.dp,
                                 ),
                             ) {
                                 Text(
@@ -480,7 +501,7 @@ internal fun PhoneCenterDialog(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = onConfirm,
                                 modifier = Modifier.height(
-                                    Contract.TOUCH_TARGET_MIN_DP.dp,
+                                    Contract.PHONE_DIALOG_BUTTON_HEIGHT_DP.dp,
                                 ),
                             ) {
                                 Text(
@@ -498,7 +519,7 @@ internal fun PhoneCenterDialog(
     }
 }
 
-/** 手机节标题（titleMedium 16/700，与首页推荐歌曲同档）。 */
+/** 手机节标题（批D 附录 19/700）。 */
 @Composable
 internal fun PhoneSectionTitle(
     title: String,
@@ -513,7 +534,9 @@ internal fun PhoneSectionTitle(
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = Contract.PHONE_SECTION_TITLE_SP.sp,
+            ),
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -534,6 +557,67 @@ internal fun PhoneSectionTitle(
                     ),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 搜索结果行模板（批D 附录 P12）：歌单/专辑结果行式
+ * （封面56圆角12+标题/副标题+尾件），替网格卡。
+ */
+@Composable
+internal fun PhoneMediaRow(
+    title: String,
+    subtitle: String?,
+    coverUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CoverImage(
+                url = coverUrl,
+                contentDescription = title,
+                modifier = Modifier
+                    .size(Contract.PHONE_COLLECTED_COVER_DP.dp)
+                    .clip(
+                        RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                    ),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMediumEmphasized
+                        .copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize =
+                                Contract.PHONE_SONG_ROW_SUBTITLE_SP.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            trailing?.invoke()
         }
     }
 }

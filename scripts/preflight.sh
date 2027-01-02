@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 python3 scripts/check_contract.py
 python3 scripts/check_fake_controls.py
 python3 scripts/check_fake_controls.py --self-test
+python3 scripts/check_gate_strength.py
+python3 scripts/check_gate_strength.py --self-test
 
 # 版本单一源：version.properties 恰一处 versionCode/versionName，格式合法、无重复键；
 # app/build.gradle.kts 不得硬编码版本号（必须读 versionProps）。
@@ -51,17 +53,17 @@ PY
 # if: always() 掩盖失败。扫 workflow + scripts（排除本文件模式串本身）。
 # set +e 仅许与 exit $CODE 配对（单测步抓日志后如实退出），裸 set +e 红。
 if grep -rnE '\|\|[[:space:]]*(true|:|exit[[:space:]]+0|echo)([[:space:]]|;|$)' \
-    .github/workflows/ scripts/check_contract.py scripts/check_fake_controls.py; then
+    .github/workflows/ scripts/check_contract.py scripts/check_fake_controls.py scripts/check_gate_strength.py; then
   echo "FAIL: failure-swallowing || true/echo form in workflow/scripts"; exit 1
 fi
 if grep -rnE ';[[:space:]]*true([[:space:]]|;|$)' \
-    .github/workflows/ scripts/check_contract.py scripts/check_fake_controls.py; then
+    .github/workflows/ scripts/check_contract.py scripts/check_fake_controls.py scripts/check_gate_strength.py; then
   echo "FAIL: failure-swallowing '; true' in workflow/scripts"; exit 1
 fi
 if grep -rnE 'continue-on-error:[[:space:]]*true|if:[[:space:]]*always\(\)' .github/workflows/; then
   echo "FAIL: continue-on-error/always() masks failure in workflow"; exit 1
 fi
-if grep -rn 'set +e' .github/workflows/ scripts/check_contract.py scripts/check_fake_controls.py \
+if grep -rn 'set +e' .github/workflows/ scripts/check_contract.py scripts/check_fake_controls.py scripts/check_gate_strength.py \
     | grep -v 'exit \$CODE' >/dev/null; then
   if ! grep -rq 'exit \$CODE' .github/workflows/; then
     echo "FAIL: bare set +e without exit \$CODE pairing"; exit 1

@@ -28,3 +28,10 @@
 - `SharedComponents.kt` 为 pane padding、SettingsCard/Row、AccountCard、toolbtn/tonal大档/Hero按钮/SplitPlayButton、HeroHeader/HeroBar、CanvasMenuItem/QualityMenuItems、CanvasDialogScaffold/ConfirmDialog 的唯一实现；`check_contract.py` 逐件断言定义恰一处且落点正确。
 - 旧件禁用词：`CanvasDropdownMenuItem`、`SectionLabel`、多选底部栏“播放所选”不得以代码形态残留；官方 `DropdownMenuItem`/`SplitButtonLayout` 只许在共享件，`DropdownMenu` 容器只许在 `CanvasOverlay.kt`。
 - pane 统一断言：页面不得 `.padding(32.dp)` 自填、不得纵向 `spacedBy(20.dp)` 自填 pane gap；rail 断言 `railOwner`、指示器 `animateDpAsState`、`selectable` 与 `Role.Tab` 选中语义齐备，二级页不熄灭选中。
+
+## 手机版自查批F 门禁补强（2027-01-02，本地未推未升版）
+
+- `scripts/check_gate_strength.py` 进 preflight（+自测）：符号交叉扫描（本仓 import 定义在场、main+test 裸调用未解析红、未用 import 红；拦 0.7.92 删函数残留类。真编译本地无 JDK 不可行，CI 单测步仍为真编译门禁；成员调用/类型推断不查）、轮播几何公式 token+数值断言（368→316/露邻40）、命名色计数锁（contract `namedColorExceptions` file+color+exact count）、共享件签名默认值=车机原值逐个断言、D-P 登记双向无孤儿+数值抽查、合同外 const 调用点>0。
+- 假控件补强：占位语义字符串扩任意字面量（只弹提示占位 handler 拦）、只读 Switch/Checkbox/RadioButton null handler 计数锁 0；乐观成功静态不可判登记。
+- 未用 import 清 34 处。CI lint 步/警告升 error 未加：本地无 JDK 验不了 lint 基线，盲加可能因无关错误红 CI，登记待拍板（preflight 未用 import 扫描先覆盖残留类）。
+- 自查销账汇总：`docs/audit-2027-01-02-phone-closure.md`（高3/中16/低12+附录+Hero scrim 逐条对批 A–F 或登记未做）。

@@ -5,6 +5,8 @@
 
 package com.suiting.car.ui.phone
 
+import com.suiting.car.data.networkHintText
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -36,17 +38,14 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +62,6 @@ import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.kugou.api.AudioQuality
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.AccountController
-import com.suiting.car.ui.COVER_CACHE_LIMIT_BYTES
 import com.suiting.car.ui.CanvasDropdownMenu
 import com.suiting.car.ui.CanvasMenuItem
 import com.suiting.car.ui.CanvasSearchBar
@@ -96,7 +94,10 @@ import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
+import io.github.hlcaptain.symbols.material.rounded.vectors.Add
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import io.github.hlcaptain.symbols.material.rounded.vectors.Bluetooth
 import io.github.hlcaptain.symbols.material.rounded.vectors.Colorize
 import io.github.hlcaptain.symbols.material.rounded.vectors.Contrast
@@ -111,12 +112,14 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
 import io.github.hlcaptain.symbols.material.rounded.vectors.Notifications
 import io.github.hlcaptain.symbols.material.rounded.vectors.Palette
 import io.github.hlcaptain.symbols.material.rounded.vectors.Person
+import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Schedule
 import io.github.hlcaptain.symbols.material.rounded.vectors.Search
 import io.github.hlcaptain.symbols.material.rounded.vectors.Storage
 import io.github.hlcaptain.symbols.material.rounded.vectors.SystemUpdate
 import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
+import io.github.hlcaptain.symbols.material.rounded.vectors.Tune
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,8 +137,8 @@ import kotlin.math.roundToInt
  * （版本真实、检查更新真实、居中弹窗）。
  * 全部绑现有 prefs/engine 真实生效；手机隐藏项登记：
  * 方向盘与 HUD、安全确认（D-P7）、HUD 歌词。
- * 设置行复用车机 SettingsRow 最小高 64（定稿密集 57
- * 未照搬，共享件口径登记）。
+ * 批D 中5 组件手机化：设置行57/搜索框48/EQ手机整页/
+ * 歌词字号stepper（共享件参数化，车机默认值不变）。
  */
 private enum class PhoneSettingsSub {
     Main, Equalizer, Lyric, LyricNotify, Cache, About,
@@ -190,9 +193,10 @@ internal fun PhoneSettingsPage(
         PhoneSettingsSub.Equalizer -> PhoneSettingsSubScaffold(
             title = null,
             onBack = { subName = PhoneSettingsSub.Main.name },
+            hideHeader = true,
         ) {
-            // 整页形态：车机 EQ compact 内容（标题+开关+预设+
-            // 五段竖滑杆+重置/保存），轨高手机 230
+            // 批D 中5：EQ 手机整页形态（页头返回+标题20+开关、
+            // 预设chip、五段滑杆数值标注、轨高230）
             EqualizerPage(
                 engine = engine,
                 prefs = prefs,
@@ -200,6 +204,7 @@ internal fun PhoneSettingsPage(
                 onBack = { subName = PhoneSettingsSub.Main.name },
                 compact = true,
                 compactTrackHeightDp = Contract.PHONE_EQ_TRACK_HEIGHT_DP,
+                phoneLayout = true,
             )
         }
         PhoneSettingsSub.Lyric -> PhoneLyricSettingsPage(
@@ -229,6 +234,7 @@ internal fun PhoneSettingsPage(
 private fun PhoneSettingsSubScaffold(
     title: String?,
     onBack: () -> Unit,
+    hideHeader: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Column(
@@ -241,7 +247,9 @@ private fun PhoneSettingsSubScaffold(
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (title != null) {
+        if (hideHeader) {
+            // 内容自带页头（EQ 手机整页）
+        } else if (title != null) {
             PhonePageHeader(title = title, onBack = onBack)
         } else {
             Row(Modifier.fillMaxWidth()) {
@@ -279,6 +287,10 @@ private fun PhoneSettingsMain(
     var autoPlay by remember { mutableStateOf(prefs.autoPlayOnStartup) }
     var keepScreen by remember { mutableStateOf(prefs.keepScreenOn) }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    // 批C 中11：设置搜索筛选态返回先清词，初始态交壳层回首页
+    BackHandler(enabled = settingsQuery.isNotBlank()) {
+        settingsQuery = ""
+    }
     var qualityMenu by remember { mutableStateOf(false) }
     var modeMenu by remember { mutableStateOf(false) }
     var seedMenu by remember { mutableStateOf(false) }
@@ -305,6 +317,7 @@ private fun PhoneSettingsMain(
             onSearch = { settingsQuery = it },
             placeholder = "搜索设置",
             modifier = Modifier.fillMaxWidth(),
+            heightDp = Contract.PHONE_SETTINGS_SEARCH_HEIGHT_DP,
         )
         if (query.isNotEmpty() && !matches(
                 "账号", "播放", "音质", "均衡器", "自动播放", "常亮",
@@ -314,6 +327,7 @@ private fun PhoneSettingsMain(
             )
         ) {
             EmptyState(
+                phoneLayout = true,
                 "没有匹配「$query」的设置",
                 subtitle = "换个关键词试试",
                 icon = Symbols.Material.Rounded.Filled.Search,
@@ -322,6 +336,7 @@ private fun PhoneSettingsMain(
         if (matches("账号", "登录", "游客")) {
             SettingsCard(title = "账号") {
                 SettingsRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Person,
                     avatarUrl = account.avatarUrl,
                     title = if (account.isLoggedIn) {
@@ -378,6 +393,7 @@ private fun PhoneSettingsMain(
         if (matches("播放", "音质", "均衡器", "自动播放", "常亮")) {
             SettingsCard(title = "播放") {
                 SettingsRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.HighQuality,
                     title = "播放音质",
                     subtitle = phoneQualitySubtitle(
@@ -412,6 +428,7 @@ private fun PhoneSettingsMain(
                                 )
                             }
                             CanvasDropdownMenu(
+                                widthDp = Contract.PHONE_MENU_WIDTH_DP,
                                 expanded = qualityMenu,
                                 onDismissRequest = { qualityMenu = false },
                             ) {
@@ -439,6 +456,7 @@ private fun PhoneSettingsMain(
                     },
                 )
                 SettingsNavRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.GraphicEq,
                     title = "均衡器",
                     subtitle = "预设与五段竖滑杆",
@@ -446,6 +464,7 @@ private fun PhoneSettingsMain(
                     onClick = { openSub(PhoneSettingsSub.Equalizer) },
                 )
                 SettingsSwitchRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.PlayCircle,
                     title = "启动自动播放",
                     subtitle = "开：打开直接续播；关：弹窗确认后继续",
@@ -459,6 +478,7 @@ private fun PhoneSettingsMain(
                     },
                 )
                 SettingsSwitchRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.LightMode,
                     title = "播放时保持常亮",
                     subtitle = "仅播放中常亮，暂停后交回系统休眠",
@@ -476,13 +496,15 @@ private fun PhoneSettingsMain(
         if (matches("歌词", "通知", "蓝牙")) {
             SettingsCard(title = "歌词") {
                 SettingsNavRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Lyrics,
                     title = "歌词设置",
                     subtitle = "字号 / 偏移 / 翻译",
                     onClick = { openSub(PhoneSettingsSub.Lyric) },
                 )
                 SettingsNavRow(
-                    icon = Symbols.Material.Rounded.Filled.Bluetooth,
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
+                    icon = Symbols.Material.Rounded.Filled.Notifications,
                     title = "歌词与通知",
                     subtitle = "蓝牙 / 通知栏歌词",
                     onClick = { openSub(PhoneSettingsSub.LyricNotify) },
@@ -501,6 +523,7 @@ private fun PhoneSettingsMain(
                     1 to "深色",
                 )
                 SettingsRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Contrast,
                     title = "深浅色",
                     subtitle = modes.firstOrNull {
@@ -531,6 +554,7 @@ private fun PhoneSettingsMain(
                                 )
                             }
                             CanvasDropdownMenu(
+                                widthDp = Contract.PHONE_MENU_WIDTH_DP,
                                 expanded = modeMenu,
                                 onDismissRequest = { modeMenu = false },
                             ) {
@@ -554,6 +578,7 @@ private fun PhoneSettingsMain(
                     },
                 )
                 SettingsRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Colorize,
                     title = "种子色",
                     subtitle = (SEED_OPTIONS.firstOrNull {
@@ -593,6 +618,7 @@ private fun PhoneSettingsMain(
                                 )
                             }
                             CanvasDropdownMenu(
+                                widthDp = Contract.PHONE_MENU_WIDTH_DP,
                                 expanded = seedMenu,
                                 onDismissRequest = { seedMenu = false },
                             ) {
@@ -625,6 +651,7 @@ private fun PhoneSettingsMain(
                     },
                 )
                 SettingsSwitchRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Palette,
                     title = "动态取色",
                     subtitle = "跟随壁纸取色（Android 12+）",
@@ -638,7 +665,8 @@ private fun PhoneSettingsMain(
                 )
                 val contrastLevels = listOf("标准", "中", "高")
                 SettingsRow(
-                    icon = Symbols.Material.Rounded.Filled.Contrast,
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
+                    icon = Symbols.Material.Rounded.Filled.Tune,
                     title = "对比度",
                     subtitle = if (theme.dynamicColor) {
                         "动态取色时不生效，关动态取色后按档生成"
@@ -672,6 +700,7 @@ private fun PhoneSettingsMain(
                                 )
                             }
                             CanvasDropdownMenu(
+                                widthDp = Contract.PHONE_MENU_WIDTH_DP,
                                 expanded = contrastMenu,
                                 onDismissRequest = {
                                     contrastMenu = false
@@ -701,6 +730,7 @@ private fun PhoneSettingsMain(
                     },
                 )
                 SettingsRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Palette,
                     title = "配色风格",
                     subtitle = (PALETTE_STYLE_OPTIONS.firstOrNull {
@@ -732,6 +762,7 @@ private fun PhoneSettingsMain(
                                 )
                             }
                             CanvasDropdownMenu(
+                                widthDp = Contract.PHONE_MENU_WIDTH_DP,
                                 expanded = styleMenu,
                                 onDismissRequest = { styleMenu = false },
                             ) {
@@ -826,12 +857,14 @@ private fun PhoneSettingsMain(
         if (matches("存储", "缓存", "关于", "更新")) {
             SettingsCard(title = "存储与关于") {
                 SettingsNavRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Storage,
                     title = "存储与缓存",
                     subtitle = "封面缓存 / 临时文件 / 清理",
                     onClick = { openSub(PhoneSettingsSub.Cache) },
                 )
                 SettingsNavRow(
+                    minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                     icon = Symbols.Material.Rounded.Filled.Info,
                     title = "关于与更新",
                     subtitle = "手动检查更新，不自动检测",
@@ -844,6 +877,69 @@ private fun PhoneSettingsMain(
 }
 
 // ---------------------------------------------------------------- 歌词设置（24 屏）
+
+/** 歌词字号 stepper 步进（批D 中5，纯函数单测）：±5%，钳70–150%。 */
+internal fun phoneLyricFontScaleStep(
+    current: Float,
+    deltaSteps: Int,
+): Float = ((current * 100).roundToInt() + deltaSteps * 5)
+    .coerceIn(70, 150) / 100f
+
+/** 歌词偏移 stepper 步进（纯函数单测）：±0.5秒，钳±20秒。 */
+internal fun phoneLyricOffsetStep(
+    currentSec: Float,
+    deltaSteps: Int,
+): Float = ((currentSec * 2).roundToInt() + deltaSteps)
+    .coerceIn(-40, 40) / 2f
+
+@Composable
+private fun PhoneStepperRow(
+    valueLabel: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    minusEnabled: Boolean,
+    plusEnabled: Boolean,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment
+            .CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        FilledTonalIconButton(
+            shapes = IconButtonDefaults.shapes(),
+            onClick = onMinus,
+            enabled = minusEnabled,
+            modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+        ) {
+            Icon(
+                Symbols.Material.Rounded.Filled.Remove,
+                contentDescription = "减小",
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+        }
+        Text(
+            valueLabel,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        FilledTonalIconButton(
+            shapes = IconButtonDefaults.shapes(),
+            onClick = onPlus,
+            enabled = plusEnabled,
+            modifier = Modifier.size(Contract.TOUCH_TARGET_MIN_DP.dp),
+        ) {
+            Icon(
+                Symbols.Material.Rounded.Filled.Add,
+                contentDescription = "增大",
+                modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
+            )
+        }
+    }
+}
 
 @Composable
 private fun PhoneLyricSettingsPage(
@@ -861,23 +957,30 @@ private fun PhoneLyricSettingsPage(
     PhoneSettingsSubScaffold(title = "歌词设置", onBack = onBack) {
         SettingsCard(title = "显示") {
             SettingsRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.FormatSize,
                 title = "歌词字号",
                 subtitle = "${(fontScale * 100).roundToInt()}%" +
                     "（70–150%，当前行 30 · 其余行 21）",
             )
-            Slider(
-                value = fontScale,
-                onValueChange = {
-                    fontScale = it
-                    prefs.lyricFontScale = it
+            PhoneStepperRow(
+                valueLabel = "${(fontScale * 100).roundToInt()}%",
+                onMinus = {
+                    fontScale = phoneLyricFontScaleStep(fontScale, -1)
+                    prefs.lyricFontScale = fontScale
+                    onNotice(
+                        "歌词字号 ${(fontScale * 100).roundToInt()}%",
+                    )
                 },
-                onValueChangeFinished = {
-                    onNotice("歌词字号 ${(fontScale * 100).roundToInt()}%")
+                onPlus = {
+                    fontScale = phoneLyricFontScaleStep(fontScale, 1)
+                    prefs.lyricFontScale = fontScale
+                    onNotice(
+                        "歌词字号 ${(fontScale * 100).roundToInt()}%",
+                    )
                 },
-                valueRange = 0.7f..1.5f,
-                steps = 15,
-                modifier = Modifier.padding(horizontal = 24.dp),
+                minusEnabled = fontScale > 0.7f,
+                plusEnabled = fontScale < 1.5f,
             )
             // 预览随字号实时缩放（真实预览，非静态示意）
             Column(
@@ -913,6 +1016,7 @@ private fun PhoneLyricSettingsPage(
                 )
             }
             SettingsSwitchRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Translate,
                 title = "歌词翻译",
                 subtitle = "有译文时在原行下方显示",
@@ -926,6 +1030,7 @@ private fun PhoneLyricSettingsPage(
         }
         SettingsCard(title = "同步") {
             SettingsRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Schedule,
                 title = "歌词偏移",
                 subtitle = "全局偏移 %+.1f 秒（正=提前显示，±20 秒）"
@@ -949,18 +1054,24 @@ private fun PhoneLyricSettingsPage(
                     }
                 },
             )
-            Slider(
-                value = offsetSec,
-                onValueChange = {
-                    offsetSec = it
-                    engine.setLyricOffsetMs((it * 1000).toLong())
-                },
-                onValueChangeFinished = {
+            PhoneStepperRow(
+                valueLabel = "%+.1f 秒".format(offsetSec),
+                onMinus = {
+                    offsetSec = phoneLyricOffsetStep(offsetSec, -1)
+                    engine.setLyricOffsetMs(
+                        (offsetSec * 1000).toLong(),
+                    )
                     onNotice("歌词偏移 %+.1f 秒".format(offsetSec))
                 },
-                valueRange = -20f..20f,
-                steps = 79,
-                modifier = Modifier.padding(horizontal = 24.dp),
+                onPlus = {
+                    offsetSec = phoneLyricOffsetStep(offsetSec, 1)
+                    engine.setLyricOffsetMs(
+                        (offsetSec * 1000).toLong(),
+                    )
+                    onNotice("歌词偏移 %+.1f 秒".format(offsetSec))
+                },
+                minusEnabled = offsetSec > -20f,
+                plusEnabled = offsetSec < 20f,
             )
         }
     }
@@ -975,61 +1086,15 @@ private fun PhoneLyricNotifyPage(
     onBack: () -> Unit,
 ) {
     val state by engine.state.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    // 通知权限态（批5 I1）：首次播放时请求，拒绝后此处引导；
-    // 回到本页时重查（resume 计数触发重组）
-    var resumeTick by remember { mutableIntStateOf(0) }
-    val lifecycleOwner =
-        androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver {
-                _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                resumeTick++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-    val notificationGranted = remember(resumeTick) {
-        android.os.Build.VERSION.SDK_INT < 33 ||
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    }
     PhoneSettingsSubScaffold(title = "歌词与通知", onBack = onBack) {
-        if (!notificationGranted) {
-            SettingsCard(title = "通知权限") {
-                SettingsNavRow(
-                    icon = Symbols.Material.Rounded.Filled
-                        .Notifications,
-                    title = "通知权限未开启",
-                    subtitle = "锁屏与通知栏媒体卡不显示，" +
-                        "点按去系统设置开启",
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(
-                                    android.provider.Settings
-                                        .ACTION_APP_NOTIFICATION_SETTINGS,
-                                ).putExtra(
-                                    android.provider.Settings
-                                        .EXTRA_APP_PACKAGE,
-                                    context.packageName,
-                                ),
-                            )
-                        }.onFailure {
-                            onNotice("无法打开系统通知设置")
-                        }
-                    },
-                )
-            }
-        }
+        // 批E 中9：通知权限引导双端共用卡（拒绝后引导去系统设置）
+        com.suiting.car.ui.NotificationPermissionGuideCard(
+            onNotice = onNotice,
+            minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
+        )
         SettingsCard(title = "车载与耳机") {
             SettingsSwitchRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Bluetooth,
                 title = "蓝牙歌词",
                 subtitle = "车载/耳机标题显示当前行，提前约 400ms",
@@ -1040,6 +1105,7 @@ private fun PhoneLyricNotifyPage(
                 },
             )
             SettingsSwitchRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Notifications,
                 title = "通知栏歌词",
                 subtitle = "通知副标题显示当前行",
@@ -1051,9 +1117,7 @@ private fun PhoneLyricNotifyPage(
             )
         }
         Text(
-            "与车机版的差异：HUD 歌词、方向盘与 HUD 两项手机版" +
-                "删除（D-P6/D-P8）；蓝牙歌词保留，连车载蓝牙时" +
-                "标题走歌词行。",
+            "连车载蓝牙时，标题走歌词行。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp),
@@ -1072,7 +1136,7 @@ private fun PhoneCachePage(
     val scope = rememberCoroutineScope()
     var tempBytes by remember { mutableLongStateOf(-1L) }
     var coverStats by remember { mutableStateOf(coverCacheStats()) }
-    var clearing by rememberSaveable { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     val tempDirs = remember {
         listOf(context.cacheDir, context.externalCacheDir)
     }
@@ -1088,6 +1152,7 @@ private fun PhoneCachePage(
     PhoneSettingsSubScaffold(title = "存储与缓存", onBack = onBack) {
         SettingsCard(title = "明细") {
             SettingsRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Storage,
                 title = "缓存占用",
                 subtitle = if (tempBytes < 0) {
@@ -1115,6 +1180,7 @@ private fun PhoneCachePage(
                 },
             )
             SettingsRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.PlayCircle,
                 title = "歌曲缓存",
                 subtitle = "无磁盘歌曲缓存，在线取流播放，不占存储",
@@ -1171,11 +1237,12 @@ private fun PhoneAboutPage(
     }
     var checking by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
-    var showNotes by rememberSaveable { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
 
     PhoneSettingsSubScaffold(title = "关于与更新", onBack = onBack) {
         SettingsCard {
             SettingsRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Info,
                 title = "随听",
                 subtitle = "${Contract.SLOGAN} · 版本 " +
@@ -1184,6 +1251,7 @@ private fun PhoneAboutPage(
         }
         SettingsCard(title = "更新") {
             SettingsRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.SystemUpdate,
                 title = "检查更新",
                 subtitle = "手动检查，不自动检测",
@@ -1219,7 +1287,7 @@ private fun PhoneAboutPage(
                                     }.getOrElse {
                                         UpdateCheckResult.Failed(
                                             "检查更新失败，" +
-                                                "检查网络后重试",
+                                                networkHintText(),
                                         )
                                     }
                                 }
@@ -1250,6 +1318,7 @@ private fun PhoneAboutPage(
                 },
             )
             SettingsNavRow(
+                minHeightDp = Contract.PHONE_SETTINGS_ROW_MIN_HEIGHT_DP,
                 icon = Symbols.Material.Rounded.Filled.Description,
                 title = "更新日志",
                 subtitle = "查看本版本变更",

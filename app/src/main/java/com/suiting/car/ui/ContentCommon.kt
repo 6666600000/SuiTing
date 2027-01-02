@@ -5,6 +5,8 @@
 // （playlist.dart F 方案）、三柱 EQ 动画为已登记偏差保留。
 package com.suiting.car.ui
 
+import com.suiting.car.data.networkHintText
+
 import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
@@ -35,7 +37,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.layout.Arrangement
@@ -215,6 +216,8 @@ private fun StateScaffold(
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
+    // 批D 附录 P15：手机形态横边距24+文案居中，车机32不变
+    phoneLayout: Boolean = false,
 ) {
     // emptywrap flex1 居中（M21）：有界父级传 fillMaxSize 真居中，
     // Lazy/滚动父级内容高居中横排，不再纵48顶置。
@@ -225,7 +228,11 @@ private fun StateScaffold(
     Column(
         Modifier.padding(
             vertical = Contract.STATE_PADDING_VERTICAL_DP.dp,
-            horizontal = Contract.STATE_PADDING_HORIZONTAL_DP.dp,
+            horizontal = if (phoneLayout) {
+                24.dp
+            } else {
+                Contract.STATE_PADDING_HORIZONTAL_DP.dp
+            },
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(
@@ -240,12 +247,22 @@ private fun StateScaffold(
                 fontWeight = FontWeight.Bold,
             ),
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = if (phoneLayout) {
+                TextAlign.Center
+            } else {
+                TextAlign.Start
+            },
         )
         if (!subtitle.isNullOrEmpty()) {
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (phoneLayout) {
+                    TextAlign.Center
+                } else {
+                    TextAlign.Start
+                },
             )
         }
         action?.invoke()
@@ -255,8 +272,13 @@ private fun StateScaffold(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LoadingState(text: String = "正在加载…", modifier: Modifier = Modifier) {
+fun LoadingState(
+    text: String = "正在加载…",
+    modifier: Modifier = Modifier,
+    phoneLayout: Boolean = false,
+) {
     StateScaffold(
+        phoneLayout = phoneLayout,
         modifier = modifier,
         title = text,
         subtitle = null,
@@ -275,7 +297,12 @@ fun LoadingState(text: String = "正在加载…", modifier: Modifier = Modifier
 }
 
 @Composable
-fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: () -> Unit) {
+fun ErrorState(
+    message: String,
+    modifier: Modifier = Modifier,
+    phoneLayout: Boolean = false,
+    onRetry: () -> Unit,
+) {
     // 错误态标题去原始串：标题只留用户语言，错误码降到副文
     val code = Regex("错误码\\s*(\\S+)").find(message)?.groupValues?.get(1)
     val cleanTitle = message
@@ -283,12 +310,13 @@ fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: () -> Un
         .trim()
         .ifEmpty { "加载失败" }
     StateScaffold(
+        phoneLayout = phoneLayout,
         modifier = modifier,
         title = cleanTitle,
         subtitle = if (code != null) {
-            "错误码 $code · 播放不受影响，检查网络后重试"
+            "错误码 $code · 播放不受影响，" + networkHintText()
         } else {
-            "播放不受影响，检查网络后重试"
+            "播放不受影响，" + networkHintText()
         },
         icon = {
             Surface(
@@ -323,8 +351,10 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     // A-23：图标分场景，未传默认 MusicNote
     icon: ImageVector = Symbols.Material.Rounded.Filled.MusicNote,
+    phoneLayout: Boolean = false,
 ) {
     StateScaffold(
+        phoneLayout = phoneLayout,
         modifier = modifier,
         title = text,
         subtitle = subtitle,
@@ -697,6 +727,9 @@ fun SongRow(
     groupIndex: Int = 0,
     groupCount: Int = 1,
     showMore: Boolean = true,
+    // 批D P13 手机紧凑档：行高64/名次宽30/前三primary/副字13/
+    // 菜单宽232；默认 false 车机原值72/44/tertiary/14/300不变
+    phoneCompact: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var addToPlaylistOpen by remember { mutableStateOf(false) }
@@ -717,7 +750,13 @@ fun SongRow(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
+            .heightIn(
+                min = if (phoneCompact) {
+                    Contract.PHONE_SONG_ROW_MIN_HEIGHT_DP.dp
+                } else {
+                    Contract.SONG_ROW_MIN_HEIGHT_DP.dp
+                },
+            )
             .alpha(if (unavailable) 0.45f else 1f),
         colors = ListItemDefaults.segmentedColors(
             // 当前行容器色过渡走 effects 轨（批3 B2，颜色不过冲）
@@ -768,7 +807,11 @@ fun SongRow(
                         style = MaterialTheme.typography.titleLargeEmphasized,
                         color = animateColorAsState(
                             targetValue = if (numberEmphasis) {
-                                MaterialTheme.colorScheme.tertiary
+                                if (phoneCompact) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.tertiary
+                                }
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -776,7 +819,13 @@ fun SongRow(
                             label = "songRowNumber",
                         ).value,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.width(44.dp),
+                        modifier = Modifier.width(
+                                if (phoneCompact) {
+                                    Contract.PHONE_RANK_NUMBER_WIDTH_DP.dp
+                                } else {
+                                    44.dp
+                                },
+                            ),
                     )
                     Spacer(Modifier.width(16.dp))
                 }
@@ -793,7 +842,14 @@ fun SongRow(
             {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (phoneCompact) {
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontSize =
+                                Contract.PHONE_SONG_ROW_SUBTITLE_SP.sp,
+                        )
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -826,7 +882,14 @@ fun SongRow(
                 if (song.duration > 0) {
                     Text(
                         formatTime(song.duration.toInt()),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = if (phoneCompact) {
+                            MaterialTheme.typography.bodyMedium.copy(
+                                fontSize =
+                                    Contract.PHONE_SONG_ROW_SUBTITLE_SP.sp,
+                            )
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     AnimatedVisibility(
@@ -872,6 +935,11 @@ fun SongRow(
                         CanvasDropdownMenu(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
+                            widthDp = if (phoneCompact) {
+                                Contract.PHONE_MENU_WIDTH_DP
+                            } else {
+                                Contract.MENU_WIDTH_DP
+                            },
                         ) {
                             if (onPlayNext != null) {
                                 CanvasMenuItem(
@@ -981,6 +1049,30 @@ fun HeroScrim(
                 ),
         )
     }
+}
+
+/**
+ * Hero 顶部渐变 scrim（批D 实机新增：手机 Hero edge-to-edge
+ * 顶状态栏，白色返回图标压浅色头图看不清）。顶部 scrim
+ * alpha 0.45 向下 96dp 渐隐，浅/深色头图同保白图标与状态栏
+ * 白字可读；仅手机 Hero 调用，车机 Hero 不变。
+ */
+@Composable
+fun HeroTopScrim(modifier: Modifier = Modifier) {
+    val scrim = MaterialTheme.colorScheme.scrim
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(Contract.PHONE_LYRIC_HEADER_EXCLUDE_DP.dp)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        scrim.copy(alpha = 0.45f),
+                        Color.Transparent,
+                    ),
+                ),
+            ),
+    )
 }
 
 /**

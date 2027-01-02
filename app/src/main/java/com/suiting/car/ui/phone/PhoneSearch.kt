@@ -5,29 +5,27 @@
 
 package com.suiting.car.ui.phone
 
+import com.suiting.car.data.loadFailureText
+
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,9 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.data.SearchHistoryStore
@@ -61,14 +57,16 @@ import com.suiting.car.kugou.api.ContentApi
 import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.CanvasSearchBar
+import com.suiting.car.ui.CardPlayButton
+import com.suiting.car.ui.SearchGeneration
 import com.suiting.car.ui.Contract
-import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.EmptyState
 import com.suiting.car.ui.ErrorState
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.SongRow
 import com.suiting.car.ui.animatedItemModifier
 import com.suiting.car.ui.directPlayPlaylist
+import com.suiting.car.ui.searchNeedsRestore
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
@@ -96,6 +94,18 @@ private enum class PhoneSearchTab(val label: String) {
 }
 
 /** 搜索内容态判定（纯函数单测）：建议>搜索中>错误>结果>初始。 */
+/**
+ * 搜索态返回判定（批C 中11，纯函数单测）：已搜/联想/已输入
+ * 任一成立，返回先回初始态（清词/结果/联想），不直接回
+ * 首页 tab；初始态返回才交壳层回首页。
+ */
+internal fun phoneSearchBackToInitial(
+    searchedKeyword: String,
+    hasSuggestions: Boolean,
+    query: String,
+): Boolean = searchedKeyword.isNotEmpty() || hasSuggestions ||
+    query.isNotBlank()
+
 internal fun phoneSearchState(
     hasSuggestions: Boolean,
     searching: Boolean,
@@ -128,6 +138,11 @@ internal fun PhoneSearchPage(
     }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchedKeyword by rememberSaveable { mutableStateOf("") }
+    // 批B 中7：结果所属词（remember 与结果同生命周期），
+    // 恢复后与 saveable 已搜词不一致即自动重拉，不呈假空
+    var resultsForKeyword by remember { mutableStateOf("") }
+    // 批C 中7：搜索世代号（双端共用），旧响应不覆盖新结果
+    val searchGeneration = remember { SearchGeneration() }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var songs by remember { mutableStateOf<List<SongInfo>>(emptyList()) }
@@ -151,76 +166,133 @@ internal fun PhoneSearchPage(
         }
         query = keyword
         searchedKeyword = keyword
+        resultsForKeyword = keyword
         suggestions = emptyList()
         history = historyStore.add(keyword)
         searching = true
         searchError = null
+        // 批C 中7：领新世代，旧搜索响应回来整段丢弃
+        val generation = searchGeneration.next()
         scope.launch {
             val client = engine.kgClientRef
             fun fail(code: String?) {
                 searchError = if (code != null) {
                     "搜索失败 错误码 $code"
                 } else {
-                    "搜索失败，检查网络后重试"
+                    loadFailureText("搜索")
                 }
                 onNotice(searchError!!)
             }
             when (targetTab) {
-                PhoneSearchTab.Song -> when (val r = runCatching {
-                    ContentApi.searchSongs(client, keyword)
-                }.getOrNull()) {
-                    is KgApiResult.Success -> {
-                        songs = r.value
-                        if (songs.isEmpty()) {
-                            onNotice("没有找到「$keyword」")
-                        }
+                PhoneSearchTab.Song -> {
+                    val r = runCatching {
+                        ContentApi.searchSongs(client, keyword)
+                    }.getOrNull()
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
                     }
-                    is KgApiResult.Failure ->
-                        fail("${r.errorCode ?: r.status}")
-                    null -> fail(null)
+                    when (r) {
+                        is KgApiResult.Success -> {
+                            songs = r.value
+                            if (songs.isEmpty()) {
+                                onNotice("没有找到「$keyword」")
+                            }
+                        }
+                        is KgApiResult.Failure ->
+                            fail("${r.errorCode ?: r.status}")
+                        null -> fail(null)
+                    }
                 }
-                PhoneSearchTab.Playlist -> when (val r = runCatching {
-                    ContentApi.searchPlaylists(client, keyword)
-                }.getOrNull()) {
-                    is KgApiResult.Success -> {
-                        playlists = r.value
-                        if (playlists.isEmpty()) {
-                            onNotice("没有找到歌单「$keyword」")
-                        }
+                PhoneSearchTab.Playlist -> {
+                    val r = runCatching {
+                        ContentApi.searchPlaylists(client, keyword)
+                    }.getOrNull()
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
                     }
-                    is KgApiResult.Failure ->
-                        fail("${r.errorCode ?: r.status}")
-                    null -> fail(null)
+                    when (r) {
+                        is KgApiResult.Success -> {
+                            playlists = r.value
+                            if (playlists.isEmpty()) {
+                                onNotice("没有找到歌单「$keyword」")
+                            }
+                        }
+                        is KgApiResult.Failure ->
+                            fail("${r.errorCode ?: r.status}")
+                        null -> fail(null)
+                    }
                 }
-                PhoneSearchTab.Album -> when (val r = runCatching {
-                    ContentApi.searchAlbums(client, keyword)
-                }.getOrNull()) {
-                    is KgApiResult.Success -> {
-                        albums = r.value
-                        if (albums.isEmpty()) {
-                            onNotice("没有找到专辑「$keyword」")
-                        }
+                PhoneSearchTab.Album -> {
+                    val r = runCatching {
+                        ContentApi.searchAlbums(client, keyword)
+                    }.getOrNull()
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
                     }
-                    is KgApiResult.Failure ->
-                        fail("${r.errorCode ?: r.status}")
-                    null -> fail(null)
+                    when (r) {
+                        is KgApiResult.Success -> {
+                            albums = r.value
+                            if (albums.isEmpty()) {
+                                onNotice("没有找到专辑「$keyword」")
+                            }
+                        }
+                        is KgApiResult.Failure ->
+                            fail("${r.errorCode ?: r.status}")
+                        null -> fail(null)
+                    }
                 }
-                PhoneSearchTab.Artist -> when (val r = runCatching {
-                    ContentApi.searchArtists(client, keyword)
-                }.getOrNull()) {
-                    is KgApiResult.Success -> {
-                        artists = r.value
-                        if (artists.isEmpty()) {
-                            onNotice("没有找到歌手「$keyword」")
-                        }
+                PhoneSearchTab.Artist -> {
+                    val r = runCatching {
+                        ContentApi.searchArtists(client, keyword)
+                    }.getOrNull()
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
                     }
-                    is KgApiResult.Failure ->
-                        fail("${r.errorCode ?: r.status}")
-                    null -> fail(null)
+                    when (r) {
+                        is KgApiResult.Success -> {
+                            artists = r.value
+                            if (artists.isEmpty()) {
+                                onNotice("没有找到歌手「$keyword」")
+                            }
+                        }
+                        is KgApiResult.Failure ->
+                            fail("${r.errorCode ?: r.status}")
+                        null -> fail(null)
+                    }
                 }
             }
-            searching = false
+            if (searchGeneration.accepts(generation)) {
+                searching = false
+            }
         }
+    }
+
+    // 回初始态（批C 中11 搜索态返回/清词共用）：作废在途
+    // 响应，清已搜词/结果/错误/联想，历史+热搜初始态呈现
+    fun resetToInitial() {
+        searchGeneration.invalidate()
+        query = ""
+        searchedKeyword = ""
+        resultsForKeyword = ""
+        suggestions = emptyList()
+        searchError = null
+        searching = false
+        songs = emptyList()
+        playlists = emptyList()
+        albums = emptyList()
+        artists = emptyList()
+    }
+
+    // 批C 中11：搜索态返回先回初始，初始态返回交壳层回首页
+    // （内层后注册，dispatcher 先派发到这里）
+    BackHandler(
+        enabled = phoneSearchBackToInitial(
+            searchedKeyword = searchedKeyword,
+            hasSuggestions = suggestions.isNotEmpty(),
+            query = query,
+        ),
+    ) {
+        resetToInitial()
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -240,6 +312,11 @@ internal fun PhoneSearchPage(
     }
 
     LaunchedEffect(Unit) {
+        // 批B 中7 恢复重拉：已搜词恢复而结果已丢时自动重搜
+        //（选结果随恢复，不清已搜词回初始）
+        if (searchNeedsRestore(searchedKeyword, resultsForKeyword)) {
+            doSearch(searchedKeyword, tab)
+        }
         val r = runCatching {
             ContentApi.searchHotKeywords(engine.kgClientRef)
         }.getOrNull()
@@ -274,16 +351,10 @@ internal fun PhoneSearchPage(
                 value = query,
                 onValueChange = { text ->
                     query = text
-                    // 清词回初始态（车机已修口径）
+                    // 清词回初始态（车机已修口径，批C 起与
+                    // 返回回初始共用 resetToInitial 并作废在途）
                     if (text.isBlank()) {
-                        searchedKeyword = ""
-                        suggestions = emptyList()
-                        searchError = null
-                        searching = false
-                        songs = emptyList()
-                        playlists = emptyList()
-                        albums = emptyList()
-                        artists = emptyList()
+                        resetToInitial()
                     }
                 },
                 onSearch = { doSearch(it) },
@@ -352,12 +423,14 @@ internal fun PhoneSearchPage(
                 }
             }
             "searching" -> LoadingState(
+                phoneLayout = true,
                 "正在搜索…",
                 Modifier
                     .weight(1f)
                     .fillMaxWidth(),
             )
             "error" -> ErrorState(
+                phoneLayout = true,
                 searchError ?: "搜索失败",
                 Modifier
                     .weight(1f)
@@ -479,6 +552,7 @@ private fun PhoneSearchInitial(
         if (history.isEmpty() && hotKeywords.isEmpty()) {
             item(key = "phone-search-initial-empty") {
                 EmptyState(
+                    phoneLayout = true,
                     "输入关键词搜索酷狗曲库，或点语音说出歌名",
                     modifier = animatedItemModifier(),
                     icon = Symbols.Material.Rounded.Filled.Search,
@@ -504,7 +578,6 @@ private fun PhoneSearchResults(
     val scope = rememberCoroutineScope()
     val openRoute = LocalPhoneOpenRoute.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val coverDp = phonePlaylistCoverDp(maxWidth.value)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -518,6 +591,7 @@ private fun PhoneSearchResults(
                     if (songs.isEmpty()) {
                         item(key = "phone-search-songs-empty") {
                             EmptyState(
+                                phoneLayout = true,
                                 "没有找到「$keyword」",
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
@@ -533,6 +607,7 @@ private fun PhoneSearchResults(
                             },
                         ) { index, song ->
                             SongRow(
+                                phoneCompact = true,
                                 modifier = animatedItemModifier(),
                                 groupIndex = index,
                                 groupCount = songs.size,
@@ -541,7 +616,13 @@ private fun PhoneSearchResults(
                                     song.hash == currentHash,
                                 isPlaying = isPlaying,
                                 onClick = {
-                                    engine.playQueue(songs, index)
+                                    engine.playQueue(
+                                        songs, index,
+                                        source = com.suiting.car
+                                            .player.QueueSource(
+                                                "播放自搜索", keyword,
+                                            ),
+                                    )
                                     onNotice("正在加载「${song.name}」")
                                 },
                                 onPlayNext = {
@@ -572,6 +653,7 @@ private fun PhoneSearchResults(
                     if (playlists.isEmpty()) {
                         item(key = "phone-search-playlists-empty") {
                             EmptyState(
+                                phoneLayout = true,
                                 "没有找到歌单「$keyword」",
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
@@ -580,31 +662,30 @@ private fun PhoneSearchResults(
                         }
                     } else {
                         items(
-                            playlists.chunked(2),
-                            key = { row ->
-                                row.joinToString("-") {
-                                    it.id.ifEmpty { it.title }
-                                }
-                            },
-                        ) { rowPlaylists ->
-                            Row(
+                            playlists,
+                            key = { it.id.ifEmpty { it.title } },
+                        ) { playlist ->
+                            PhoneMediaRow(
+                                title = playlist.title,
+                                subtitle = listOfNotNull(
+                                    playlist.songCount
+                                        ?.takeIf { it > 0 }
+                                        ?.let { "$it 首" },
+                                    playlist.subtitleWithPlayCount()
+                                        .takeIf { it.isNotEmpty() },
+                                ).joinToString(" · ")
+                                    .ifEmpty { null },
+                                coverUrl = playlist.coverUrl,
+                                onClick = {
+                                    openRoute(playlistRoute(playlist))
+                                },
                                 modifier = animatedItemModifier()
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(
-                                        Contract.PHONE_GRID_GAP_DP.dp,
-                                    ),
-                            ) {
-                                rowPlaylists.forEach { playlist ->
-                                    PhonePlaylistCard(
-                                        playlist = playlist,
-                                        coverDp = coverDp,
-                                        onOpen = {
-                                            openRoute(
-                                                playlistRoute(playlist),
-                                            )
-                                        },
-                                        onDirectPlay = {
+                                    .padding(vertical = 4.dp),
+                                trailing = {
+                                    CardPlayButton(
+                                        description =
+                                            "播放${playlist.title}",
+                                        onClick = {
                                             scope.launch {
                                                 directPlayPlaylist(
                                                     engine, playlist,
@@ -612,13 +693,11 @@ private fun PhoneSearchResults(
                                                 )
                                             }
                                         },
-                                        modifier = Modifier.weight(1f),
+                                        sizeDp = Contract
+                                            .PHONE_CARD_PLAY_BUTTON_DP,
                                     )
-                                }
-                                repeat(2 - rowPlaylists.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                 }
@@ -626,6 +705,7 @@ private fun PhoneSearchResults(
                     if (albums.isEmpty()) {
                         item(key = "phone-search-albums-empty") {
                             EmptyState(
+                                phoneLayout = true,
                                 "没有找到专辑「$keyword」",
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
@@ -634,89 +714,35 @@ private fun PhoneSearchResults(
                         }
                     } else {
                         items(
-                            albums.chunked(2),
-                            key = { row ->
-                                row.joinToString("-") {
-                                    it.albumId.ifEmpty { it.albumName }
-                                }
+                            albums,
+                            key = {
+                                it.albumId.ifEmpty { it.albumName }
                             },
-                        ) { rowAlbums ->
-                            Row(
-                                modifier = animatedItemModifier()
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(
-                                        Contract.PHONE_GRID_GAP_DP.dp,
-                                    ),
-                            ) {
-                                rowAlbums.forEach { album ->
-                                    Column(
-                                        Modifier
-                                            .weight(1f)
-                                            .clickable {
-                                                openRoute(
-                                                    albumRoute(
-                                                        album.albumId,
-                                                        album.albumName,
-                                                        album.coverUrl,
-                                                        album.artistName,
-                                                    ),
-                                                )
-                                            },
-                                    ) {
-                                        CoverImage(
-                                            url = album.coverUrl,
-                                            contentDescription =
-                                                album.albumName,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(coverDp.dp)
-                                                .clip(
-                                                    RoundedCornerShape(
-                                                        Contract
-                                                            .SHAPE_LARGE_INCREASED_DP
-                                                            .dp,
-                                                    ),
-                                                ),
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
+                        ) { album ->
+                            PhoneMediaRow(
+                                title = album.albumName,
+                                subtitle = listOfNotNull(
+                                    album.artistName
+                                        .takeIf { it.isNotEmpty() },
+                                    album.songCount
+                                        .takeIf { it > 0 }
+                                        ?.let { "$it 首" },
+                                ).joinToString(" · ")
+                                    .ifEmpty { null },
+                                coverUrl = album.coverUrl,
+                                onClick = {
+                                    openRoute(
+                                        albumRoute(
+                                            album.albumId,
                                             album.albumName,
-                                            style = MaterialTheme.typography
-                                                .titleMediumEmphasized
-                                                .copy(
-                                                    fontWeight =
-                                                        FontWeight.SemiBold,
-                                                ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val subtitle = listOfNotNull(
-                                            album.artistName
-                                                .takeIf { it.isNotEmpty() },
-                                            album.songCount
-                                                .takeIf { it > 0 }
-                                                ?.let { "$it 首" },
-                                        ).joinToString(" · ")
-                                        if (subtitle.isNotEmpty()) {
-                                            Text(
-                                                subtitle,
-                                                style = MaterialTheme
-                                                    .typography.bodyMedium,
-                                                color = MaterialTheme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow =
-                                                    TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                                repeat(2 - rowAlbums.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
+                                            album.coverUrl,
+                                            album.artistName,
+                                        ),
+                                    )
+                                },
+                                modifier = animatedItemModifier()
+                                    .padding(vertical = 4.dp),
+                            )
                         }
                     }
                 }
@@ -724,6 +750,7 @@ private fun PhoneSearchResults(
                     if (artists.isEmpty()) {
                         item(key = "phone-search-artists-empty") {
                             EmptyState(
+                                phoneLayout = true,
                                 "没有找到歌手「$keyword」",
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded

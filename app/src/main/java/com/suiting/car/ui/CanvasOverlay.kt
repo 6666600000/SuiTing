@@ -596,12 +596,14 @@ private fun OverlayEntry(
 fun CanvasDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    // 批D 附录：手机歌曲菜单宽232，默认300车机不变
+    widthDp: Int = Contract.MENU_WIDTH_DP,
     content: @Composable () -> Unit,
 ) {
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.width(Contract.MENU_WIDTH_DP.dp),
+        modifier = Modifier.width(widthDp.dp),
         shape = RoundedCornerShape(Contract.MENU_CORNER_DP.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         content = { content() },
@@ -625,6 +627,8 @@ fun CanvasSearchBar(
     modifier: Modifier = Modifier,
     onVoiceClick: (() -> Unit)? = null,
     autoFocus: Boolean = false,
+    // 批D 中5：手机设置搜索框高48，默认56车机/搜索页不变
+    heightDp: Int = Contract.SEARCH_BAR_HEIGHT_DP,
 ) {
     val searchBarState = rememberSearchBarState()
     val textFieldState = rememberTextFieldState(value)
@@ -724,7 +728,7 @@ fun CanvasSearchBar(
             )
         },
         modifier = modifier
-            .height(Contract.SEARCH_BAR_HEIGHT_DP.dp)
+            .height(heightDp.dp)
             .focusRequester(focusRequester),
     )
 }

@@ -8,6 +8,8 @@
 // S-16：关键词/结果页签 rememberSaveable。
 package com.suiting.car.ui
 
+import com.suiting.car.data.loadFailureText
+
 import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
@@ -30,7 +32,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,8 +50,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -58,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,7 +73,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.data.SearchHistoryStore
@@ -89,6 +86,41 @@ import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * 搜索恢复一致性判定（批B 中7，纯函数单测，双端共用）：
+ * query/searchedKeyword rememberSaveable、结果 remember，
+ * 进程恢复/切目的地回来后已搜词在而结果不在——呈「没有找到」
+ * 假空。选「结果随恢复」：恢复时已搜词与结果所属词不一致
+ * 即自动重拉该词（当前页签），不回初始态丢已搜词。
+ * 竞态世代号见下方 SearchGeneration（批C 中7）。
+ */
+internal fun searchNeedsRestore(
+    searchedKeyword: String,
+    resultsForKeyword: String,
+): Boolean = searchedKeyword.isNotEmpty() &&
+    searchedKeyword != resultsForKeyword
+
+/**
+ * 搜索世代号（批C 中7 竞态，双端共用）：每次 doSearch 领
+ * 新世代，响应回来先验世代——旧响应（先发后到）不许覆盖
+ * 新结果/错误/loading/提示；清词/回初始 invalidate 使在途
+ * 响应全部作废。纯逻辑单测覆盖。
+ */
+internal class SearchGeneration {
+    private var current = 0
+
+    /** 领新世代（新搜索发出时调用），旧世代响应随即作废。 */
+    fun next(): Int = ++current
+
+    /** 作废全部在途响应（清词/返回初始态时调用）。 */
+    fun invalidate() {
+        current++
+    }
+
+    /** 该世代响应是否仍可落状态（只有最新世代可以）。 */
+    fun accepts(generation: Int): Boolean = generation == current
+}
 
 private enum class SearchTab(val label: String) {
     Song("单曲"),
@@ -113,6 +145,11 @@ fun SearchPage(
     var hotCategories by remember { mutableStateOf<List<SearchHotCategory>>(emptyList()) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchedKeyword by rememberSaveable { mutableStateOf("") }
+    // 批B 中7：结果所属词（remember 与结果同生命周期），
+    // 恢复后与 saveable 已搜词不一致即自动重拉，不呈假空
+    var resultsForKeyword by remember { mutableStateOf("") }
+    // 批C 中7：搜索世代号，旧响应不覆盖新结果
+    val searchGeneration = remember { SearchGeneration() }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var songs by remember { mutableStateOf<List<SongInfo>>(emptyList()) }
@@ -130,17 +167,24 @@ fun SearchPage(
         }
         query = keyword
         searchedKeyword = keyword
+        resultsForKeyword = keyword
         suggestions = emptyList()
         history = historyStore.add(keyword)
         searching = true
         searchError = null
+        val generation = searchGeneration.next()
         scope.launch {
             val client = engine.kgClientRef
             when (targetTab) {
                 SearchTab.Song -> {
-                    when (val r = runCatching {
+                    val r = runCatching {
                         ContentApi.searchSongs(client, keyword)
-                    }.getOrNull()) {
+                    }.getOrNull()
+                    // 批C 中7：旧世代响应整段丢弃
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
+                    }
+                    when (r) {
                         is KgApiResult.Success -> {
                             songs = r.value
                             if (songs.isEmpty()) onNotice("没有找到「$keyword」")
@@ -150,15 +194,20 @@ fun SearchPage(
                             onNotice(searchError!!)
                         }
                         null -> {
-                            searchError = "搜索失败，检查网络后重试"
+                            searchError = loadFailureText("搜索")
                             onNotice(searchError!!)
                         }
                     }
                 }
                 SearchTab.Playlist -> {
-                    when (val r = runCatching {
+                    val r = runCatching {
                         ContentApi.searchPlaylists(client, keyword)
-                    }.getOrNull()) {
+                    }.getOrNull()
+                    // 批C 中7：旧世代响应整段丢弃
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
+                    }
+                    when (r) {
                         is KgApiResult.Success -> {
                             playlists = r.value
                             if (playlists.isEmpty()) onNotice("没有找到歌单「$keyword」")
@@ -168,15 +217,20 @@ fun SearchPage(
                             onNotice(searchError!!)
                         }
                         null -> {
-                            searchError = "搜索失败，检查网络后重试"
+                            searchError = loadFailureText("搜索")
                             onNotice(searchError!!)
                         }
                     }
                 }
                 SearchTab.Album -> {
-                    when (val r = runCatching {
+                    val r = runCatching {
                         ContentApi.searchAlbums(client, keyword)
-                    }.getOrNull()) {
+                    }.getOrNull()
+                    // 批C 中7：旧世代响应整段丢弃
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
+                    }
+                    when (r) {
                         is KgApiResult.Success -> {
                             albums = r.value
                             if (albums.isEmpty()) onNotice("没有找到专辑「$keyword」")
@@ -186,15 +240,20 @@ fun SearchPage(
                             onNotice(searchError!!)
                         }
                         null -> {
-                            searchError = "搜索失败，检查网络后重试"
+                            searchError = loadFailureText("搜索")
                             onNotice(searchError!!)
                         }
                     }
                 }
                 SearchTab.Artist -> {
-                    when (val r = runCatching {
+                    val r = runCatching {
                         ContentApi.searchArtists(client, keyword)
-                    }.getOrNull()) {
+                    }.getOrNull()
+                    // 批C 中7：旧世代响应整段丢弃
+                    if (!searchGeneration.accepts(generation)) {
+                        return@launch
+                    }
+                    when (r) {
                         is KgApiResult.Success -> {
                             artists = r.value
                             if (artists.isEmpty()) onNotice("没有找到歌手「$keyword」")
@@ -204,13 +263,15 @@ fun SearchPage(
                             onNotice(searchError!!)
                         }
                         null -> {
-                            searchError = "搜索失败，检查网络后重试"
+                            searchError = loadFailureText("搜索")
                             onNotice(searchError!!)
                         }
                     }
                 }
             }
-            searching = false
+            if (searchGeneration.accepts(generation)) {
+                searching = false
+            }
         }
     }
 
@@ -231,6 +292,10 @@ fun SearchPage(
     }
 
     LaunchedEffect(Unit) {
+        // 批B 中7 恢复重拉：已搜词恢复而结果已丢时自动重搜
+        if (searchNeedsRestore(searchedKeyword, resultsForKeyword)) {
+            doSearch(searchedKeyword, tab)
+        }
         val r = runCatching {
             ContentApi.searchHotKeywords(engine.kgClientRef)
         }.getOrNull()
@@ -272,7 +337,10 @@ fun SearchPage(
                     // 清除搜索词回搜索首页：清已搜词/结果/错误/联想，
                     // 内容态只剩历史+热搜（旧实现只改 query，结果残留）
                     if (text.isBlank()) {
+                        // 批C 中7：清词作废在途响应，旧结果不复活
+                        searchGeneration.invalidate()
                         searchedKeyword = ""
+                        resultsForKeyword = ""
                         suggestions = emptyList()
                         searchError = null
                         searching = false

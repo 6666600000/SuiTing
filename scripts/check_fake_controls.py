@@ -15,6 +15,15 @@
 - chevron 假 affordance：SettingsRow showChevron = true 无 onClick；
 - 未标注 TODO/FIXME（大小写不敏感）；占位文案无批次号；
   strings.xml 占位文案同样拦。
+批F 补强：
+- 占位语义字符串扩到任意字符串字面量（不只 Text）：只弹提示的
+  占位 handler（onClick = { notice("敬请期待") } 类）同样拦，
+  合法形态仍须 PLACEHOLDER(批N) 标注 + 可见批次文案；
+- 只读假开关计数锁：Switch/Checkbox onCheckedChange=null、
+  RadioButton onClick=null 现 0 处，新增即红（只读展示开关须
+  先登记理由改计数，防假开关冒充可操作；行点击切换的官方
+  只读形态登记后放行）。乐观成功静态不可判（须知接口结果），
+  登记局限不硬扫。
 占位合法形态（同处标注）：占位处注释 PLACEHOLDER(批N)，且同文件界面文案
 Text("...批N...") 明示同一批次号（死分支 if (false) 内的文案不算可见）。
 
@@ -234,8 +243,10 @@ def scan(root):
             if re.search(r"\b(?i:todo|fixme)\b", line_text):
                 if not (PLACEHOLDER_RE.search(line_text) and exempt(i)):
                     fail.append(f"{rel}:{i} unmarked TODO/FIXME")
+        # 批F：占位语义字符串任意字面量（Text/notice/Toast 同拦，
+        # 只弹提示占位 handler 不再漏网）；注释已剥离不误伤说明。
         for m in re.finditer(
-            r'Text\(\s*"[^"]*(占位|TODO|待实现|敬请期待|即将推出|功能开发中|暂未开放)[^"]*"',
+            r'"[^"\n]*(占位|TODO|待实现|敬请期待|即将推出|功能开发中|暂未开放|施工中)[^"\n]*"',
             code_str,
         ):
             line = line_of(m.start())
@@ -243,6 +254,20 @@ def scan(root):
             if not (batch and exempt(line)):
                 fail.append(
                     f"{rel}:{line} placeholder text without batch label + annotation")
+
+        # 批F：只读假开关计数锁（现 0 处；新增须登记理由改计数）
+        for pattern, label in (
+            (r"\b(?:Switch|Checkbox)\s*\((?:[^()]|\([^()]*\))*?"
+             r"\bonCheckedChange\s*=\s*null\b",
+             "read-only Switch/Checkbox null handler (假开关计数锁 0)"),
+            (r"\bRadioButton\s*\((?:[^()]|\([^()]*\))*?"
+             r"\bonClick\s*=\s*null\b",
+             "read-only RadioButton null handler (假开关计数锁 0)"),
+        ):
+            for m in re.finditer(pattern, code):
+                line = line_of(m.start())
+                if not exempt(line):
+                    fail.append(f"{rel}:{line} {label}")
 
     # strings.xml 占位文案不许绕过
     res = root / "app/src/main/res"
@@ -274,6 +299,10 @@ SELF_TEST_CASES = {
     "unit semicolon lambda": "Button(onClick = { Unit; }) { Text(\"x\") }",
     "enabled false or false": "Button(onClick = { go() }, enabled = false || false) { Text(\"x\") }",
     "empty drag gestures": "Box(Modifier.pointerInput(Unit) { detectHorizontalDragGestures {} })",
+    "notice-only placeholder": "Button(onClick = { notice(\"敬请期待\") }) { Text(\"x\") }",
+    "read-only switch": "Switch(checked = on, onCheckedChange = null)",
+    "read-only checkbox": "Checkbox(checked = on, onCheckedChange = null)",
+    "read-only radio": "RadioButton(selected = on, onClick = null)",
     "dead branch placeholder": (
         "if (false) { Text(\"批9\") }\n"
         "// PLACEHOLDER(批9)\nButton(onClick = {}) { Text(\"x\") }"),
@@ -281,7 +310,7 @@ SELF_TEST_CASES = {
 CLEAN_CASE = (
     "Button(onClick = { go() }) { Text(\"播放\") }\n"
     "SettingsRow(title = \"x\", showChevron = true, onClick = { go() })\n"
-    "Switch(checked = on, onCheckedChange = null)\n"
+    "Switch(checked = on, onCheckedChange = { go() })\n"
 )
 
 

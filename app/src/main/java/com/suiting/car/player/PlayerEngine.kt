@@ -75,6 +75,17 @@ enum class LyricStatus { Idle, Loading, Ready, None, Error }
 /** EQ 应用结果：提示按真实结果报，不乐观报已开。 */
 enum class EqApplyResult { Applied, PendingSession, Failed }
 
+/**
+ * 队列来源（批D 低3 最小状态）：播放页头「播放自歌单/来源名」
+ * 用；kindLabel 如「播放自歌单/播放自专辑/播放自排行榜」，
+ * name 为来源名。未知来源（恢复快照/未接线入口）为 null，
+ * 页头诚实回「正在播放/专辑名」，不编造来源。
+ */
+data class QueueSource(
+    val kindLabel: String,
+    val name: String,
+)
+
 data class PlayerUiState(
     val queue: List<SongInfo> = emptyList(),
     /** 与 queue 平行的队列实例唯一标识（同曲重复入队也各异，列表 key 稳定不含 index）。 */
@@ -101,6 +112,8 @@ data class PlayerUiState(
     val lyricStatus: LyricStatus = LyricStatus.Idle,
     val lyricError: String? = null,
     val error: String? = null,
+    /** 队列来源（批D 低3），null=未知。 */
+    val queueSource: QueueSource? = null,
 ) {
     val current: SongInfo? get() = queue.getOrNull(currentIndex)
 }
@@ -343,8 +356,14 @@ class PlayerEngine(
 
     // ---------------------------------------------------------------- 队列/控制
 
-    fun playQueue(songs: List<SongInfo>, startIndex: Int) =
-        loadQueue(songs, startIndex, 0L, startPlaying = true)
+    fun playQueue(
+        songs: List<SongInfo>,
+        startIndex: Int,
+        source: QueueSource? = null,
+    ) = loadQueue(
+        songs, startIndex, 0L,
+        startPlaying = true, source = source,
+    )
 
     /**
      * 装载队列（启动恢复用）：startPlaying=false 只预载不播
@@ -355,6 +374,7 @@ class PlayerEngine(
         startIndex: Int,
         positionMs: Long,
         startPlaying: Boolean,
+        source: QueueSource? = null,
     ) {
         // C-M10：空 hash 曲目不可取流，装队即滤（同 playNext 口径），
         // 起始下标按过滤后位置重映射，不指向错曲
@@ -387,6 +407,7 @@ class PlayerEngine(
                 isBuffering = false,
                 lyricLines = emptyList(), lyricStatus = LyricStatus.Idle,
                 lyricError = null,
+                queueSource = source,
             )
         }
         player.setMediaItems(items, index, positionMs.coerceAtLeast(0L))
@@ -552,9 +573,19 @@ class PlayerEngine(
                 lyricStatus = LyricStatus.Idle,
                 lyricError = null,
                 error = null,
+                queueSource = null,
             )
         }
         libraryStore.saveQueue(emptyList(), -1, 0L)
+        // 批E 中10：清 MediaSession 残留——停前台服务撤通知/媒体卡
+        // （session 对象保留复用，下次开播 ensureServiceStarted 重挂），
+        // EAS 快照清旧曲标题/歌词。批D QueueSource 已清来源不回退。
+        runCatching {
+            appContext.stopService(
+                Intent(appContext, PlaybackService::class.java),
+            )
+        }
+        CarBridge.clearNowPlaying()
     }
 
     fun togglePlay() {
@@ -920,7 +951,8 @@ class PlayerEngine(
         playUrl?.requiresAlbumPurchase == true -> "该歌曲需要购买专辑"
         result is KgApiResult.Failure && result.errorCode != null ->
             "取流失败 错误码 ${result.errorCode}"
-        else -> "取流失败，请稍后重试"
+        // 批E 离线感知：无错误码时区分无网络/服务端
+        else -> com.suiting.car.data.loadFailureText("取流")
     }
 
     /**

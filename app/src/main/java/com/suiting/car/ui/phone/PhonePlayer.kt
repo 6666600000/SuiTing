@@ -36,6 +36,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -50,7 +51,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +67,7 @@ import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.PlayMode
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.player.PlayerUiState
+import com.suiting.car.player.QueueSource
 import com.suiting.car.ui.CanvasDropdownMenu
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
@@ -134,6 +135,22 @@ internal fun phoneCoverPagerDecision(
     else -> PhoneCoverPagerDecision.Stay
 }
 
+/**
+ * 播放页头来源文案（批D 低3，纯函数单测）：有队列来源
+ * 「播放自歌单/来源名」；来源不明诚实「正在播放/专辑名」
+ * （专辑空退歌手），不编造来源。
+ */
+internal fun phonePlayerHeaderTexts(
+    source: QueueSource?,
+    albumName: String,
+    singer: String,
+): Pair<String, String> =
+    if (source != null && source.name.isNotBlank()) {
+        source.kindLabel to source.name
+    } else {
+        "正在播放" to albumName.ifEmpty { singer }
+    }
+
 @Composable
 internal fun PhonePlayerPage(
     engine: PlayerEngine,
@@ -143,7 +160,8 @@ internal fun PhonePlayerPage(
     onClose: () -> Unit,
 ) {
     val song = state.current ?: return
-    var showLyric by rememberSaveable { mutableStateOf(false) }
+    // 批C 中12：歌词子态瞬时 remember，关播放页重开不复活
+    var showLyric by remember { mutableStateOf(false) }
     // 返回键先关歌词页回播放页，再由壳层关播放页（D-P13）
     BackHandler(enabled = showLyric) { showLyric = false }
     if (showLyric) {
@@ -184,12 +202,8 @@ internal fun PhonePlayerPage(
             false
         }
     }
-    LaunchedEffect(state.error) {
-        state.error?.let {
-            onNotice(it)
-            engine.clearError()
-        }
-    }
+    // 播放错误由 PhoneShell 常驻层唯一消费（批B 中1 上提），
+    // 本页不再自消费防双弹
 
     // 邻位用引擎真实 prev/next（随机预抽/列表循环绕回），
     // 引擎邻位未刷新（-1）但队列有相邻曲时兜底相邻曲，
@@ -270,7 +284,8 @@ internal fun PhonePlayerPage(
             .safeDrawingPadding()
             .padding(bottom = Contract.PHONE_PAGE_MARGIN_DP.dp),
     ) {
-        // 页头（定稿 .player-bar 高 56）：收起 + 正在播放/专辑名
+        // 页头（定稿 .player-bar 高 56）：收起 + 播放自歌单/来源名
+        // （批D 低3，来源不明诚实回正在播放/专辑名）
         Row(
             Modifier
                 .fillMaxWidth()
@@ -295,13 +310,19 @@ internal fun PhonePlayerPage(
                 Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val (headerKicker, headerTitle) =
+                    phonePlayerHeaderTexts(
+                        state.queueSource,
+                        song.albumName,
+                        song.singer,
+                    )
                 Text(
-                    "正在播放",
+                    headerKicker,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    song.albumName.ifEmpty { song.singer },
+                    headerTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -490,6 +511,27 @@ internal fun PhonePlayerPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (state.isBuffering) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        "缓冲中…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(Modifier.height(16.dp))
             // 控制行（定稿 .controls space-between）：模式 48/
             // 上下首 56 tonal 圆/播放 80 形变（D-P12）
@@ -557,7 +599,14 @@ internal fun PhonePlayerPage(
                     ),
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    Crossfade(
+                    if (state.isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(
+                                Contract.PLAY_ICON_DP.dp,
+                            ),
+                            strokeWidth = 3.dp,
+                        )
+                    } else Crossfade(
                         targetState = state.isPlaying,
                         animationSpec = MaterialTheme.motionScheme
                             .fastEffectsSpec(),
@@ -659,6 +708,7 @@ internal fun PhonePlayerPage(
                     CanvasDropdownMenu(
                         expanded = qualityMenu,
                         onDismissRequest = { qualityMenu = false },
+                        widthDp = Contract.PHONE_MENU_WIDTH_DP,
                     ) {
                         QualityMenuItems(
                             current = state.quality,
@@ -709,6 +759,7 @@ internal fun PhonePlayerPage(
             engine = engine,
             onNotice = onNotice,
             onDismiss = { showQueue = false },
+            phoneLayout = true,
         )
     }
     if (showEqualizer) {

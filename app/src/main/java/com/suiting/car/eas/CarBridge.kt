@@ -412,6 +412,20 @@ object CarBridge {
         pushState()
     }
 
+    /**
+     * 清空当前曲快照（批E 中10 clearQueue）：EAS/HUD 不再残留旧曲
+     * 标题/歌词，停进度 ticker 并推一次空状态给媒体中心。
+     */
+    fun clearNowPlaying() {
+        clearPendingRequestPlay()
+        currentLyricHash = null
+        lastPushedLyricHash = null
+        forceLyricNextPush = false
+        EasNowPlaying.update { EasSnapshot() }
+        stopTicker()
+        pushState(forceLyric = true)
+    }
+
     /** 真实开播：补注册 + requestPlay 抢方控焦点（后台执行）。 */
     fun notifyPlayStarted() {
         if (!enabled) return

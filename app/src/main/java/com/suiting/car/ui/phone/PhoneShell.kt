@@ -3,6 +3,7 @@ package com.suiting.car.ui.phone
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -20,10 +22,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +59,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
@@ -86,8 +97,9 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
  * （官方 compact/medium 界 600；手机横屏落车机壳，登记
  * contract.json phoneDeviations）。判定集中 [isPhoneWidth] 一处。
  * 底栏官方 NavigationBar 五目的地（与车机 rail 同源 Destination，
- * 选中实心/未选描边同车机口径）；迷你条浮动卡为自创形态
- * （偏差 D-P1：高 64/边距 12/间隙 8/封面 48/底进度 3）。
+ * 选中实心/未选描边同车机口径）；迷你条批D裁定③定版A全宽
+ * 胶囊（偏差 D-P1 改写：边距12/高64不变、圆角32全圆角、
+ * 封面圆形48、进度沿底缘内侧弧线3，定稿原圆角20卡作废）。
  * 主题与车机同一 SuiTingTheme（种子/深色选择共用 prefs），
  * 手机深色跟随系统为设置默认值口径（批2 设置页已落地）。
  */
@@ -166,6 +178,57 @@ internal fun phoneContinuePlayText(
         "${phoneFormatPosition(positionMs)} 继续吗？"
 }
 
+/**
+ * 通知条消息（自查批A 中3，同车机 Shell A5 口径）：带自增 seq，
+ * 同文案连续触发也重启动画重弹，旧 String? 等值赋值不触发
+ * LaunchedEffect（连点下一首「已经是最后一首」只弹一次）。
+ */
+internal data class PhoneNotice(val text: String, val seq: Int)
+
+/** 下一条通知：seq 在上一条基础上自增（纯函数单测）。 */
+internal fun nextPhoneNotice(
+    previous: PhoneNotice?,
+    message: String,
+): PhoneNotice = PhoneNotice(message, (previous?.seq ?: 0) + 1)
+
+/**
+ * 播放错误上提判定（批B 中1，纯函数单测）：错误唯一消费点在
+ * PhoneShell 常驻层——列表/详情/登录/播放页任一界面都弹，
+ * 播放页不再自消费（防双弹）；无错误不弹。消费后引擎
+ * clearError 清空，同文案下一次失败重新置位照常再弹。
+ */
+internal fun phonePlaybackErrorNotice(error: String?): String? =
+    error?.takeIf { it.isNotEmpty() }
+
+/** 壳层返回动作（批C 中11，纯函数单测全层级）。 */
+internal enum class PhoneShellBackAction {
+    CloseLogin,
+    ClosePlayer,
+    PopRoute,
+    GoHome,
+    System,
+}
+
+/**
+ * 壳层返回层级判定（批C 中11）：登录 > 播放页 > 二级栈 >
+ * 非首页 tab 回首页 > 系统默认（退出）。内层状态（多选/
+ * 筛选/搜索态/扫码子态/歌词页/设置子页/弹窗抽屉菜单）
+ * 由各页后注册的 BackHandler/原生弹窗先行拦截——
+ * dispatcher 后注册先派发，壳层只兜底以上五档。
+ */
+internal fun phoneShellBackAction(
+    showLogin: Boolean,
+    showPlayer: Boolean,
+    routeDepth: Int,
+    isHomeDestination: Boolean,
+): PhoneShellBackAction = when {
+    showLogin -> PhoneShellBackAction.CloseLogin
+    showPlayer -> PhoneShellBackAction.ClosePlayer
+    routeDepth > 0 -> PhoneShellBackAction.PopRoute
+    !isHomeDestination -> PhoneShellBackAction.GoHome
+    else -> PhoneShellBackAction.System
+}
+
 @Composable
 fun PhoneShell(
     engine: PlayerEngine,
@@ -195,13 +258,32 @@ fun PhoneShell(
     val currentRoute = routeStack.lastOrNull()
         ?.let { ContentRoute.decode(it) }
     val playerState by engine.state.collectAsState()
+    // 批C 中12：SaveableStateHolder 上提壳层常驻——登录/播放
+    // 覆盖时二级页/tab 保存态不丢，pop 时 removeState 清单页
+    val routeStateHolder = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
-    var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) {
-        val message = notice ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        if (notice == message) notice = null
+    // 批A 中3：notice 带 seq，同文案重弹（同车机 A5 口径）
+    var notice by remember { mutableStateOf<PhoneNotice?>(null) }
+    fun postNotice(message: String) {
+        notice = nextPhoneNotice(notice, message)
     }
+    LaunchedEffect(notice) {
+        val current = notice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(current.text)
+        if (notice?.seq == current.seq) notice = null
+    }
+    // 批B 中1：播放错误上提常驻层唯一消费（旧唯一消费点在
+    // 播放页，列表点歌失败静默无反馈）；Snackbar 宿主在分支外，
+    // 登录/播放/二级页同弹一处，消费即清不重复弹
+    LaunchedEffect(playerState.error) {
+        phonePlaybackErrorNotice(playerState.error)?.let {
+            postNotice(it)
+            engine.clearError()
+        }
+    }
+    // 批A 底部 inset 统一策略（PhoneInsets）：底栏/迷你条/
+    // Snackbar/IME/登录页同口径读导航+键盘 inset
+    val bottomInsets = rememberPhoneBottomInsets()
     // 冷启继续播放（批5 收口自查 D3，D-P7 改写口径）：
     // 自动播放开=直接续播不弹窗；关=恢复队列暂停态 +
     // 居中弹窗确认（定稿 30），不用了清恢复态；无队列不弹。
@@ -252,21 +334,54 @@ fun PhoneShell(
             account.refreshAll()
         }
     }
-    // 返回键优先级：登录页 > 播放页 > 二级页栈 > 系统默认（退出）
-    BackHandler(enabled = showLogin) { showLogin = false }
-    BackHandler(enabled = !showLogin && showPlayer) {
-        showPlayer = false
-    }
-    BackHandler(
-        enabled = !showLogin && !showPlayer &&
-            routeStack.isNotEmpty(),
-    ) {
+    // 批C 中12：pop 同步清该页 SaveableState（旧实现无
+    // removeState，pop 后状态永驻 holder 泄漏且重进复活）
+    fun popRoute() {
+        val top = routeStack.lastOrNull() ?: return
+        routeStateHolder.removeState(
+            phoneRouteStateKey(routeStack.size, top),
+        )
         routeStack = phoneRoutePop(routeStack)
+    }
+    // 批C 中15：登录身份变化（登录/登出/换号）整清详情
+    // 缓存，游客与账号数据不串；首次组合不清（进程新启为空）
+    val cacheIdentity = phoneDetailCacheIdentity(
+        account.isLoggedIn,
+        account.session.userid,
+    )
+    var lastCacheIdentity by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(cacheIdentity) {
+        val previous = lastCacheIdentity
+        if (previous != null && previous != cacheIdentity) {
+            PhoneDetailCache.clear()
+        }
+        lastCacheIdentity = cacheIdentity
+    }
+    // 返回键层级（批C 中11）：壳层五档判定单 handler 分派，
+    // 内层状态 handler 后注册先拦截（多选/筛选/搜索/扫码/
+    // 歌词/设置子页），弹窗抽屉菜单走原生返回关闭
+    val shellBackAction = phoneShellBackAction(
+        showLogin = showLogin,
+        showPlayer = showPlayer,
+        routeDepth = routeStack.size,
+        isHomeDestination = destination == Destination.Home,
+    )
+    BackHandler(
+        enabled = shellBackAction != PhoneShellBackAction.System,
+    ) {
+        when (shellBackAction) {
+            PhoneShellBackAction.CloseLogin -> showLogin = false
+            PhoneShellBackAction.ClosePlayer -> showPlayer = false
+            PhoneShellBackAction.PopRoute -> popRoute()
+            PhoneShellBackAction.GoHome ->
+                destinationName = Destination.Home.name
+            PhoneShellBackAction.System -> Unit
+        }
     }
 
     CompositionLocalProvider(
         LocalAccount provides account,
-        LocalNotice provides { notice = it },
+        LocalNotice provides { postNotice(it) },
         // 批5：游客入口直达登录页（定稿 07 口径），
         // 漏挂 Provider 会当场崩（批3 补齐）
         LocalOpenLogin provides { showLogin = true },
@@ -283,20 +398,30 @@ fun PhoneShell(
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .statusBarsPadding(),
+                        .statusBarsPadding()
+                        // 批A 中13：登录页无 chrome，底距取
+                        // 导航 inset/IME 较大者，低位输入不被盖
+                        .padding(
+                            bottom = phoneFullScreenBottomClearanceDp(
+                                bottomInsets.navigationBarDp,
+                                bottomInsets.imeDp,
+                            ).dp,
+                        ),
                 ) {
                     PhoneLoginPage(
                         gateway = gateway,
                         onBack = { showLogin = false },
                         onGuestSkip = {
                             showLogin = false
-                            notice = "游客模式，先听歌"
+                            postNotice("游客模式，先听歌")
                         },
                         onLoginSuccess = { poll ->
                             onLoginSuccess(poll)
                             showLogin = false
-                            notice = "登录成功" +
-                                (poll.nickname?.let { "，$it" } ?: "")
+                            postNotice(
+                                "登录成功" +
+                                    (poll.nickname?.let { "，$it" } ?: ""),
+                            )
                             // 登录后全页刷新：账号中枢拉全量，
                             // 首页按 isLoggedIn 键重载（批5）
                             scope.launch { account.refreshAll() }
@@ -308,14 +433,13 @@ fun PhoneShell(
                     engine = engine,
                     state = playerState,
                     prefs = prefs,
-                    onNotice = { notice = it },
+                    onNotice = { postNotice(it) },
                     onClose = { showPlayer = false },
                 )
             } else {
                 Column(Modifier.fillMaxSize()) {
                     // 切 tab 状态保存：各目的地 SaveableStateProvider
-                    // 独立保存滚动/内部状态（骨架，批2 各页接入）。
-                    val stateHolder = rememberSaveableStateHolder()
+                    // 独立保存滚动/内部状态（批C holder 已上提壳层）。
                     // 批4：二级页覆盖内容区（底栏隐藏、迷你条常驻），
                     // 转场 slide+fade 与 tab 同口径（进深右入、
                     // 返回左入，位移 full/8 只滑不淡叠重影 D5）
@@ -346,44 +470,72 @@ fun PhoneShell(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .statusBarsPadding(),
+                            // 批D 实机新增：Hero 头图页 edge-to-edge
+                            // 顶状态栏（顶scrim+白图标在Hero内），
+                            // 其余页照常 statusBarsPadding
+                            .then(
+                                if (phoneRouteHeroEdgeToEdge(
+                                        currentRoute?.kind,
+                                    )
+                                ) {
+                                    Modifier
+                                } else {
+                                    Modifier.statusBarsPadding()
+                                },
+                            )
+                            // 批A 中13：内容区补键盘差额（扣下方
+                            // chrome 栈高），筛选/搜索/设置搜索
+                            // 输入与结果不被键盘盖
+                            .padding(
+                                bottom = phoneContentImePaddingDp(
+                                    bottomBarVisible =
+                                        phoneBottomBarVisible(
+                                            routeStack.size,
+                                        ),
+                                    miniVisible =
+                                        playerState.current != null,
+                                    navigationBarInsetDp =
+                                        bottomInsets.navigationBarDp,
+                                    imeInsetDp = bottomInsets.imeDp,
+                                ).dp,
+                            ),
                         label = "phoneRoute",
                     ) { (depth, route) ->
                         if (route != null) {
-                            stateHolder.SaveableStateProvider(
-                                "route-$depth-${route.encode()}",
+                            routeStateHolder.SaveableStateProvider(
+                                phoneRouteStateKey(
+                                    depth,
+                                    route.encode(),
+                                ),
                             ) {
                                 PhoneRoutePage(
                                     route = route,
                                     engine = engine,
-                                    onNotice = { notice = it },
-                                    onBack = {
-                                        routeStack =
-                                            phoneRoutePop(routeStack)
-                                    },
+                                    onNotice = { postNotice(it) },
+                                    onBack = { popRoute() },
                                 )
                             }
                         } else {
-                        stateHolder.SaveableStateProvider(destination.name) {
+                        routeStateHolder.SaveableStateProvider(destination.name) {
                             when (destination) {
                                 Destination.Home -> PhoneHomePage(
                                     engine = engine,
                                     account = account,
-                                    onNotice = { notice = it },
+                                    onNotice = { postNotice(it) },
                                 )
                                 Destination.Discover -> PhoneDiscoverPage(
                                     engine = engine,
                                     account = account,
-                                    onNotice = { notice = it },
+                                    onNotice = { postNotice(it) },
                                 )
                                 Destination.Search -> PhoneSearchPage(
                                     engine = engine,
-                                    onNotice = { notice = it },
+                                    onNotice = { postNotice(it) },
                                 )
                                 Destination.Library -> PhoneLibraryPage(
                                     engine = engine,
                                     account = account,
-                                    onNotice = { notice = it },
+                                    onNotice = { postNotice(it) },
                                 )
                                 Destination.Settings -> PhoneSettingsPage(
                                     engine = engine,
@@ -391,7 +543,7 @@ fun PhoneShell(
                                     account = account,
                                     theme = theme,
                                     onThemeChange = onThemeChange,
-                                    onNotice = { notice = it },
+                                    onNotice = { postNotice(it) },
                                 )
                             }
                         }
@@ -404,32 +556,50 @@ fun PhoneShell(
                             onTogglePlay = { engine.togglePlay() },
                             onNext = {
                                 if (!engine.next()) {
-                                    notice = "已经是最后一首"
+                                    postNotice("已经是最后一首")
                                 }
                             },
                             onSwipe = { decision ->
                                 when (decision) {
                                     PhoneMiniSwipeDecision.Next ->
                                         if (!engine.next()) {
-                                            notice = "已经是最后一首"
+                                            postNotice("已经是最后一首")
                                         }
                                     PhoneMiniSwipeDecision.Previous ->
                                         if (!engine.previousTrack()) {
-                                            notice = "已经是第一首"
+                                            postNotice("已经是第一首")
                                         }
                                     PhoneMiniSwipeDecision.Stay -> Unit
                                 }
                             },
                         )
-                        Spacer(
-                            Modifier.height(
-                                Contract.PHONE_MINI_GAP_DP.dp,
-                            ),
-                        )
                     }
-                    // 官方 NavigationBar（高 80 默认形态含手势区留白，
+                    // 批A H3：底距 spacer 统一策略——一级页间隙 8；
+                    // 二级页迷你条底距 max(8, 导航 inset) 不落系统
+                    // 导航区，无迷你条时内容底距=导航 inset（多选
+                    // 浮动卡/游客钮贴底件随之上移）。高度动画与底栏
+                    // 展开/收起同轨，二级页进出不跳位。
+                    val chromeSpacerDp by animateFloatAsState(
+                        targetValue = phoneChromeBottomSpacerDp(
+                            bottomBarVisible = phoneBottomBarVisible(
+                                routeStack.size,
+                            ),
+                            miniVisible = playerState.current != null,
+                            navigationBarInsetDp =
+                                bottomInsets.navigationBarDp,
+                        ),
+                        animationSpec = MaterialTheme.motionScheme
+                            .defaultSpatialSpec(),
+                        label = "phoneChromeSpacer",
+                    )
+                    if (chromeSpacerDp > 0f) {
+                        Spacer(Modifier.height(chromeSpacerDp.dp))
+                    }
+                    // 官方 NavigationBar（内容高 80 默认形态，
                     // 指示器 64×32 secondaryContainer 官方默认）；
-                    // 导航栏 inset 由组件 windowInsets 默认处理。
+                    // 批A 中14：heightIn(min=80) 不再固定高钳死，
+                    // 导航 inset 在 80 之外由组件 windowInsets
+                    // 默认叠加，三键档图标标签不被压。
                     // 批4：二级页隐藏底栏只留迷你条（定稿全 A），
                     // 纵向展开/收起 + 淡入淡出官方动效轨
                     AnimatedVisibility(
@@ -451,8 +621,8 @@ fun PhoneShell(
                         ),
                     ) {
                     NavigationBar(
-                        modifier = Modifier.height(
-                            Contract.PHONE_NAV_BAR_HEIGHT_DP.dp,
+                        modifier = Modifier.heightIn(
+                            min = Contract.PHONE_NAV_BAR_HEIGHT_DP.dp,
                         ),
                     ) {
                         Destination.entries.forEach { dest ->
@@ -512,20 +682,38 @@ fun PhoneShell(
                     },
                 )
             }
+            // 批A 中3：Snackbar 抬到 chrome 栈/键盘上方，
+            // 定稿 bottom:96 为下限（PhoneInsets 统一策略）；
+            // 登录/播放页无底栏迷你条，按无 chrome 档算。
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp),
+                    .padding(
+                        start = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                        end = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                        bottom = phoneSnackbarBottomDp(
+                            bottomBarVisible = !showLogin &&
+                                !showPlayer &&
+                                phoneBottomBarVisible(routeStack.size),
+                            miniVisible = !showLogin && !showPlayer &&
+                                playerState.current != null,
+                            navigationBarInsetDp =
+                                bottomInsets.navigationBarDp,
+                            imeInsetDp = bottomInsets.imeDp,
+                        ).dp,
+                    ),
             )
         }
     }
 }
 
 /**
- * 浮动迷你条（D-P1）：无队列时不显示（定稿无空态口径，
- * 登记待定——批1 按不显示落地，首页内容区自动补高）。
- * 封面/歌名/歌手/播放暂停/下一首/底边细进度全部绑真实状态。
+ * 浮动迷你条胶囊A（D-P1 批D定版）：无队列时不显示。
+ * 边距12/高64/间隙8不变，圆角32、封面圆形48、阴影、
+ * 歌名15/700、进度沿胶囊底缘内侧弧线3（轨道
+ * secondaryContainer/已播primary）、buffering 播放钮位转圈。
+ * 滑切手势/点开/批A inset避让不变。
  */
 @Composable
 private fun PhoneMiniPlayer(
@@ -548,7 +736,7 @@ private fun PhoneMiniPlayer(
             .graphicsLayer { translationX = dragPx }
             .clip(
                 RoundedCornerShape(
-                    Contract.SHAPE_LARGE_INCREASED_DP.dp,
+                    Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
                 ),
             )
             .pointerInput(Unit) {
@@ -577,7 +765,10 @@ private fun PhoneMiniPlayer(
             }
             .clickable { onOpenPlayer() },
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
+        shape = RoundedCornerShape(
+            Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
+        ),
+        shadowElevation = 6.dp,
     ) {
         Box(Modifier.fillMaxSize()) {
             Row(
@@ -591,11 +782,7 @@ private fun PhoneMiniPlayer(
                     contentDescription = song.name,
                     modifier = Modifier
                         .size(Contract.PHONE_MINI_COVER_DP.dp)
-                        .clip(
-                            RoundedCornerShape(
-                                Contract.SHAPE_MEDIUM_DP.dp,
-                            ),
-                        ),
+                        .clip(CircleShape),
                 )
                 Column(
                     Modifier
@@ -604,7 +791,9 @@ private fun PhoneMiniPlayer(
                 ) {
                     Text(
                         song.name,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = Contract.PHONE_MINI_TITLE_SP.sp,
+                        ),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -618,7 +807,12 @@ private fun PhoneMiniPlayer(
                     )
                 }
                 IconButton(onClick = onTogglePlay) {
-                    Icon(
+                    if (state.isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else Icon(
                         if (state.isPlaying) {
                             Symbols.Material.Rounded.Filled.Pause
                         } else {
@@ -640,28 +834,74 @@ private fun PhoneMiniPlayer(
                     )
                 }
             }
-            // 底边细进度 3dp（D-P1）：轨道 surfaceContainer、
-            // 已播 primary，贴卡底边圆角内。
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .height(Contract.PHONE_MINI_PROGRESS_DP.dp)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(
-                            miniProgressFraction(
-                                state.positionMs,
-                                state.durationMs,
-                            ),
-                        )
-                        .height(Contract.PHONE_MINI_PROGRESS_DP.dp)
-                        .background(MaterialTheme.colorScheme.primary),
+            // 底缘弧线进度 3dp（胶囊A）：沿胶囊底缘内侧
+            // （左下弧+底直段+右下弧）走，轨道
+            // secondaryContainer、已播 primary
+            val trackColor =
+                MaterialTheme.colorScheme.secondaryContainer
+            val playedColor = MaterialTheme.colorScheme.primary
+            val fraction = miniProgressFraction(
+                state.positionMs,
+                state.durationMs,
+            )
+            val density = androidx.compose.ui.platform
+                .LocalDensity.current
+            val strokePx = with(density) {
+                Contract.PHONE_MINI_PROGRESS_DP.dp.toPx()
+            }
+            val insetPx = strokePx / 2f + with(density) {
+                1.dp.toPx()
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                val inset = insetPx
+                val r = size.height / 2f - inset
+                val path = Path().apply {
+                    moveTo(inset, size.height / 2f)
+                    arcTo(
+                        rect = androidx.compose.ui.geometry.Rect(
+                            inset, inset,
+                            inset + r * 2f, size.height - inset,
+                        ),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = -90f,
+                        forceMoveTo = false,
+                    )
+                    lineTo(size.width - inset - r, size.height - inset)
+                    arcTo(
+                        rect = androidx.compose.ui.geometry.Rect(
+                            size.width - inset - r * 2f, inset,
+                            size.width - inset, size.height - inset,
+                        ),
+                        startAngleDegrees = 90f,
+                        sweepAngleDegrees = -90f,
+                        forceMoveTo = false,
+                    )
+                }
+                drawPath(
+                    path = path,
+                    color = trackColor,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
+                if (fraction > 0f) {
+                    val measure = android.graphics.PathMeasure(
+                        path.asAndroidPath(), false,
+                    )
+                    val segment = android.graphics.Path()
+                    measure.getSegment(
+                        0f,
+                        measure.length * fraction.coerceIn(0f, 1f),
+                        segment,
+                        true,
+                    )
+                    drawPath(
+                        path = segment.asComposePath(),
+                        color = playedColor,
+                        style = Stroke(
+                            width = strokePx,
+                            cap = StrokeCap.Round,
+                        ),
+                    )
+                }
             }
         }
     }

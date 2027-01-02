@@ -1136,6 +1136,9 @@ if re.search(r"\bonKeyEvent\b", all_code):
 for f in kt_files:
     _n = len(re.findall(r"\bOutlinedTextField\s*\(", code[f]))
     _s = len(re.findall(r"shape\s*=\s*RoundedCornerShape\(\s*Contract\.SHAPE_MEDIUM_DP\.dp", code[f]))
+    # 批D 低7：手机登录输入圆角16（SHAPE_LARGE）为例外档
+    if "ui/phone/" in rel[f]:
+        _s += len(re.findall(r"shape\s*=\s*RoundedCornerShape\(\s*Contract\.SHAPE_LARGE_DP\.dp", code[f]))
     if _n and _s < _n:
         fail.append(f"{rel[f]}: OutlinedTextField x{_n} but SHAPE_MEDIUM shape x{_s} (N18)")
 
@@ -1751,8 +1754,24 @@ for _tok in ("PrimaryTabRow(", "slideInHorizontally(", "fadeIn(",
 _phone_raw = "\n".join(
     f.read_text() for f in sorted(_phone_dir.glob("*.kt"))
 )
-if "优先 Wi-Fi" in _phone_raw or "优先Wi-Fi" in _phone_raw:
-    fail.append("phone quality subtitle Wi-Fi fake claim (audit D4)")
+# 自查批B H2：假口径禁词扩全 main（旧只扫 ui/phone 的
+# 「优先 Wi-Fi」，共享菜单「自动（按网络）」漏网车机同受影响）。
+# 剥注释保字符串：注释里否定句提及不算，界面文案命中即红。
+_main_str_code = "\n".join(
+    strip_comments(f.read_text())
+    for f in sorted((root / "app/src/main/java").rglob("*.kt"))
+)
+for _fake in (
+    "按网络", "优先 Wi-Fi", "优先Wi-Fi", "优先 WiFi", "优先WiFi",
+    "Wi-Fi 优先", "WiFi 优先", "按流量", "流量分档", "省流量",
+):
+    if _fake in _main_str_code:
+        fail.append(
+            f"quality fake claim {_fake!r} in main strings "
+            "(audit batchB H2, engine auto=lossless-first downgrade)"
+        )
+if "自动（无损优先逐档降）" not in _main_str_code:
+    fail.append("quality auto true label missing (batchB H2)")
 _home_discover_code = strip_comments(
     (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt")
     .read_text(), blank_strings=True)
@@ -1860,10 +1879,16 @@ for _tok in (
     "phoneStartupDecision(", "PhoneStartupDecision.AutoPlay",
     "PhoneStartupDecision.AskConfirm", "phoneContinuePlayText(",
     "engine.clearQueue(", "PhoneGuestState(",
-    "ACTION_APP_NOTIFICATION_SETTINGS",
 ):
     if _tok not in _phone_code:
         fail.append(f"phone batch5 missing {_tok} (login/startup wiring)")
+# 批E：通知引导卡抽共享件，系统设置跳转 token 在共享文件核
+_notif_code = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/ui"
+     / "NotificationPermission.kt").read_text(), blank_strings=True)
+if "ACTION_APP_NOTIFICATION_SETTINGS" not in _notif_code:
+    fail.append("phone batch5 missing ACTION_APP_NOTIFICATION_SETTINGS"
+                " (shared guide card)")
 if _phone_code.count("LocalOpenLogin.current") < 5:
     fail.append("phone batch5 guest entries must open login page")
 if "Color(0x" in _phone_raw:
@@ -1886,6 +1911,278 @@ for _tok in ("setTitle(", "setArtist(", "setAlbumTitle(",
              "setArtworkUri(", "setDisplayTitle(", "fun clearQueue("):
     if _tok not in _engine_code:
         fail.append(f"batch5 engine missing {_tok} (metadata/clear)")
+
+# 手机版自查修复批A 底部 inset 家族门禁：统一策略真接线
+# （H3 二级页底距/中3 Snackbar+seq/中13 IME 差额/中14 底栏
+# heightIn/低5 多选浮动卡），防回退固定高/贴底/同文案不重弹
+if "PHONE_SNACKBAR_MIN_BOTTOM_DP" not in _phone_code:
+    fail.append("phone batchA snackbar min-bottom constant not used in ui/phone")
+for _tok in (
+    "rememberPhoneBottomInsets(",
+    "phoneChromeBottomSpacerDp(",
+    "phoneSnackbarBottomDp(",
+    "phoneContentImePaddingDp(",
+    "phoneFullScreenBottomClearanceDp(",
+    "nextPhoneNotice(",
+    "WindowInsets.navigationBars",
+    "WindowInsets.ime",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batchA missing {_tok} (bottom inset strategy)")
+if "Modifier.height(\n                            Contract.PHONE_NAV_BAR_HEIGHT_DP" in _phone_code \
+        or ".height(Contract.PHONE_NAV_BAR_HEIGHT_DP" in _phone_code:
+    fail.append("phone batchA nav bar fixed height regression (must be heightIn min)")
+if "heightIn(" not in _phone_code or "PHONE_NAV_BAR_HEIGHT_DP.dp" not in _phone_code:
+    fail.append("phone batchA nav bar heightIn(min=80) missing")
+if not any("batchA" in d for d in _phone_dev):
+    fail.append("phoneDeviations must register audit-fix batchA inset strategy")
+if not any(d.startswith("D-P14") and "floating rounded card" in d for d in _phone_dev):
+    fail.append("D-P14 must register floating-card form (batchA low5)")
+
+# 手机版自查修复批B 假空/假成功门禁：错误上提唯一消费、
+# 换一批轮换窗口、发现失败不缓存、搜索恢复重拉、关注错误、
+# 首页部分失败合并——接线 token 在剥注释代码里才算数
+for _tok in (
+    "phonePlaybackErrorNotice(",
+    "phoneRotatedWindow(",
+    "phoneNextRotationOffset(",
+    "pendingRotation",
+    "discoverShouldCacheLoaded(",
+    "discoverTabLoading(",
+    "radioLoadOutcome(",
+    "searchNeedsRestore(",
+    "resultsForKeyword",
+    "tagGroupsError",
+    "followsError",
+    "mergeHomeRefresh(",
+    "homePartialFailureNotice(",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batchB missing {_tok} (fake-empty fix wiring)")
+_player_phone_code = strip_comments(
+    (_phone_dir / "PhonePlayer.kt").read_text(), blank_strings=True)
+if "clearError(" in _player_phone_code:
+    fail.append(
+        "phone batchB player page re-consumes playback error "
+        "(must be PhoneShell single consumer, no double notice)"
+    )
+if "albumsLoaded = true" in _phone_code and \
+        _phone_code.count("discoverShouldCacheLoaded(") < 2:
+    fail.append("phone batchB discover loaded set without success gate")
+for _shared_file, _toks in (
+    ("HomeLoader.kt", ("failedSections", "mergeHomeRefresh(",
+                       "recommendedPoolOf(")),
+    ("AccountHub.kt", ("followsSyncError(", "followsError")),
+    ("HomeDiscover.kt", ("discoverShouldCacheLoaded(",
+                         "radioLoadOutcome(", "mergeHomeRefresh(")),
+    ("SearchPage.kt", ("searchNeedsRestore(", "resultsForKeyword")),
+    ("DetailPages.kt", ("radioLoadOutcome(",)),
+    ("LibraryPage.kt", ("followsError",)),
+):
+    _shared_code = strip_comments(
+        (root / "app/src/main/java/com/suiting/car/ui" / _shared_file)
+        .read_text(), blank_strings=True)
+    for _tok in _toks:
+        if _tok not in _shared_code:
+            fail.append(
+                f"batchB shared {_shared_file} missing {_tok} "
+                "(car+phone same fake-empty fix)"
+            )
+if not any("batchB" in d for d in _phone_dev):
+    fail.append("phoneDeviations must register audit-fix batchB")
+if not any(d.startswith("D-P11") and "6" in d for d in _phone_dev):
+    fail.append("D-P11 must register single-column 6 songs (batchB low11)")
+
+# 手机版自查修复批C 状态语义门禁：返回层级内层先行+壳层
+# 五档、瞬时态禁 saveable、pop removeState、登录零
+# saveable（验证码/手机号不进 savedState）、搜索世代号
+# 双端、详情缓存四页接线——token 在剥注释代码里才算数
+for _tok in (
+    "phoneShellBackAction(",
+    "PhoneShellBackAction.GoHome",
+    "phoneDetailBackAction(",
+    "phoneSearchBackToInitial(",
+    "resetToInitial(",
+    "phoneRouteStateKey(",
+    "removeState(",
+    "SearchGeneration",
+    "searchGeneration.next()",
+    "searchGeneration.accepts(generation)",
+    "searchGeneration.invalidate()",
+    "PhoneDetailCache.store.get(",
+    "PhoneDetailCache.store.put(",
+    "PhoneDetailCache.clear()",
+    "phoneDetailCacheKey(",
+    "phoneDetailCacheIdentity(",
+    "PhonePlaylistDetailPayload",
+    "PhoneAlbumDetailPayload",
+    "PhoneArtistDetailPayload",
+    "PhoneRankDetailPayload",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batchC missing {_tok} (state semantics wiring)")
+# 瞬时态不得回潮 rememberSaveable（多选/筛选/弹窗/子态）
+import re as _re_c
+for _name in (
+    "selecting", "selectAll", "selectedKeys", "excludedKeys",
+    "filterOpen", "filterQuery", "sortMenuOpen",
+    "addToPlaylistOpen", "creating", "clearing", "loggingOut",
+    "showNotes", "showLyric", "showQr", "mobile", "code",
+    "countdown",
+):
+    if _re_c.search(rf"var {_name} by rememberSaveable", _phone_code):
+        fail.append(
+            f"phone batchC transient {_name} back to rememberSaveable "
+            "(must stay remember, pop/resurrect leak)"
+        )
+_login_phone_code = strip_comments(
+    (_phone_dir / "PhoneLogin.kt").read_text(), blank_strings=True)
+if "rememberSaveable" in _login_phone_code:
+    fail.append(
+        "phone batchC PhoneLogin must have zero rememberSaveable "
+        "(mobile/code plaintext must not enter savedInstanceState)"
+    )
+# 内层 BackHandler 覆盖：详情/搜索/登录/发现/设置/播放各在场
+for _file in (
+    "PhoneDetail.kt", "PhoneSearch.kt", "PhoneLogin.kt",
+    "PhoneDiscover.kt", "PhoneSettings.kt", "PhonePlayer.kt",
+    "PhoneShell.kt",
+):
+    _code_c = strip_comments(
+        (_phone_dir / _file).read_text(), blank_strings=True)
+    if "BackHandler(" not in _code_c:
+        fail.append(f"phone batchC {_file} missing inner BackHandler")
+# 车机搜索同世代号（共享 SearchGeneration 定义+接线）
+_search_car_code = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/ui/SearchPage.kt")
+    .read_text(), blank_strings=True)
+for _tok in (
+    "class SearchGeneration",
+    "searchGeneration.next()",
+    "searchGeneration.accepts(generation)",
+    "searchGeneration.invalidate()",
+    "searchNeedsRestore(",
+    "resultsForKeyword",
+):
+    if _tok not in _search_car_code:
+        fail.append(
+            f"batchC car SearchPage missing {_tok} "
+            "(search race generation, batchB restore kept)"
+        )
+if not any("audit-fix batchC" in d for d in _phone_dev):
+    fail.append("phoneDeviations must register audit-fix batchC")
+
+# 手机版自查修复批D 拍板数值形态门禁：轮播几何/标题20/
+# 胶囊A/设置手机化/来源状态/Hero顶scrim/标注文案清零
+for _tok in (
+    "phoneCarouselCardWidthDp(",
+    "phoneCarouselPeekDp(",
+    "phonePageTitleFontSp(",
+    "phonePlayerHeaderTexts(",
+    "phoneQueueSource(",
+    "phoneRouteHeroEdgeToEdge(",
+    "HeroTopScrim(",
+    "phoneLyricFontScaleStep(",
+    "phoneGreetingSubtitle(",
+    "PhoneMediaRow(",
+    "phoneCompact = true",
+    "PHONE_SETTINGS_ROW_MIN_HEIGHT_DP",
+    "PHONE_DIALOG_WIDTH_DP",
+    "PHONE_QR_CARD_DP",
+    "PHONE_MENU_WIDTH_DP",
+    "PHONE_ARTIST_HERO_HEIGHT_DP",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batchD missing {_tok} (ruled values wiring)")
+for _const in (
+    "PHONE_SECONDARY_TITLE_SP", "PHONE_SECTION_TITLE_SP",
+    "PHONE_MINI_TITLE_SP", "PHONE_CAROUSEL_PLAY_BUTTON_DP",
+    "PHONE_SETTINGS_SEARCH_HEIGHT_DP",
+    "PHONE_DIALOG_BUTTON_HEIGHT_DP", "PHONE_QUEUE_SHEET_HEIGHT_DP",
+    "PHONE_RANK_NUMBER_WIDTH_DP", "PHONE_SONG_ROW_SUBTITLE_SP",
+    "PHONE_SONG_ROW_MIN_HEIGHT_DP", "PHONE_LIBRARY_AVATAR_DP",
+    "PHONE_NEW_SONG_CARD_WIDTH_DP",
+):
+    if _const not in _phone_code and \
+            _const not in ("PHONE_QUEUE_SHEET_HEIGHT_DP",
+                           "PHONE_RANK_NUMBER_WIDTH_DP",
+                           "PHONE_SONG_ROW_MIN_HEIGHT_DP"):
+        fail.append(f"phone batchD constant {_const} not used in ui/phone")
+# 标注文案清零：设计标注不进 UI 字符串（全 main）
+_main_raw_d = "\n".join(
+    strip_comments(f.read_text())
+    for f in sorted((root / "app/src/main/java").rglob("*.kt"))
+)
+for _bad in ("名次 1–3 主色强调", "D-P6/D-P8", "自查全修收尾"):
+    if _bad in _main_raw_d:
+        fail.append(f"phone batchD design-annotation copy remains: {_bad}")
+# 共享件默认值守车机：SongRow/SettingsRow/SearchBar/Menu/Queue
+for _file, _toks in (
+    ("ContentCommon.kt", ("phoneCompact: Boolean = false", "HeroTopScrim(")),
+    ("SharedComponents.kt", ("minHeightDp: Int = Contract.SETTINGS_ROW_MIN_HEIGHT_DP",)),
+    ("CanvasOverlay.kt", ("widthDp: Int = Contract.MENU_WIDTH_DP",
+                          "heightDp: Int = Contract.SEARCH_BAR_HEIGHT_DP")),
+    ("PlayerPane.kt", ("phoneLayout: Boolean = false", "420.dp")),
+    ("SettingsPage.kt", ("phoneLayout: Boolean = false",)),
+):
+    _code_d = strip_comments(
+        (root / "app/src/main/java/com/suiting/car/ui" / _file)
+        .read_text(), blank_strings=True)
+    for _tok in _toks:
+        if _tok not in _code_d:
+            fail.append(
+                f"batchD shared {_file} missing {_tok} "
+                "(car default must stay)"
+            )
+_engine_d = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/player/PlayerEngine.kt")
+    .read_text(), blank_strings=True)
+if "data class QueueSource" not in _engine_d or \
+        "queueSource" not in _engine_d:
+    fail.append("batchD engine queue source state missing")
+if not any("audit-fix batchD" in d for d in _phone_dev):
+    fail.append("phoneDeviations must register audit-fix batchD")
+if not any("capsule A" in d for d in _phone_dev):
+    fail.append("D-P1 must register capsule A final form (batchD)")
+if not any("hero edge-to-edge" in d for d in _phone_dev):
+    fail.append("phoneDeviations must register hero top scrim (batchD device-added)")
+
+# 批E 共享层：中9 前台才请求 / 中10 世代串行 / 离线文案统一 / 引导双端
+_shell_e = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/ui/Shell.kt").read_text(),
+    blank_strings=True)
+for _tok in ("shouldRequestNotificationPermission",
+             "rememberActivityResumed"):
+    if _tok not in _shell_e:
+        fail.append(f"batchE Shell missing {_tok} (mid9 foreground-only)")
+_store_e = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/data/LibraryStore.kt")
+    .read_text(), blank_strings=True)
+for _tok in ("queueGeneration", "queueSnapshotWriteAllowed"):
+    if _tok not in _store_e:
+        fail.append(f"batchE LibraryStore missing {_tok} (mid10 generation)")
+_engine_e = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/player/PlayerEngine.kt")
+    .read_text(), blank_strings=True)
+for _tok in ("stopService", "clearNowPlaying", "queueSource = null"):
+    if _tok not in _engine_e:
+        fail.append(f"batchE clearQueue missing {_tok} (mid10 residual)")
+if not (root / "app/src/main/java/com/suiting/car/data"
+        / "NetworkStatus.kt").exists():
+    fail.append("batchE NetworkStatus.kt missing (offline awareness)")
+_main_e = "\n".join(
+    strip_comments(f.read_text())
+    for f in sorted((root / "app/src/main/java").rglob("*.kt")))
+if "检查网络后重试" in _main_e:
+    fail.append("batchE legacy check-network wording remains in main")
+for _file in ("ui/SettingsPage.kt", "ui/phone/PhoneSettings.kt"):
+    _code_e = strip_comments(
+        (root / "app/src/main/java/com/suiting/car" / _file).read_text(),
+        blank_strings=True)
+    if "NotificationPermissionGuideCard" not in _code_e:
+        fail.append(f"batchE {_file} missing permission guide card")
+if not any("audit-fix batchE" in d for d in _phone_dev):
+    fail.append("phoneDeviations must register audit-fix batchE")
 
 if fail:
     print("CONTRACT GATE FAIL:")

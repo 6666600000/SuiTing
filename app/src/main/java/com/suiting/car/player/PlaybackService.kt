@@ -25,6 +25,8 @@ object PlayerHub {
     fun getOrCreate(context: Context): PlayerEngine {
         engine?.let { return it }
         val appContext = context.applicationContext
+        // 批E 离线感知初始化（错误文案判定，幂等）
+        com.suiting.car.data.NetworkStatus.init(appContext)
         val store = SessionStore(appContext)
         val session = store.load()
         val http = OkHttpClient.Builder()

@@ -4,6 +4,8 @@
 // 本地只缓存我喜欢曲目 hash 集做心形状态判定，服务端为真值。
 package com.suiting.car.ui
 
+import com.suiting.car.data.loadFailureText
+
 import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -54,6 +56,23 @@ internal fun syncOutcome(
     return state to failed
 }
 
+/**
+ * 关注同步错误文案（批B 中8，纯函数单测）：成功 null 清错，
+ * 失败/异常明示错误码/网络——关注页据此呈错误可重试，
+ * 不把部分失败伪装成「暂无关注歌手」。
+ */
+internal fun followsSyncError(
+    success: Boolean,
+    errorCode: Long?,
+    status: Long?,
+    online: Boolean = com.suiting.car.data.NetworkStatus.isOnline(),
+): String? = when {
+    success -> null
+    errorCode != null || status != null ->
+        "关注歌手同步失败 错误码 ${errorCode ?: status}"
+    else -> com.suiting.car.data.networkErrorText("关注歌手同步", online)
+}
+
 /** runCatching 不吞取消：CancellationException 必须上抛。 */
 internal suspend fun <T> runCatchingCancellable(
     block: suspend () -> T,
@@ -86,6 +105,9 @@ class AccountController(
     var cloudCount by mutableStateOf<Long?>(null)
         private set
     var follows by mutableStateOf<List<FollowArtist>>(emptyList())
+        private set
+    /** 关注路单独错误（批B 中8）：error 只记歌单路，关注失败另记。 */
+    var followsError by mutableStateOf<String?>(null)
         private set
     var loading by mutableStateOf(false)
         private set
@@ -132,6 +154,7 @@ class AccountController(
             vip = null
             cloudInfo = null
             follows = emptyList()
+            followsError = null
             likedSongs = emptyList()
             likedLoadedForListId = null
             syncState = SyncState.Never
@@ -189,7 +212,7 @@ class AccountController(
                 is KgApiResult.Failure ->
                     error = "歌单同步失败 错误码 " +
                         "${playlistsOutcome.errorCode ?: playlistsOutcome.status}"
-                else -> error = "歌单同步失败，检查网络后重试"
+                else -> error = loadFailureText("歌单同步")
             }
             (profileResult as? KgApiResult.Success)?.let {
                 profile = it.value
@@ -207,6 +230,14 @@ class AccountController(
             (followResult as? KgApiResult.Success)?.let {
                 follows = it.value
             }
+            // 批B 中8：关注失败单独记错（旧静默，关注页假空）
+            followsError = followsSyncError(
+                success = followResult is KgApiResult.Success,
+                errorCode = (followResult as? KgApiResult.Failure)
+                    ?.errorCode,
+                status = (followResult as? KgApiResult.Failure)
+                    ?.status,
+            )
             val (state, failedParts) = syncOutcome(
                 listOf(
                     "歌单" to (playlistsOutcome is KgApiResult.Success),
@@ -298,7 +329,7 @@ class AccountController(
                 }
                 is KgApiResult.Failure ->
                     "取消收藏失败 错误码 ${r.errorCode ?: r.status}"
-                null -> "取消收藏失败，检查网络后重试"
+                null -> loadFailureText("取消收藏")
             }
         } else {
             when (val r = runCatchingCancellable {
@@ -310,7 +341,7 @@ class AccountController(
                 }
                 is KgApiResult.Failure ->
                     "收藏失败 错误码 ${r.errorCode ?: r.status}"
-                null -> "收藏失败，检查网络后重试"
+                null -> loadFailureText("收藏")
             }
         }
     }
@@ -336,7 +367,7 @@ class AccountController(
                 "已收藏 ${toAdd.size} 首到「我喜欢」"
             }
             is KgApiResult.Failure -> "收藏失败 错误码 ${r.errorCode ?: r.status}"
-            null -> "收藏失败，检查网络后重试"
+            null -> loadFailureText("收藏")
         }
     }
 
@@ -360,7 +391,7 @@ class AccountController(
                 "已加入「${playlist.title}」${playable.size} 首"
             }
             is KgApiResult.Failure -> "加入失败 错误码 ${r.errorCode ?: r.status}"
-            null -> "加入失败，检查网络后重试"
+            null -> loadFailureText("加入")
         }
     }
 
@@ -376,7 +407,7 @@ class AccountController(
                 "已新建歌单「$trimmed」"
             }
             is KgApiResult.Failure -> "新建失败 错误码 ${r.errorCode ?: r.status}"
-            null -> "新建失败，检查网络后重试"
+            null -> loadFailureText("新建")
         }
     }
 
@@ -391,7 +422,7 @@ class AccountController(
                 "已收藏歌单「$name」"
             }
             is KgApiResult.Failure -> "收藏失败 错误码 ${r.errorCode ?: r.status}"
-            null -> "收藏失败，检查网络后重试"
+            null -> loadFailureText("收藏")
         }
     }
 
@@ -405,7 +436,7 @@ class AccountController(
                 "已收藏专辑「$name」"
             }
             is KgApiResult.Failure -> "收藏失败 错误码 ${r.errorCode ?: r.status}"
-            null -> "收藏失败，检查网络后重试"
+            null -> loadFailureText("收藏")
         }
     }
 
@@ -421,7 +452,7 @@ class AccountController(
                 "已删除「${playlist.title}」"
             }
             is KgApiResult.Failure -> "删除失败 错误码 ${r.errorCode ?: r.status}"
-            null -> "删除失败，检查网络后重试"
+            null -> loadFailureText("删除")
         }
     }
 
@@ -439,6 +470,7 @@ class AccountController(
         cloudInfo = null
         cloudCount = null
         follows = emptyList()
+        followsError = null
         likedSongs = emptyList()
         likedLoadedForListId = null
         error = null

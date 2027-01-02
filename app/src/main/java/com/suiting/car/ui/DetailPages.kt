@@ -6,6 +6,8 @@
 // 定位/排序/多选矩阵照 KuPlay 规则（歌单类三者都有，其余定位+多选）。
 package com.suiting.car.ui
 
+import com.suiting.car.data.loadFailureText
+
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -22,7 +24,6 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.Close
 import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
 import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
 import io.github.hlcaptain.symbols.material.rounded.vectors.ThumbDown
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -149,7 +150,7 @@ private fun PlaylistDetailPage(
             }
             null -> {
                 songs = emptyList()
-                error = "歌单加载失败，检查网络后重试"
+                error = loadFailureText("歌单加载")
             }
         }
         loading = false
@@ -230,7 +231,7 @@ private fun DailyPage(
             }
             null -> {
                 songs = emptyList()
-                error = "每日推荐加载失败，检查网络后重试"
+                error = loadFailureText("每日推荐加载")
             }
         }
         loading = false
@@ -285,7 +286,7 @@ private fun NewSongsPage(
             }
             null -> {
                 songs = emptyList()
-                error = "新歌速递加载失败，检查网络后重试"
+                error = loadFailureText("新歌速递加载")
             }
         }
         loading = false
@@ -331,7 +332,7 @@ private fun NewSongsPage(
                         }
                         is KgApiResult.Failure ->
                             onNotice("加载失败 错误码 ${r.errorCode ?: r.status}")
-                        null -> onNotice("加载失败，检查网络后重试")
+                        null -> onNotice(loadFailureText("加载"))
                     }
                     loadingMore = false
                 }
@@ -367,7 +368,7 @@ private fun CardPage(
             }
             null -> {
                 songs = emptyList()
-                error = "推荐歌曲加载失败，检查网络后重试"
+                error = loadFailureText("推荐歌曲加载")
             }
         }
         loading = false
@@ -417,7 +418,7 @@ private fun RankDetailPage(
             }
             null -> {
                 songs = emptyList()
-                error = "榜单加载失败，检查网络后重试"
+                error = loadFailureText("榜单加载")
             }
         }
         loading = false
@@ -473,7 +474,7 @@ private fun FmStationPage(
             }
             null -> {
                 songs = emptyList()
-                error = "电台加载失败，检查网络后重试"
+                error = loadFailureText("电台加载")
             }
         }
         loading = false
@@ -522,7 +523,7 @@ private fun PersonalFmPage(
             }
             null -> {
                 songs = emptyList()
-                error = "私人 FM 加载失败，检查网络后重试"
+                error = loadFailureText("私人 FM 加载")
             }
         }
         loading = false
@@ -583,7 +584,7 @@ private fun AlbumPage(
             }
             null -> {
                 songs = emptyList()
-                error = "专辑加载失败，检查网络后重试"
+                error = loadFailureText("专辑加载")
             }
         }
         loading = false
@@ -676,7 +677,7 @@ private fun RankListPage(
             }
             null -> {
                 categories = emptyList()
-                error = "排行榜加载失败，检查网络后重试"
+                error = loadFailureText("排行榜加载")
             }
         }
         loading = false
@@ -707,7 +708,7 @@ private fun RankListPage(
                 songsByRank = songsByRank + (rank.rankId to r.value)
             is KgApiResult.Failure ->
                 songsError = "榜单加载失败 错误码 ${r.errorCode ?: r.status}"
-            null -> songsError = "榜单加载失败，检查网络后重试"
+            null -> songsError = loadFailureText("榜单加载")
         }
         songsLoading = false
     }
@@ -1041,14 +1042,29 @@ internal fun RadioPage(
         }
         groups = loadedGroups
         recommended = loadedRecommended
-        if (groups.isEmpty() && recommended.isEmpty()) {
-            val failure = (groupsResult as? KgApiResult.Failure)
-                ?: (recommendedResult as? KgApiResult.Failure)
-            error = if (failure != null) {
-                "电台加载失败 错误码 ${failure.errorCode ?: failure.status}"
-            } else {
-                "电台加载失败，检查网络后重试"
+        // 批B 同类部分失败（双端同口径 radioLoadOutcome）：
+        // 部分失败明示、双成功全空真空态、有失败全空错误态
+        when (
+            radioLoadOutcome(
+                groupsSuccess = groupsResult is KgApiResult.Success,
+                recommendedSuccess =
+                    recommendedResult is KgApiResult.Success,
+                groupsEmpty = loadedGroups.isEmpty(),
+                recommendedEmpty = loadedRecommended.isEmpty(),
+            )
+        ) {
+            "partial" -> onNotice("部分电台加载失败，重进本页重试")
+            "error" -> {
+                val failure = (groupsResult as? KgApiResult.Failure)
+                    ?: (recommendedResult as? KgApiResult.Failure)
+                error = if (failure != null) {
+                    "电台加载失败 错误码 " +
+                        "${failure.errorCode ?: failure.status}"
+                } else {
+                    loadFailureText("电台加载")
+                }
             }
+            else -> Unit
         }
         loading = false
     }
@@ -1082,7 +1098,7 @@ internal fun RadioPage(
                 }
                 is KgApiResult.Failure ->
                     onNotice("加载失败 错误码 ${r.errorCode ?: r.status}")
-                null -> onNotice("加载失败，检查网络后重试")
+                null -> onNotice(loadFailureText("加载"))
             }
         }
     }
@@ -1144,7 +1160,7 @@ internal fun RadioPage(
                                         "错误码 ${r.errorCode ?: r.status}",
                                 )
                                 null -> onNotice(
-                                    "私人 FM 加载失败，检查网络后重试",
+                                    loadFailureText("私人 FM 加载"),
                                 )
                             }
                         }
@@ -1169,6 +1185,14 @@ internal fun RadioPage(
                 ErrorState(error!!, animatedItemModifier()) { reloadKey++ }
             }
             else -> {
+                if (recommended.isEmpty() && groups.isEmpty()) {
+                    item(key = "radio-empty") {
+                        EmptyState(
+                            "暂无电台",
+                            modifier = animatedItemModifier(),
+                        )
+                    }
+                }
                 if (recommended.isNotEmpty()) {
                     item { SectionTitle("推荐电台") }
                     items(
@@ -1324,7 +1348,7 @@ private fun ArtistPage(
             }
             null -> {
                 hotSongs = emptyList()
-                error = "艺人加载失败，检查网络后重试"
+                error = loadFailureText("艺人加载")
             }
         }
         if (results.third is KgApiResult.Success) {

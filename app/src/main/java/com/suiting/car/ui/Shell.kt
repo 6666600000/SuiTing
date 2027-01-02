@@ -29,7 +29,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,7 +93,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.heightIn
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
@@ -121,6 +119,8 @@ fun SuiTingShell(
 ) {
     val context = LocalContext.current
     val prefs = remember { PlayerPrefs(context) }
+    // 批E 离线感知初始化（幂等，PlayerHub 亦调）
+    remember { com.suiting.car.data.NetworkStatus.init(context) }
     val account = remember { AccountController(context, engine, prefs) }
     var theme by remember {
         mutableStateOf(
@@ -155,31 +155,33 @@ fun SuiTingShell(
             window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-    // 通知权限时机（批5 自查 I1，共享路径双端一致）：
-    // 不冷启弹，首次真播放时请求一次；拒绝后不再反复弹，
-    // 手机设置「歌词与通知」行引导去系统设置开启。
+    // 通知权限时机（批5 自查 I1 + 批E 中9，共享路径双端一致）：
+    // 不冷启弹，首次真播放时请求一次；仅 Activity resumed（前台）
+    // 时请求并置已请求——后台开播无弹窗不消耗机会，回前台播放中
+    // 仍可请求。拒绝后双端设置页引导行去系统设置开启。
     var notificationRequested by rememberSaveable {
         mutableStateOf(false)
     }
-    LaunchedEffect(playerState.isPlaying) {
-        if (!playerState.isPlaying || notificationRequested) {
+    val activityResumed = rememberActivityResumed()
+    LaunchedEffect(playerState.isPlaying, activityResumed) {
+        val activity = context as? android.app.Activity
+            ?: return@LaunchedEffect
+        if (!shouldRequestNotificationPermission(
+                isPlaying = playerState.isPlaying,
+                alreadyRequested = notificationRequested,
+                activityResumed = activityResumed,
+                sdkInt = android.os.Build.VERSION.SDK_INT,
+                granted = notificationPermissionGranted(activity),
+            )
+        ) {
             return@LaunchedEffect
         }
         notificationRequested = true
-        val activity = context as? android.app.Activity
-            ?: return@LaunchedEffect
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                activity,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            androidx.core.app.ActivityCompat.requestPermissions(
-                activity,
-                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                1,
-            )
-        }
+        androidx.core.app.ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+            1,
+        )
     }
     // 系统栏融入背景：状态栏/导航栏透明，图标明暗随 App 主题
     // （enableEdgeToEdge 默认按系统夜模式，与 App 内主题选择不一致时
@@ -903,18 +905,35 @@ private fun SplashOverlay() {
                 .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
-            val canvasDensity = minOf(
-                with(baseDensity) { maxWidth.toPx() } / Contract.CANVAS_WIDTH_DP,
-                with(baseDensity) { maxHeight.toPx() } / Contract.CANVAS_HEIGHT_DP,
-            )
+            // 批D 中16：手机整屏启动页不按1280画布缩三成
+            // （真实密度整屏），车机画布公式不变；单调用点
+            val phoneSplash =
+                com.suiting.car.ui.phone.isPhoneWidth(maxWidth.value)
+            val canvasDensity = if (phoneSplash) {
+                baseDensity.density
+            } else {
+                minOf(
+                    with(baseDensity) { maxWidth.toPx() } /
+                        Contract.CANVAS_WIDTH_DP,
+                    with(baseDensity) { maxHeight.toPx() } /
+                        Contract.CANVAS_HEIGHT_DP,
+                )
+            }
             CompositionLocalProvider(
-                LocalDensity provides Density(canvasDensity, 1f),
+                LocalDensity provides Density(
+                    canvasDensity,
+                    if (phoneSplash) baseDensity.fontScale else 1f,
+                ),
             ) {
                 Box(
-                    Modifier.size(
-                        Contract.CANVAS_WIDTH_DP.dp,
-                        Contract.CANVAS_HEIGHT_DP.dp,
-                    ),
+                    if (phoneSplash) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier.size(
+                            Contract.CANVAS_WIDTH_DP.dp,
+                            Contract.CANVAS_HEIGHT_DP.dp,
+                        )
+                    },
                 ) {
                     SplashScreen()
                 }

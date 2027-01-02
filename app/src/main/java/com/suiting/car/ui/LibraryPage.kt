@@ -7,6 +7,10 @@
 // 关注歌手；最近播放本机记录（LibraryStore）。
 package com.suiting.car.ui
 
+import com.suiting.car.data.networkHintText
+
+import com.suiting.car.data.loadFailureText
+
 import androidx.compose.material3.ButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
@@ -27,7 +31,6 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.PersonSearch
 import io.github.hlcaptain.symbols.material.rounded.vectors.QueueMusic
 import io.github.hlcaptain.symbols.material.rounded.vectors.Refresh
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +42,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -51,7 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -155,7 +156,7 @@ fun LibraryPage(
                 account.syncState == SyncState.Partial ->
                     "部分同步失败（${account.syncFailedParts.joinToString("、")}）"
                 account.syncState == SyncState.Failed ->
-                    account.error ?: "同步失败，检查网络后重试"
+                    account.error ?: loadFailureText("同步")
                 else -> "尚未同步，进入资料库时同步"
             } + (account?.vip?.expiryDate?.let { " · VIP至$it" } ?: ""),
             avatarUrl = account?.avatarUrl,
@@ -365,7 +366,7 @@ fun LibraryPage(
             when (guestState) {
                 "loading" -> LoadingState("正在准备推荐歌单…")
                 "empty" ->
-                    EmptyState("暂无推荐歌单", subtitle = "检查网络后重试")
+                    EmptyState("暂无推荐歌单", subtitle = networkHintText())
                 else -> Column(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -865,7 +866,7 @@ private fun CloudPage(
             is KgApiResult.Success -> result = r.value
             is KgApiResult.Failure ->
                 error = "云盘加载失败 错误码 ${r.errorCode ?: r.status}"
-            null -> error = "云盘加载失败，检查网络后重试"
+            null -> error = loadFailureText("云盘加载")
         }
         loading = false
     }
@@ -977,7 +978,9 @@ private fun FollowsPage(
             state = when {
                 account == null || !account.isLoggedIn -> "guest"
                 account.loading && follows.isEmpty() -> "loading"
-                account.error != null && follows.isEmpty() -> "error"
+                // 批B 中8：关注路失败呈错误可重试，不假空
+                (account.followsError != null ||
+                    account.error != null) && follows.isEmpty() -> "error"
                 follows.isEmpty() &&
                     !account.prefs.syncPlaylists -> "syncOff"
                 follows.isEmpty() -> "empty"
@@ -991,7 +994,10 @@ private fun FollowsPage(
             "loading" ->
                 LoadingState("正在同步…", Modifier.fillMaxSize())
             "error" ->
-                ErrorState(account?.error ?: "同步失败", Modifier.fillMaxSize()) {
+                ErrorState(
+                    account?.followsError ?: account?.error ?: "同步失败",
+                    Modifier.fillMaxSize(),
+                ) {
                     scope.launch { account?.refreshAll(manual = true) }
                 }
             "syncOff" -> EmptyState(
@@ -1137,7 +1143,7 @@ private fun AccountPage(
                                         )
                                         else -> onNotice(
                                             account.error
-                                                ?: "同步失败，检查网络后重试",
+                                                ?: loadFailureText("同步"),
                                         )
                                     }
                                 }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.AccountController
@@ -57,8 +60,11 @@ import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.HeroScrim
 import com.suiting.car.ui.HomeLoadResult
 import com.suiting.car.ui.LocalOpenLogin
+import com.suiting.car.ui.homePartialFailureNotice
 import com.suiting.car.ui.loadHomeContent
-import com.suiting.car.ui.recommendedSongsOf
+import com.suiting.car.ui.mergeHomeRefresh
+import com.suiting.car.ui.recommendedPoolOf
+import com.suiting.car.player.QueueSource
 import com.suiting.car.ui.SongRow
 import com.suiting.car.ui.directPlayPlaylist
 import io.github.hlcaptain.symbols.Symbols
@@ -94,6 +100,12 @@ internal fun PhoneHomePage(
     var refreshKey by rememberSaveable { mutableIntStateOf(0) }
     var data by remember { mutableStateOf(HomeLoadResult()) }
     var loading by remember { mutableStateOf(true) }
+    // 批B 中2 换一批：推荐全池轮换窗口偏移（单列 6 首 D-P11
+    // 含 6 首登记）；refreshing 指示+连点守卫，偏移在刷新完成
+    // 后推进（同返同池也真换一批，旧 take(6) 确定性不变已删）
+    var recommendOffset by rememberSaveable { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
+    var pendingRotation by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -101,15 +113,38 @@ internal fun PhoneHomePage(
     val openLogin = LocalOpenLogin.current
 
     // 批5：登录/退出后首页重载（每日推荐等账号相关内容刷新）
+    // 批B 首页部分失败：失败分区保留旧数据+明示，不静默变空；
+    // 全失败有旧内容整表保留（mergeHomeRefresh 双端同口径）
     LaunchedEffect(refreshKey, account.isLoggedIn) {
         if (!data.hasContent) loading = true
         val loaded = loadHomeContent(engine.kgClientRef)
-        if (loaded.error != null && data.hasContent) {
-            onNotice("刷新失败，已保留当前内容")
-        } else {
-            data = loaded
+        val hadContent = data.hasContent
+        data = mergeHomeRefresh(data, loaded)
+        // 全空进错误态已明示，不再叠部分失败通知
+        if (data.hasContent) {
+            homePartialFailureNotice(
+                loaded.failedSections,
+                retainedOld = hadContent,
+            )?.let { onNotice(it) }
+        }
+        if (pendingRotation) {
+            pendingRotation = false
+            val poolSize = recommendedPoolOf(
+                data.cards,
+                data.topSongs,
+            ).size
+            if (poolSize <= PHONE_RECOMMENDED_WINDOW) {
+                onNotice("推荐歌曲就这些了")
+            } else {
+                recommendOffset = phoneNextRotationOffset(
+                    recommendOffset,
+                    PHONE_RECOMMENDED_WINDOW,
+                    poolSize,
+                )
+            }
         }
         loading = false
+        refreshing = false
     }
 
     LazyColumn(
@@ -136,9 +171,13 @@ internal fun PhoneHomePage(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "继续上次的夜航电台",
+                        phoneGreetingSubtitle(
+                            playerState.current?.name,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 IconButton(
@@ -155,7 +194,7 @@ internal fun PhoneHomePage(
                             url = avatar,
                             contentDescription = "账号头像",
                             modifier = Modifier
-                                .size(Contract.ICON_BUTTON_LARGE_DP.dp)
+                                .size(Contract.PHONE_TILE_ICON_DP.dp)
                                 .clip(CircleShape),
                         )
                     } else {
@@ -172,13 +211,76 @@ internal fun PhoneHomePage(
         }
         when {
             loading -> item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(Contract.PHONE_CAROUSEL_HEIGHT_DP.dp),
-                    contentAlignment = Alignment.Center,
+                // 批D 附录 P15：首页加载骨架屏（轮播+行占位，
+                // surfaceContainer 色块，无假数据文案）
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    CircularProgressIndicator()
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(
+                                Contract.PHONE_CAROUSEL_HEIGHT_DP.dp,
+                            )
+                            .clip(
+                                RoundedCornerShape(
+                                    Contract.SHAPE_EXTRA_LARGE_DP.dp,
+                                ),
+                            )
+                            .background(
+                                MaterialTheme.colorScheme
+                                    .surfaceContainerHigh,
+                            ),
+                    )
+                    repeat(3) {
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(
+                                        Contract.PHONE_MINI_COVER_DP.dp,
+                                    )
+                                    .clip(
+                                        RoundedCornerShape(
+                                            Contract.SHAPE_MEDIUM_DP.dp,
+                                        ),
+                                    )
+                                    .background(
+                                        MaterialTheme.colorScheme
+                                            .surfaceContainerHigh,
+                                    ),
+                            )
+                            Column(
+                                verticalArrangement =
+                                    Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(0.6f)
+                                        .height(16.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme.colorScheme
+                                                .surfaceContainerHigh,
+                                        ),
+                                )
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(0.4f)
+                                        .height(12.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme.colorScheme
+                                                .surfaceContainer,
+                                        ),
+                                )
+                            }
+                        }
+                    }
                 }
             }
             data.error != null -> item {
@@ -216,7 +318,14 @@ internal fun PhoneHomePage(
                             if (songs.isEmpty()) {
                                 onNotice("每日推荐暂无可播放歌曲")
                             } else {
-                                engine.playQueue(songs, 0)
+                                engine.playQueue(
+                                    songs, 0,
+                                    source = QueueSource(
+                                        "播放自歌单",
+                                        data.daily?.title
+                                            ?: "每日推荐",
+                                    ),
+                                )
                                 onNotice(
                                     "正在加载每日推荐 ${songs.size} 首",
                                 )
@@ -251,8 +360,11 @@ internal fun PhoneHomePage(
                         onOpenRoute = openRoute,
                     )
                 }
-                val recommendedSongs =
-                    recommendedSongsOf(data.cards, data.topSongs)
+                val recommendedSongs = phoneRotatedWindow(
+                    recommendedPoolOf(data.cards, data.topSongs),
+                    recommendOffset,
+                    PHONE_RECOMMENDED_WINDOW,
+                )
                 if (recommendedSongs.isNotEmpty()) {
                     item {
                         Row(
@@ -261,11 +373,33 @@ internal fun PhoneHomePage(
                         ) {
                             Text(
                                 "推荐歌曲",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography
+                                    .titleMedium.copy(
+                                        fontSize = Contract
+                                            .PHONE_SECTION_TITLE_SP.sp,
+                                    ),
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { refreshKey++ }) {
+                            TextButton(
+                                onClick = {
+                                    // 连点守卫：刷新中忽略，
+                                    // 不取消在途请求重发
+                                    if (!loading && !refreshing) {
+                                        refreshing = true
+                                        pendingRotation = true
+                                        refreshKey++
+                                    }
+                                },
+                                enabled = !refreshing,
+                            ) {
+                                if (refreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Text("换一批")
                             }
                             val firstCard = data.cards.firstOrNull()
@@ -312,6 +446,7 @@ internal fun PhoneHomePage(
                         ) {
                             recommendedSongs.forEachIndexed { index, song ->
                                 SongRow(
+                                    phoneCompact = true,
                                     song = song,
                                     isCurrent = song.hash.isNotEmpty() &&
                                         song.hash ==
@@ -323,6 +458,10 @@ internal fun PhoneHomePage(
                                         engine.playQueue(
                                             recommendedSongs,
                                             index,
+                                            source = QueueSource(
+                                                "播放自",
+                                                "推荐歌曲",
+                                            ),
                                         )
                                         onNotice(
                                             "正在加载「${song.name}」",
@@ -361,7 +500,11 @@ internal fun PhoneHomePage(
                         ) {
                             Text(
                                 "新歌速递",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography
+                                    .titleMedium.copy(
+                                        fontSize = Contract
+                                            .PHONE_SECTION_TITLE_SP.sp,
+                                    ),
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f),
                             )
@@ -388,59 +531,139 @@ internal fun PhoneHomePage(
                         }
                     }
                     item {
-                        Column(
-                            verticalArrangement = Arrangement
-                                .spacedBy(2.dp),
+                        // 批D 低1：新歌速递横向 mini-card 横滑
+                        LazyRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp),
                         ) {
-                            data.topSongs.take(4)
-                                .forEachIndexed { index, song ->
-                                    SongRow(
-                                        song = song,
-                                        isCurrent = song.hash
-                                            .isNotEmpty() &&
-                                            song.hash ==
-                                            playerState.current?.hash,
-                                        isPlaying =
-                                            playerState.isPlaying,
-                                        groupIndex = index,
-                                        groupCount = minOf(
-                                            4, data.topSongs.size,
-                                        ),
-                                        onClick = {
+                            itemsIndexed(
+                                data.topSongs.take(8),
+                                key = { index, song ->
+                                    song.hash.ifEmpty {
+                                        "new-$index"
+                                    } + "-" + index
+                                },
+                            ) { index, song ->
+                                val isCurrent =
+                                    song.hash.isNotEmpty() &&
+                                        song.hash ==
+                                        playerState.current?.hash
+                                Surface(
+                                    modifier = Modifier
+                                        .width(
+                                            Contract
+                                                .PHONE_NEW_SONG_CARD_WIDTH_DP
+                                                .dp,
+                                        )
+                                        .clip(
+                                            RoundedCornerShape(
+                                                Contract
+                                                    .SHAPE_LARGE_INCREASED_DP
+                                                    .dp,
+                                            ),
+                                        )
+                                        .clickable {
                                             engine.playQueue(
                                                 data.topSongs, index,
+                                                source = QueueSource(
+                                                    "播放自",
+                                                    "新歌速递",
+                                                ),
                                             )
                                             onNotice(
-                                                "正在加载「${song.name}」",
+                                                "正在加载" +
+                                                    "「${song.name}」",
                                             )
                                         },
-                                        onPlayNext = {
-                                            if (engine.playNext(
-                                                    listOf(song),
-                                                ) > 0
-                                            ) {
-                                                onNotice(
-                                                    "下一首播放" +
-                                                        "「${song.name}」",
+                                    shape = RoundedCornerShape(
+                                        Contract
+                                            .SHAPE_LARGE_INCREASED_DP.dp,
+                                    ),
+                                    color = if (isCurrent) {
+                                        MaterialTheme.colorScheme
+                                            .secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme
+                                            .surfaceContainerLow
+                                    },
+                                ) {
+                                    Row(
+                                        Modifier.padding(12.dp),
+                                        verticalAlignment =
+                                            Alignment.CenterVertically,
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        CoverImage(
+                                            url = song.image
+                                                .takeIf {
+                                                    it.isNotEmpty()
+                                                },
+                                            contentDescription =
+                                                song.name,
+                                            modifier = Modifier
+                                                .size(
+                                                    Contract
+                                                        .PHONE_COLLECTED_COVER_DP
+                                                        .dp,
                                                 )
-                                            } else {
-                                                onNotice(
-                                                    "这首歌暂不可播放",
-                                                )
-                                            }
-                                        },
-                                        onOpenArtist =
-                                            songArtistRoute(song)?.let {
-                                                route ->
-                                                { openRoute(route) }
-                                            },
-                                        onOpenAlbum =
-                                            songAlbumRoute(song)?.let {
-                                                route ->
-                                                { openRoute(route) }
-                                            },
-                                    )
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        Contract
+                                                            .SHAPE_MEDIUM_DP
+                                                            .dp,
+                                                    ),
+                                                ),
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                song.name,
+                                                style = MaterialTheme
+                                                    .typography
+                                                    .titleMediumEmphasized
+                                                    .copy(
+                                                        fontWeight =
+                                                            FontWeight
+                                                                .SemiBold,
+                                                    ),
+                                                maxLines = 1,
+                                                overflow =
+                                                    TextOverflow
+                                                        .Ellipsis,
+                                            )
+                                            Text(
+                                                song.singer,
+                                                style = MaterialTheme
+                                                    .typography
+                                                    .bodyMedium.copy(
+                                                        fontSize =
+                                                            Contract
+                                                                .PHONE_SONG_ROW_SUBTITLE_SP
+                                                                .sp,
+                                                    ),
+                                                color = MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow =
+                                                    TextOverflow
+                                                        .Ellipsis,
+                                            )
+                                        }
+                                        Icon(
+                                            Symbols.Material.Rounded
+                                                .Filled.PlayArrow,
+                                            contentDescription =
+                                                "播放${song.name}",
+                                            tint = MaterialTheme
+                                                .colorScheme.primary,
+                                            modifier = Modifier.size(
+                                                Contract.ICON_SIZE_DP.dp,
+                                            ),
+                                        )
+                                    }
                                 }
+                            }
                         }
                     }
                 }
@@ -448,6 +671,63 @@ internal fun PhoneHomePage(
         }
     }
 }
+
+/** 推荐单列窗口大小（D-P11 单列含 6 首登记，批B 低11）。 */
+internal const val PHONE_RECOMMENDED_WINDOW = 6
+
+/**
+ * 换一批轮换窗口（批B 中2，纯函数单测）：从全池偏移处取
+ * size 首、尾部绕回头部；池不大于窗口时整池返回（无可换）；
+ * 偏移越界按池长取模归一（刷新后池变小不越界）。
+ */
+internal fun <T> phoneRotatedWindow(
+    pool: List<T>,
+    offset: Int,
+    size: Int,
+): List<T> {
+    if (pool.isEmpty() || size <= 0) return emptyList()
+    if (pool.size <= size) return pool
+    val start = ((offset % pool.size) + pool.size) % pool.size
+    return List(size) { pool[(start + it) % pool.size] }
+}
+
+/**
+ * 下一轮换偏移（纯函数单测）：推进一个窗口、池尾绕回；
+ * 池不大于窗口时恒 0（换一批无新内容，页面明示就这些了）。
+ */
+internal fun phoneNextRotationOffset(
+    offset: Int,
+    windowSize: Int,
+    poolSize: Int,
+): Int = if (poolSize <= windowSize) {
+    0
+} else {
+    (offset + windowSize) % poolSize
+}
+
+/**
+ * 轮播几何（批D H1，纯函数单测）：入参为已扣页面边距的
+ * 内容宽；主卡=min(316, 内容宽-露邻40-页间距12)。
+ * 400 设计宽内容368→316，露邻=368-316-12=40。
+ */
+internal fun phoneCarouselCardWidthDp(
+    contentWidthDp: Float,
+): Float = minOf(
+    Contract.PHONE_CAROUSEL_WIDTH_DP.toFloat(),
+    contentWidthDp - Contract.PHONE_CAROUSEL_PEEK_DP - 12f,
+).coerceAtLeast(0f)
+
+/** 邻卡露出量（纯函数单测）：内容宽-主卡-页间距12。 */
+internal fun phoneCarouselPeekDp(contentWidthDp: Float): Float =
+    contentWidthDp - phoneCarouselCardWidthDp(contentWidthDp) - 12f
+
+/** 问候副题真口径（批D 附录）：有当前曲报上次听到，无则通用。 */
+internal fun phoneGreetingSubtitle(currentSongName: String?): String =
+    if (currentSongName.isNullOrEmpty()) {
+        "今天想听点什么"
+    } else {
+        "上次听到《$currentSongName》· 继续播放"
+    }
 
 private fun phoneGreeting(hour: Int): String = when (hour) {
     in 5..8 -> "早上好"
@@ -513,11 +793,11 @@ private fun PhoneHomeCarousel(
     val pagerState = rememberPagerState(pageCount = { items.size })
     Column {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val cardWidth = minOf(
-                Contract.PHONE_CAROUSEL_WIDTH_DP.dp,
-                maxWidth - Contract.PHONE_CAROUSEL_PEEK_DP.dp -
-                    Contract.PHONE_PAGE_MARGIN_DP.dp - 12.dp,
-            )
+            // 批D H1：父级已扣页面边距16×2，此处只扣露邻40
+            // +页间距12，不再双扣边距（400宽→316/露邻40）
+            val cardWidth = phoneCarouselCardWidthDp(
+                maxWidth.value,
+            ).dp
             HorizontalPager(
                 state = pagerState,
                 pageSize = PageSize.Fixed(cardWidth),
@@ -554,14 +834,27 @@ private fun PhoneHomeCarousel(
                         bottomAlpha = 0.55f,
                         transparentFraction = 0.55f,
                     )
-                    Text(
-                        item.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
+                    Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(16.dp),
-                    )
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.scrim
+                            .copy(alpha = 0.35f),
+                        contentColor = Color.White,
+                    ) {
+                        Text(
+                            item.label,
+                            style = MaterialTheme.typography
+                                .labelMedium
+                                .copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp,
+                                vertical = 4.dp,
+                            ),
+                        )
+                    }
                     Column(
                         Modifier
                             .align(Alignment.BottomStart)
@@ -590,7 +883,7 @@ private fun PhoneHomeCarousel(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(16.dp)
-                            .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                            .size(Contract.PHONE_CAROUSEL_PLAY_BUTTON_DP.dp)
                             .clip(CircleShape)
                             .clickable {
                                 val playlist = item.playlist
@@ -714,11 +1007,15 @@ private fun PhoneToolTile(
     Surface(
         modifier = modifier
             .clip(
-                RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+                RoundedCornerShape(
+                    Contract.SHAPE_LARGE_INCREASED_DP.dp,
+                ),
             )
             .clickable { onClick() },
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
+        shape = RoundedCornerShape(
+            Contract.SHAPE_LARGE_INCREASED_DP.dp,
+        ),
     ) {
         Column(
             Modifier.padding(vertical = 12.dp, horizontal = 4.dp),

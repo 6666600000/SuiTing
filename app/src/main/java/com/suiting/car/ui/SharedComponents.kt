@@ -383,6 +383,8 @@ fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     avatarUrl: String? = null,
+    // 批D 中5：手机设置行最小高57，默认64车机不变
+    minHeightDp: Int = Contract.SETTINGS_ROW_MIN_HEIGHT_DP,
 ) {
     val scheme = MaterialTheme.colorScheme
     val (iconContainer, iconContent) = when (iconTone) {
@@ -399,7 +401,7 @@ fun SettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = Contract.SETTINGS_ROW_MIN_HEIGHT_DP.dp)
+            .heightIn(min = minHeightDp.dp)
             // N12：value 恒为当前状态语义（stateDescription），
             // 不作动作词（查看/调整已删，动作靠 chevron+点击）
             .then(
@@ -510,8 +512,10 @@ fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     iconTone: SettingsIconTone = SettingsIconTone.A,
+    minHeightDp: Int = Contract.SETTINGS_ROW_MIN_HEIGHT_DP,
 ) {
     SettingsRow(
+        minHeightDp = minHeightDp,
         icon = icon,
         title = title,
         subtitle = subtitle,
@@ -531,8 +535,10 @@ fun SettingsNavRow(
     value: String? = null,
     onClick: () -> Unit,
     iconTone: SettingsIconTone = SettingsIconTone.A,
+    minHeightDp: Int = Contract.SETTINGS_ROW_MIN_HEIGHT_DP,
 ) {
     SettingsRow(
+        minHeightDp = minHeightDp,
         icon = icon,
         title = title,
         subtitle = subtitle,
@@ -1484,7 +1490,10 @@ fun CanvasMenuItem(
 
 /**
  * 音质菜单项（v15 音质选择菜单屏：顺序 无损/高品质 320k/标准 128k/
- * 自动（按网络），行图标 high_quality/graphic_eq/music_note/
+ * 自动（无损优先逐档降，自查批B H2 真实口径：引擎自动档
+ * qualityStartFor 从无损起步、取流失败 nextLower 逐档降，
+ * 全仓无网络判定，旧假口径已删，车机/手机共用
+ * 本菜单同步变化），行图标 high_quality/graphic_eq/music_note/
  * auto_mode，当前档 check 右端）。播放器与设置共用（M6/N17），
  * 旧两处自绘顺序/文案已删。
  */
@@ -1525,7 +1534,7 @@ fun QualityMenuItems(
         )
     }
     CanvasMenuItem(
-        label = "自动（按网络）",
+        label = "自动（无损优先逐档降）",
         icon = Symbols.Material.Rounded.Filled.AutoMode,
         unselectedIcon = Symbols.Material.Rounded.AutoMode,
         selected = auto,

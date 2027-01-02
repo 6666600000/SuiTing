@@ -97,18 +97,21 @@ class LibraryStore(context: Context) {
     private val prefs =
         context.getSharedPreferences("suiting_library", Context.MODE_PRIVATE)
 
-    // C-L07：编解码移单线程后台，切歌主线程不全量编码 500 条
-    private val io = java.util.concurrent.Executors
-        .newSingleThreadExecutor()
-    @Volatile
-    private var pending: java.util.concurrent.Future<*>? = null
-
+    // C-L07：编解码移单线程后台，切歌主线程不全量编码 500 条。
+    // 批E 中10：io 队列与世代号放 companion 全实例共享——旧版每实例
+    // 一条队列，引擎 saveQueue 的异步写与 clearQueue 的同步 remove
+    // 不经同一队列，点「不用了」后旧快照仍可落盘、冷启弹窗复活。
+    // 现统一串行化：写/清同队列按提交序执行，且每次写/清递增世代号，
+    // 排队中的旧世代写在执行时自检作废（双保险，纯函数单测）。
     private fun submitIo(block: () -> Unit) {
-        pending = io.submit(block)
+        io.submit(block)
     }
 
     private fun awaitIo() {
-        runCatching { pending?.get(2, java.util.concurrent.TimeUnit.SECONDS) }
+        // 屏障任务：单线程队列中它完成即此前全部写已落盘
+        runCatching {
+            io.submit { }.get(2, java.util.concurrent.TimeUnit.SECONDS)
+        }
     }
 
     // ---------------------------------------------------------------- 最近播放
@@ -116,7 +119,16 @@ class LibraryStore(context: Context) {
     /** playback_history_service.dart record：同 hash 去重插头，上限 500。 */
     fun recordPlayed(song: SongInfo) {
         if (song.hash.isEmpty()) return
+        // 历史是增量写：只捕获当前世代不递增（连记多首不互相作废），
+        // 只有 clearRecent 递增使清前排队写作废
+        val generation = historyGeneration.get()
         submitIo {
+            if (!queueSnapshotWriteAllowed(
+                    generation, historyGeneration.get(),
+                )
+            ) {
+                return@submitIo
+            }
             synchronized(this) {
                 val list = SongCacheCodec
                     .decodeList(prefs.getString(KEY_HISTORY, null))
@@ -146,14 +158,34 @@ class LibraryStore(context: Context) {
     }
 
     fun clearRecent() {
-        prefs.edit().remove(KEY_HISTORY).apply()
+        // 与 recordPlayed 同队列串行，清后旧记录写不复活（批E 中10 同口径）
+        val generation = historyGeneration.incrementAndGet()
+        submitIo {
+            if (queueSnapshotWriteAllowed(
+                    generation, historyGeneration.get(),
+                )
+            ) {
+                prefs.edit().remove(KEY_HISTORY).apply()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 队列快照
 
     fun saveQueue(songs: List<SongInfo>, currentIndex: Int, positionMs: Long) {
+        // 批E 中10：每次写/清递增世代号；清队列（空）与写同队列串行，
+        // 清之后排队中的旧快照写世代已过期，执行时自检作废不落盘，
+        // 冷启不复活。清后新队列的写世代最新，正常落盘。
+        val generation = queueGeneration.incrementAndGet()
         if (songs.isEmpty()) {
-            prefs.edit().remove(KEY_QUEUE).apply()
+            submitIo {
+                if (queueSnapshotWriteAllowed(
+                        generation, queueGeneration.get(),
+                    )
+                ) {
+                    prefs.edit().remove(KEY_QUEUE).apply()
+                }
+            }
             return
         }
         // C-M13：200 首窗口以当前曲为中心截取，当前曲不被钳到错位
@@ -161,6 +193,12 @@ class LibraryStore(context: Context) {
             songs, currentIndex, MAX_QUEUE,
         )
         submitIo {
+            if (!queueSnapshotWriteAllowed(
+                    generation, queueGeneration.get(),
+                )
+            ) {
+                return@submitIo
+            }
             val obj = JsonObject().apply {
                 add(
                     "songs",
@@ -200,6 +238,12 @@ class LibraryStore(context: Context) {
         const val KEY_QUEUE = "queue_snapshot"
         const val MAX_RECORDS = 500
         const val MAX_QUEUE = 200
+
+        // 全实例共享单线程队列 + 世代号（批E 中10，见类内注释）
+        val io: java.util.concurrent.ExecutorService =
+            java.util.concurrent.Executors.newSingleThreadExecutor()
+        val queueGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+        val historyGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     }
 }
 
@@ -217,3 +261,12 @@ internal fun <T> queueSnapshotWindow(
         .coerceIn(0, songs.size - maxQueue)
     return songs.subList(start, start + maxQueue) to (current - start)
 }
+
+/**
+ * 快照写世代判定（批E 中10，纯函数单测）：只有最新世代的写/清可落盘，
+ * 旧世代（清队列前排队的快照写）作废——「不用了」后不复活。
+ */
+internal fun queueSnapshotWriteAllowed(
+    writeGeneration: Long,
+    currentGeneration: Long,
+): Boolean = writeGeneration == currentGeneration

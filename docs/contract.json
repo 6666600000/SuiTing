@@ -116,6 +116,7 @@
     "PHONE_BREAKPOINT_DP": 600,
     "PHONE_PAGE_MARGIN_DP": 16,
     "PHONE_NAV_BAR_HEIGHT_DP": 80,
+    "PHONE_SNACKBAR_MIN_BOTTOM_DP": 96,
     "PHONE_MINI_HEIGHT_DP": 64,
     "PHONE_MINI_MARGIN_DP": 12,
     "PHONE_MINI_GAP_DP": 8,
@@ -130,7 +131,7 @@
     "PHONE_PLAYLIST_COVER_DP": 178,
     "PHONE_GRID_GAP_DP": 12,
     "PHONE_CARD_PLAY_BUTTON_DP": 44,
-    "PHONE_LIBRARY_TILE_MIN_HEIGHT_DP": 96,
+    "PHONE_LIBRARY_TILE_MIN_HEIGHT_DP": 100,
     "PHONE_ARTIST_AVATAR_DP": 56,
     "PHONE_EQ_TRACK_HEIGHT_DP": 230,
     "PHONE_PLAYER_COVER_PEEK_DP": 24,
@@ -144,7 +145,25 @@
     "PHONE_MULTI_BAR_HEIGHT_DP": 72,
     "PHONE_COLLECTED_COVER_DP": 56,
     "PHONE_LOGIN_LOGO_DP": 72,
-    "PHONE_QR_STATE_ICON_DP": 48
+    "PHONE_QR_STATE_ICON_DP": 48,
+    "PHONE_SECONDARY_TITLE_SP": 20,
+    "PHONE_SECTION_TITLE_SP": 19,
+    "PHONE_MINI_TITLE_SP": 15,
+    "PHONE_CAROUSEL_PLAY_BUTTON_DP": 52,
+    "PHONE_SETTINGS_ROW_MIN_HEIGHT_DP": 57,
+    "PHONE_SETTINGS_SEARCH_HEIGHT_DP": 48,
+    "PHONE_DIALOG_WIDTH_DP": 336,
+    "PHONE_DIALOG_BUTTON_HEIGHT_DP": 44,
+    "PHONE_QR_CARD_DP": 196,
+    "PHONE_QUEUE_SHEET_HEIGHT_DP": 648,
+    "PHONE_MENU_WIDTH_DP": 232,
+    "PHONE_RANK_NUMBER_WIDTH_DP": 30,
+    "PHONE_SONG_ROW_SUBTITLE_SP": 13,
+    "PHONE_SONG_ROW_MIN_HEIGHT_DP": 64,
+    "PHONE_LIBRARY_AVATAR_DP": 54,
+    "PHONE_ARTIST_HERO_HEIGHT_DP": 250,
+    "PHONE_NEW_SONG_CARD_WIDTH_DP": 260,
+    "PHONE_TILE_ICON_DP": 40
   },
   "shapeLadderDp": [
     4,
@@ -237,7 +256,7 @@
   "signingSha256": "03:77:A6:B5:35:4F:97:B4:68:90:AF:A2:9F:AC:10:15:68:C4:C6:D0:F2:91:0A:A5:F4:E0:ED:2D:37:26:8C:BD",
   "applicationId": "com.suiting.car",
   "scaling": "car density scaling 1280x720 logical dp (2560x1440 design area): LocalDensity density = availableWidthPx / 1280 after WindowInsets.safeDrawing deduction, layout always renders at 1280x720 contract dp and fills screen width, no letterbox, no stretch; height centred at same density",
-  "insets": "Shell CarCanvas deducts WindowInsets.safeDrawing (status/navigation bars, and Flyme dock if reported as inset) then density-scales 1280x720 canvas to fill remaining width; MainActivity enableEdgeToEdge; design area 1280x720; whether Flyme dock reports as inset to verify on car",
+  "insets": "Shell CarCanvas deducts WindowInsets.safeDrawing (status/navigation bars, and Flyme dock if reported as inset) then density-scales 1280x720 canvas to fill remaining width; MainActivity enableEdgeToEdge; design area 1280x720; whether Flyme dock reports as inset to verify on car; phone shell (<600dp) PhoneInsets strategy: navigationBars+ime insets read numerically, secondary/snackbar/IME avoidance per phoneDeviations batchA entry",
   "viaDefault": {
     "WAVY_TRACK_HEIGHT_DP": {
       "component": "LinearWavyProgressIndicator",
@@ -793,27 +812,114 @@
     "playbackRetained": "播放中低登记保留：C-L02 时长未知（元数据0且 player TIME_UNSET）进度条不可拖（无定位基准，时长到达自动可拖）；C-L05 内容列表同 hash 多行同标当前曲为歌曲身份口径（队列内按 index/entryId 唯一）；C-M15 EAS loop code 暂按 PlayMode 序号待实车校准；HUD 歌词开关只关当前行、整篇歌词推媒体中心（中心屏歌词页数据源，设置副题明示当前行口径）；C-M11 取流逐档降为原版口径保留（同 hash 在途去重已加锁）"
   },
   "phoneDeviations": [
-    "D-P1 mini player floating card h64/margin12/gap8/cover48/progress3 (no official component)",
+    "D-P1 mini player capsule A final (batchD ruling3, supersedes design corner20 card): margin12/height64/gap8 unchanged, corner32 full-round, cover circle48, progress arc along bottom inner edge 3 (track secondaryContainer/played primary), shadow, title15/700, buffering spinner at play button; swipe/tap/inset unchanged (no official component)",
     "D-P2/D-P10 home carousel 316x240 peek40 paging (user A-case 2027-01-02, car wide-card values not reused)",
     "D-P3 player cover 312 (three-cover paging batch3)",
-    "D-P11 home recommended songs single-column on phone (car double-column 6 not copied: 176dp columns truncate + lose more-menu; pending user final ruling, audit 2027-01-02 D1)",
+    "D-P11 home recommended songs single-column 6 songs on phone (car double-column 6 not copied: 176dp columns truncate + lose more-menu; single-column form and 6-song count both pending user final ruling, audit 2027-01-02 D1 + batchB low11 count registered)",
     "phone shell width<600dp, >=600dp car shell (phone landscape falls to car shell, registered)",
     "D-P4/D-P10 batch2: feature card 368x196, playlist square cover 178 at 400 design width (2-col equal split keeps square), card play button 44, library tile min-height 96, EQ track 230",
     "D-P6/D-P8 batch2 settings: EAS/HUD rows hidden on phone, car-lyrics page renamed lyric-and-notification (bluetooth/notification switches only)",
     "D-P7 batch5 continue-play ruling (audit D3 closed): safety-confirm row hidden on phone; cold start with last queue + auto-play ON = resume directly no dialog, auto-play OFF = centered confirm dialog (design 30 wording, dismiss = decline), decline clears queue+snapshot via engine.clearQueue, no queue = no dialog; car keeps auto-play+confirm two switches unchanged",
-    "phone settings rows reuse car SettingsRow min-height 64 (design dense 57 not copied, shared component)",
-    "phone dialogs centered contract-derived form width min(440, screen-32) via own Dialog host (car CanvasOverlay host absent on phone)",
+    "phone settings rows 57 + settings search 48 + EQ phone full-page + lyric font/offset stepper (batchD mid5, shared components parameterized, car 64/56/EQ-page/slider defaults unchanged); settings icons split lyrics/notifications + contrast tune, dynamic-color/palette-style both Palette icon kept registered (no verified distinct symbol in locked library)",
+    "phone dialogs centered contract-derived form width336 button44 (batchD appendix P11, narrow min(336,screen-32)) via own Dialog host (car CanvasOverlay host absent on phone)",
     "phone discover/search tabs PrimaryTabRow official (design spec) with slide+fade transition same as car discover (audit D5 registered)",
     "D-P3 batch3 landed: three-cover pager cover312 peek24 spacing20 neighbour scale0.90, engine prev/next neighbours (shuffle/repeat consistent), phone-only pager not touching car cover gesture code",
     "D-P12 batch3 play button follows car current form: primaryContainer + MaterialShapes morph while playing, pause round (design 09 primary rounded32 not copied; pending user verdict)",
     "D-P13 batch3 mini-player horizontal swipe prev/next threshold64 (audit I3); lyric page tap lyric area returns to player, line-seek disabled on phone, offset only in settings (design 10)",
     "phone batch4 secondary pages landed: nav stack push/pop (ContentRoute encode), bottom bar hidden on secondary pages mini-player stays, playlist/artist/album/rank/personal-fm/collected/cloud/recent/follows/account real routes, batch4 labels cleared, guest entries labeled for batch5 login (cleared in batch5)",
-    "D-P14 batch4 multi-select bottom action bar h72 (next/add-to-playlist/favorite/select-all, design 28, no official component); delete stays in collected-playlists menu (no delete in bar, same as car)",
-    "D-P15 batch4 album/rank rows keep car N8 no-more-button rule (design 15/20 drew more-vert, car contract wins pending user ruling); album filter tool kept per design 15 (car album has none); follow write API absent so followed state is read-only label (same registered gap as car)",
+    "D-P14 batch4 multi-select bottom action bar h72 (next/add-to-playlist/favorite/select-all, design 28, no official component); audit-fix batchA low5 form: floating rounded card margin12/bottom-gap8 (same as mini-player), corner20, shadow3, height72 unchanged pending final ruling; delete stays in collected-playlists menu (no delete in bar, same as car)",
+    "D-P15 batchD low10 update: artist hot rows now show more-button (design 14); album/rank rows keep car N8 no-more-button rule pending user ruling; album filter tool kept per design 15; follow write API absent so followed state is read-only label (same registered gap as car)",
     "phone batch4 home liked tile/carousel card open detail (play button direct-play), account avatar opens account page 16",
     "D-P5 batch5 login landed: SMS primary (mobile+code+60s countdown, multi-account selection) reusing car QrAuthGateway/AuthApi protocol, QR secondary four states (waiting/confirm/expired-refresh/failed-retry) reusing LoginStateMachine 0/1/2/4, guest mode real; all guest entries open login page, batch5 labels cleared",
     "phone batch5 notification permission timing (audit I1): no cold-start request, first playback requests once (shared Shell path, car+phone same behavior registered), denied guided from phone lyric-and-notification settings row; MediaSession metadata title/artist/album/artworkUri + displayTitle lyric composition verified in PlayerEngine",
     "phone batch5 states/dark audit: empty/loading/error-retry/sync-partial/offline states wired per page (design 29), guest states carry login button, cloud guest no fake retry; no hardcoded hex colors in ui/phone (cover overlay white + QR white card registered exceptions), dark follows system default, status-bar icons follow app theme",
-    "phone batch5 shared-path changes: AccountHub guest guidance wording neutralized (car wording removed, both ends), add-to-playlist sheet login button renamed generic, engine.clearQueue new (phone-only caller), QrImage internal for reuse; car behavior otherwise unchanged"
+    "phone batch5 shared-path changes: AccountHub guest guidance wording neutralized (car wording removed, both ends), add-to-playlist sheet login button renamed generic, engine.clearQueue new (phone-only caller), QrImage internal for reuse; car behavior otherwise unchanged",
+    "phone audit-fix batchA bottom-inset family (H3+mid3/13/14+low5): one PhoneInsets strategy for primary/secondary/mini/multi-bar/snackbar/IME; secondary mini bottom=max(8, navigation inset), no-mini content bottom=navigation inset; nav bar heightIn(min=80) with inset outside the 80 (no squeeze on 3-button nav); snackbar bottom=max(design 96, chrome stack+16, ime+16) and notice carries seq so same text re-shows (car A5 parity); IME content padding = ime minus chrome-below-content (login full-screen bottom=max(nav inset, ime)); mini-player shape unchanged this batch (capsule form pending mockup approval)",
+    "phone audit-fix batchB fake-empty/fake-success (H2+mid1/2/6/7/8+home partial+low11/12): quality auto label true wording lossless-first downgrade in shared QualityMenuItems (car+phone menu both change, engine qualityStartFor lossless start + nextLower, no network check; gate banned fake-claim words expanded to all main strings); playback error single consumer lifted to PhoneShell resident layer (list/detail/login/player all notify once, player page no longer consumes, car PlayerPane resident unchanged); home refresh-another-batch rotates local window offset over recommended pool after refresh completes with refreshing indicator + double-tap guard, pool<=6 honestly notices no more, single-column 6 kept D-P11; discover albums/singers failure no longer sets Loaded/process cache on phone+car (re-enter auto-retry, error retry reachable), tag-groups failure shows error+retry both ends, radio partial failure notices without caching and both-success-empty is true empty not fake error both ends; search restore consistency chosen results-follow-restore (searchedKeyword saveable vs results remember mismatch auto re-searches current tab both ends, race generation left to batchC); follows partial failure recorded as followsError in AccountHub, follows page shows error+retry not fake empty both ends; home partial failure sections named in HomeLoadResult.failedSections, mergeHomeRefresh keeps old section data + notice both ends (recommended-cards empty list indistinguishable all-fail vs all-empty in that API, only exception counts as failure registered); unused EmptyState import removed PhoneLibrary",
+    "phone audit-fix batchC state semantics (mid11/12+mid7-race+mid15): back hierarchy inner-first then shell five tiers (login>player>route-stack>non-home-tab-goes-home>system via phoneShellBackAction single handler; inner handlers registered later intercept first: multi-select exit and filter close in detail scaffold+artist via phoneDetailBackAction, search state back-to-initial via phoneSearchBackToInitial+resetToInitial, QR sub-state back to SMS login and multi-account selection back to SMS form, lyric sub-page and settings sub-page existing handlers kept, discover tag filter and settings search filter back clears filter first; menus/sheets/dialogs keep native popup back-close, add-to-playlist sheet dismiss keeps existing exit-multi-select semantics registered); rememberSaveable layering: transient states (multi-select/filter/sort-menu/add-to-playlist sheet/creating/clearing/logging-out/show-notes/lyric sub-state/QR sub-state) moved to remember, kept saveable only navigation/tab/search-word/sort-mode/recommend-offset/reload-keys/page/startup-confirm, route pop now removeState(phoneRouteStateKey) so popped page state neither leaks in holder nor resurrects on re-enter, SaveableStateHolder hoisted to shell so login/player overlay does not drop route/tab state; login mobile+code+countdown hoisted to PhoneLoginPage remember (QR roundtrip keeps input, closing login clears, never plaintext in savedInstanceState, PhoneLogin has zero rememberSaveable); search race generation SearchGeneration shared car+phone (each doSearch takes new generation, stale response dropped whole incl error/loading/notice, clear-word/back-to-initial invalidate in-flight, batchB restore fake-empty fix resultsForKeyword/searchNeedsRestore kept); detail data cache PhoneDetailCache process LRU 24 by route kind+id for playlist/album/artist/rank-detail (hit renders without refetch/loading flash, offline back uses cache; invalidation: error-retry reloadKey>0 force-refresh overwrites on success and keeps old cache+notice on failure, login identity change clears all via shell listener and per-entry identity check, LRU evict, process death clears, no disk; daily/new-songs/card/radio/personal-fm/rank-list/rank-more/library routes not cached by design freshness/account)",
+    "phone audit-fix batchD ruled values/forms (H1+mid4/5/16+low1/2/3/4/7/8/9/10+appendix P1-P15, user confirmed after-forms): carousel formula no double margin 316/peek40 at 400 with geometry unit assert; secondary titles unified 20 (ruling2, design spec-table 28 void registered, home greeting 28 kept); rank Connected segment kept not pill (ruling1 deviation registered), rank subtitle design annotation removed + annotation copy cleared repo-wide, top3 primary, rank width30, SongRow phone subtitle13/row64/menu232 (car 44/tertiary/14/72/300 defaults unchanged); settings 57/48/EQ phone-page/stepper; splash phone full-screen real density (car 1280 canvas unchanged), continue-play dialog 336/44 under splash overlay first 1.2s then centered (not simultaneous, registered); new-song horizontal mini-cards 260 (more-menu not on card, view-all page rows keep it, registered); library top-right +create tonal (logged-in only), avatar54, tile100; player header queue source state (engine QueueSource minimal, wired detail/home/artist/rank/search, unknown honest now-playing/album, snapshot restore source unknown not persisted registered, car header unchanged); tool row horizontal tonal pills; login input corner16, QR card196 (car 300 unchanged); queue sheet phone list540 total target648 (car list420 heightIn shrink registered unchanged, exact total pending device measure); buffering spinner+text player and mini; appendix: section19, carousel label pill/play52, tile corner20, greeting subtitle true queue wording, favorite tonal already, discover chip group-name own row (radio tab form kept registered), search playlist/album row template + suggestion full row already, artist hero250 + album grid square aspect, rank-more 2-col cards, state phone form + home skeleton, lyric header tonal56/tune already; not done registered: home pull-to-refresh (refresh-another-batch entry exists), collected/account/template page form beyond title20/row template, storage/about subpage form beyond row57, EQ sheet from player keeps compact form (settings EQ is phone full-page)",
+    "phone hero edge-to-edge top scrim (batchD device-added, not in audit): playlist/artist/album/rank/daily/new/card/radio/fm/recent hero extends under status bar, top gradient scrim alpha0.45/96dp + white back icon on dark translucent circle, hero visible height264 (artist250) below status inset; selecting header statusBarsPadding; light/dark both scrim-dark readable, pending device check",
+    "phone audit-fix batchE shared layer (mid9/10 + registration-6 + offline awareness, car regression itemized): mid9 notification permission requested only when Activity resumed/foreground on first playback (shouldRequestNotificationPermission pure fn, background play via steering/bluetooth/auto-play does not consume the one chance, returning to foreground while playing still requests; denied guide card NotificationPermissionGuideCard shared both ends, phone lyric-and-notification page and car car-lyrics page same wording, granted hides, resume re-checks); mid10 clearQueue snapshot resurrection race fixed: LibraryStore io queue + generation moved to companion shared across instances, queue write/clear serialized on same single-thread queue with generation invalidation (stale pre-clear snapshot write dropped, cold start does not resurrect continue-play dialog; history clear same mechanism, incremental record writes capture generation without bumping), clearQueue also stops PlaybackService to withdraw notification/media card (session object kept for reuse) and clears EAS now-playing snapshot, batchD QueueSource clear kept not regressed; offline awareness: NetworkStatus minimal ConnectivityManager check at error time (ACCESS_NETWORK_STATE already declared, minSdk24 API23+ calls, no VALIDATED requirement so car hotspot not misreported offline, unknown/uninitialized treated online), all 68 legacy check-network wordings unified to loadFailureText/networkHintText distinguishing offline (no network, retry when online) vs server (service unavailable, retry later) both ends incl playback resolve failure, UPDATE_NOTES offline wording corrected from states-complete claim to this honest scope; registration-6 car-regression registry completed/verified item by item (batchD-covered not duplicated): (1) queue sheet heightIn shrink car list420/phone540 + add-to-playlist sheet max360 both ends, (2) guest guidance wording neutralized both ends (batch5), (3) Shell width wrap: window <600dp phone shell incl split-screen narrowing below 600 switching to phone shell, >=600 car shell, phone landscape falls to car shell, (4) notification timing shared path (batch5 timing, batchE foreground-only), (5) discover tag chips full wrap + group name own row synced car+phone (R26+batchD), (6) settings component phone sizing 57/48/EQ-page/stepper with car 64/56 defaults unchanged (batchD), plus artist-row more-button D-P15 and recommended single-column 6 D-P11 already registered in batchD/B; car behavior changes this batch: notification request deferred to foreground, car-lyrics settings gains permission guide row when denied, clearQueue withdraws notification/EAS snapshot, error wording offline/server split, snapshot clear race removed; no car layout/size/default changes",
+    "phone audit-fix batchF gate strengthening (audit gate blind spots, closing batch): preflight symbol cross-scan scripts/check_gate_strength.py (own imports must be defined in main, bare calls in main+test must resolve to repo definition/import/registered external allowlist with stale-entry red, unused imports red; catches 0.7.92 deleted-function residue class, self-test red/green fixtures; true compile in preflight not feasible locally - no JDK on this machine and CI compile runs after preflight, member-call/type-inference/visibility not checked, CI unit-test step remains the true compile gate); geometry assertions (carousel formula token lock + numeric 368->316/peek40, 320->268/40, 560->316, 40->0 + batchD unit asserts present, queue sheet 648-108=540/car 420); named-color count lock namedColorExceptions per file+color+exact count (White18/DarkGray8/Transparent6, new named color must register with reason, android.graphics TRANSPARENT system-bar x2 locked); shared-component defaults asserted per signature = car originals (SongRow/SettingsRow/SwitchRow/NavRow/SearchBar/Menu/QueueSheet/EQ sheet+page/state scaffold/LyricPage/WavySeekBar/Hero/Dialog/guide card, constant values 64/56/300/240/252/56/336 locked); D-P registry completeness (referenced D-P must be registered, registered must be referenced, D-P9 historical gap stays empty, deviation numeric spot-checks D-P1/2/3/11/13/14 vs constants); token-use extra const call sites >0 (contract constants already gated by check_contract); fake-control extension (placeholder-semantics strings anywhere not only Text, read-only Switch/Checkbox/RadioButton null-handler count lock 0, optimistic-success not statically decidable registered); unused imports cleaned 34 (lint residue class); CI lint step / warnings-as-errors NOT added - no local JDK to verify lint baseline, blind addition could red CI on unrelated lint errors, registered pending user ruling (preflight unused-import scan covers the audit residue class meanwhile); audit closure ledger docs/audit-2027-01-02-phone-closure.md itemizes high3/mid16/low12/appendix/hero-scrim to batches A-F or registered-not-done"
+  ],
+  "namedColorExceptions": [
+    {
+      "file": "ContentCommon.kt",
+      "color": "Transparent",
+      "count": 2,
+      "reason": "hero scrim gradient stops (transparent end)"
+    },
+    {
+      "file": "ContentCommon.kt",
+      "color": "White",
+      "count": 1,
+      "reason": "cover-overlay white text alpha (HeroScrim/press text on artwork)"
+    },
+    {
+      "file": "LibrarySheets.kt",
+      "color": "Transparent",
+      "count": 1,
+      "reason": "sheet container transparent (host surface shows)"
+    },
+    {
+      "file": "LoginScreen.kt",
+      "color": "DarkGray",
+      "count": 5,
+      "reason": "QR white-card dark text (car login, white card registered exception)"
+    },
+    {
+      "file": "LoginScreen.kt",
+      "color": "Transparent",
+      "count": 1,
+      "reason": "login container transparent over backdrop"
+    },
+    {
+      "file": "LoginScreen.kt",
+      "color": "White",
+      "count": 2,
+      "reason": "QR white card + scanned overlay white"
+    },
+    {
+      "file": "PhoneDetail.kt",
+      "color": "White",
+      "count": 6,
+      "reason": "hero edge-to-edge top scrim white back/title/tools (batchD device-added)"
+    },
+    {
+      "file": "PhoneDiscover.kt",
+      "color": "White",
+      "count": 3,
+      "reason": "feature-card cover-overlay white text"
+    },
+    {
+      "file": "PhoneHome.kt",
+      "color": "White",
+      "count": 4,
+      "reason": "carousel cover-overlay white text/play button"
+    },
+    {
+      "file": "PhoneLogin.kt",
+      "color": "DarkGray",
+      "count": 3,
+      "reason": "QR white-card dark text/icon (phone login)"
+    },
+    {
+      "file": "PhoneLogin.kt",
+      "color": "Transparent",
+      "count": 1,
+      "reason": "login container transparent over backdrop"
+    },
+    {
+      "file": "PhoneLogin.kt",
+      "color": "White",
+      "count": 2,
+      "reason": "QR white card + scanned overlay white"
+    },
+    {
+      "file": "PlayerPane.kt",
+      "color": "Transparent",
+      "count": 1,
+      "reason": "queue sheet container transparent (host surface shows)"
+    }
   ]
 }

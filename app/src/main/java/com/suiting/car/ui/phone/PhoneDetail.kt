@@ -4,6 +4,9 @@
 
 package com.suiting.car.ui.phone
 
+import com.suiting.car.data.loadFailureText
+
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -21,7 +24,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,11 +61,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.suiting.car.kugou.ArtistAlbum
-import com.suiting.car.kugou.ArtistDetail
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.FmStation
-import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.RankCategory
 import com.suiting.car.kugou.SongInfo
 import com.suiting.car.kugou.api.ContentApi
@@ -76,7 +82,9 @@ import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.EmptyState
 import com.suiting.car.ui.ErrorState
+import com.suiting.car.player.QueueSource
 import com.suiting.car.ui.HeroScrim
+import com.suiting.car.ui.HeroTopScrim
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.LocalAccount
 import com.suiting.car.ui.LocalOpenLogin
@@ -171,8 +179,61 @@ private fun phoneTotalDurationLabel(songs: List<SongInfo>): String? {
     return if (hours > 0) "$hours 小时 $minutes 分" else "$minutes 分钟"
 }
 
+/** 详情内层返回动作（批C 中11，纯函数单测）。 */
+internal enum class PhoneDetailBackAction {
+    ExitMultiSelect,
+    CloseFilter,
+    None,
+}
+
+/**
+ * 详情内层返回判定（批C 中11）：多选态先退多选（筛选开着
+ * 也先退多选，工具行在多选态隐藏），其次关筛选，最后交
+ * 壳层 pop 二级栈。排序菜单/加入歌单抽屉/歌曲菜单为
+ * 原生弹窗返回关闭，不在此判定内。
+ */
+internal fun phoneDetailBackAction(
+    selecting: Boolean,
+    filterOpen: Boolean,
+): PhoneDetailBackAction = when {
+    selecting -> PhoneDetailBackAction.ExitMultiSelect
+    filterOpen -> PhoneDetailBackAction.CloseFilter
+    else -> PhoneDetailBackAction.None
+}
+
 /** 二级页头形态：Hero=11 模板头图；Plain=云盘容量副标题形态。 */
 internal enum class PhoneListHeaderMode { Hero, Plain }
+
+/**
+ * Hero edge-to-edge 路由判定（批D 实机新增，纯函数单测）：
+ * 头图页顶状态栏（壳层不加 statusBarsPadding，Hero 内
+ * 顶 scrim+白图标保可读）；其余二级页壳层照常避让。
+ */
+internal fun phoneRouteHeroEdgeToEdge(kind: RouteKind?): Boolean =
+    kind in setOf(
+        RouteKind.Playlist, RouteKind.Daily, RouteKind.NewSongs,
+        RouteKind.Card, RouteKind.Rank, RouteKind.Radio,
+        RouteKind.FmStation, RouteKind.PersonalFm,
+        RouteKind.Artist, RouteKind.Album, RouteKind.Recent,
+    )
+
+/** 队列来源构造（批D 低3）：kicker 决定「播放自X」口径。 */
+internal fun phoneQueueSource(
+    kicker: String?,
+    title: String,
+): QueueSource? {
+    val name = title.trim()
+    if (name.isEmpty()) return null
+    val kindLabel = when (kicker) {
+        "歌单" -> "播放自歌单"
+        "专辑" -> "播放自专辑"
+        "排行榜" -> "播放自排行榜"
+        "歌手" -> "播放自歌手"
+        null, "" -> "播放自"
+        else -> "播放自$kicker"
+    }
+    return QueueSource(kindLabel = kindLabel, name = name)
+}
 
 /**
  * 手机歌曲列表脚手架（11 模板 + 22 标注差异 + 28 多选栏）：
@@ -222,18 +283,21 @@ internal fun PhoneSongListScaffold(
         mutableStateOf(SongSortMode.DefaultOrder.name)
     }
     val sortMode = SongSortMode.fromName(sortModeName)
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    var selectAll by rememberSaveable { mutableStateOf(false) }
-    var selectedKeys by rememberSaveable {
+    // 批C 中12：多选/筛选/菜单/抽屉瞬时态 remember——
+    // pop 后不永驻、重进不复活、进程恢复不带半截多选；
+    // 排序模式是视图偏好保留 saveable（pop 时 removeState 清）
+    var selecting by remember { mutableStateOf(false) }
+    var selectAll by remember { mutableStateOf(false) }
+    var selectedKeys by remember {
         mutableStateOf<List<String>>(emptyList())
     }
-    var excludedKeys by rememberSaveable {
+    var excludedKeys by remember {
         mutableStateOf<List<String>>(emptyList())
     }
-    var filterOpen by rememberSaveable { mutableStateOf(false) }
-    var filterQuery by rememberSaveable { mutableStateOf("") }
-    var sortMenuOpen by rememberSaveable { mutableStateOf(false) }
-    var addToPlaylistOpen by rememberSaveable { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
+    var filterQuery by remember { mutableStateOf("") }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var addToPlaylistOpen by remember { mutableStateOf(false) }
 
     val selection = SongSelectionState(
         selecting = selecting,
@@ -246,6 +310,26 @@ internal fun PhoneSongListScaffold(
         selectAll = next.selectAll
         selectedKeys = next.selected.toList()
         excludedKeys = next.excluded.toList()
+    }
+
+    // 批C 中11：多选/筛选内层返回先退内层，不直接 pop 页
+    // （内层后注册先拦截壳层 PopRoute）
+    val detailBackAction = phoneDetailBackAction(
+        selecting = selecting,
+        filterOpen = showFilter && filterOpen,
+    )
+    BackHandler(
+        enabled = detailBackAction != PhoneDetailBackAction.None,
+    ) {
+        when (detailBackAction) {
+            PhoneDetailBackAction.ExitMultiSelect ->
+                applySelection(selection.exit())
+            PhoneDetailBackAction.CloseFilter -> {
+                filterOpen = false
+                filterQuery = ""
+            }
+            PhoneDetailBackAction.None -> Unit
+        }
     }
 
     val filtered = if (showFilter && filterQuery.isNotBlank()) {
@@ -274,7 +358,10 @@ internal fun PhoneSongListScaffold(
         }
         val index = playablePool.indexOfFirst { it.hash == song.hash }
         if (index >= 0) {
-            engine.playQueue(playablePool, index)
+            engine.playQueue(
+                    playablePool, index,
+                    source = phoneQueueSource(kicker, title),
+                )
             onNotice("正在加载「${song.name}」")
         }
     }
@@ -285,6 +372,7 @@ internal fun PhoneSongListScaffold(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(
                         horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp,
                         vertical = 8.dp,
@@ -375,7 +463,12 @@ internal fun PhoneSongListScaffold(
                         if (playablePool.isEmpty()) {
                             onNotice("暂无可播放歌曲")
                         } else {
-                            engine.playQueue(playablePool, 0)
+                            engine.playQueue(
+                                playablePool, 0,
+                                source = phoneQueueSource(
+                                    kicker, title,
+                                ),
+                            )
                             onNotice(
                                 "正在加载全部 ${playablePool.size} 首",
                             )
@@ -432,7 +525,7 @@ internal fun PhoneSongListScaffold(
                     .padding(
                         horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp,
                     ),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PhoneToolAction(
@@ -463,6 +556,7 @@ internal fun PhoneSongListScaffold(
                             onClick = { sortMenuOpen = true },
                         )
                         CanvasDropdownMenu(
+                            widthDp = Contract.PHONE_MENU_WIDTH_DP,
                             expanded = sortMenuOpen,
                             onDismissRequest = { sortMenuOpen = false },
                         ) {
@@ -540,14 +634,17 @@ internal fun PhoneSongListScaffold(
         ) { current ->
             when (current) {
                 "loading" -> LoadingState(
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 "error" -> ErrorState(
+                    phoneLayout = true,
                     error ?: "加载失败",
                     modifier = Modifier.fillMaxSize(),
                     onRetry = onRetry,
                 )
                 "empty" -> EmptyState(
+                    phoneLayout = true,
                     if (filterQuery.isNotBlank()) {
                         "没有匹配「$filterQuery」的歌曲"
                     } else {
@@ -570,6 +667,7 @@ internal fun PhoneSongListScaffold(
                         key = { index, _ -> displayedKeys[index] },
                     ) { index, song ->
                         SongRow(
+                            phoneCompact = true,
                             modifier = animatedItemModifier(),
                             groupIndex = index,
                             groupCount = displayed.size,
@@ -721,7 +819,7 @@ private fun phoneSortIconOutlined(mode: SongSortMode): ImageVector =
         SongSortMode.ByAddedTime -> Symbols.Material.Rounded.History
     }
 
-/** 工具行单项：图标 20 + 文字 13 纵排（规格节）。 */
+/** 工具行单项（批D 低4）：横排药丸 tonal，图标20+文字13。 */
 @Composable
 internal fun PhoneToolAction(
     icon: ImageVector,
@@ -729,25 +827,32 @@ internal fun PhoneToolAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Surface(
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable { onClick() },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(Contract.PHONE_TOOL_ICON_DP.dp),
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                modifier = Modifier.size(Contract.PHONE_TOOL_ICON_DP.dp),
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = Contract.PHONE_SONG_ROW_SUBTITLE_SP.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+        }
     }
 }
 
@@ -756,6 +861,9 @@ internal fun PhoneToolAction(
  * 高 72（D-P14）；无选中时前三项置灰但可点明示先选歌
  * （不做死控件）。删除不在此栏（自建歌单删曲车机亦无此动作，
  * 删除走收藏歌单页 ⋮，见 19 屏）。
+ * 自查批A 低5：全宽直角改浮动圆角卡——边距 12/底距 8 与迷你条
+ * 同形态（PHONE_MINI_MARGIN/GAP）、圆角 20、阴影 3；底距叠加
+ * PhoneShell 统一 spacer（导航 inset），无当前曲时不贴导航区。
  */
 @Composable
 internal fun PhoneMultiSelectBar(
@@ -767,15 +875,25 @@ internal fun PhoneMultiSelectBar(
     onToggleSelectAll: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = Contract.PHONE_MINI_MARGIN_DP.dp,
+                end = Contract.PHONE_MINI_MARGIN_DP.dp,
+                bottom = Contract.PHONE_MINI_GAP_DP.dp,
+            ),
+        shape = RoundedCornerShape(
+            Contract.SHAPE_LARGE_INCREASED_DP.dp,
+        ),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 3.dp,
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(Contract.PHONE_MULTI_BAR_HEIGHT_DP.dp)
                 .padding(horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PhoneMultiAction(
@@ -831,7 +949,13 @@ private fun PhoneMultiAction(
     }
 }
 
-/** 详情 Hero（11/14/15 屏）：高 264、底圆角 32、压字恒白。 */
+/**
+ * 详情 Hero（11/14/15 屏，批D 实机新增 edge-to-edge）：
+ * 头图顶状态栏，顶部渐变 scrim+白色返回图标保可读
+ * （浅图/深图、浅色/深色主题同口径，scrim 恒暗）；
+ * 高264（艺人250）为状态栏以下可见高，总高叠状态 inset。
+ * 底圆角32、压字恒白。歌单/艺人/专辑/榜单等全覆盖。
+ */
 @Composable
 internal fun PhoneDetailHero(
     coverUrl: String?,
@@ -839,15 +963,22 @@ internal fun PhoneDetailHero(
     title: String,
     subtitle: String?,
     onBack: () -> Unit,
+    heightDp: Int = Contract.PHONE_HERO_HEIGHT_DP,
 ) {
+    val density = LocalDensity.current
+    val statusTopDp = with(density) {
+        WindowInsets.statusBars.getTop(density).toDp()
+    }
     Box(
         Modifier
             .fillMaxWidth()
-            .height(Contract.PHONE_HERO_HEIGHT_DP.dp)
+            .height(heightDp.dp + statusTopDp)
             .clip(
                 RoundedCornerShape(
-                    bottomStart = Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
-                    bottomEnd = Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
+                    bottomStart =
+                        Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
+                    bottomEnd =
+                        Contract.SHAPE_EXTRA_LARGE_INCREASED_DP.dp,
                 ),
             )
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -858,21 +989,23 @@ internal fun PhoneDetailHero(
             modifier = Modifier.fillMaxSize(),
         )
         HeroScrim(bottomAlpha = 0.65f, transparentFraction = 0.55f)
+        HeroTopScrim(Modifier.align(Alignment.TopStart))
         Surface(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(12.dp)
+                .padding(start = 12.dp, top = statusTopDp + 12.dp)
                 .size(Contract.TOUCH_TARGET_MIN_DP.dp)
                 .clip(CircleShape)
                 .clickable { onBack() },
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                .copy(alpha = 0.85f),
+            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
+            contentColor = Color.White,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     Symbols.Material.Rounded.Filled.ArrowBack,
                     contentDescription = "返回",
+                    tint = Color.White,
                     modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
                 )
             }
@@ -888,12 +1021,23 @@ internal fun PhoneDetailHero(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (!kicker.isNullOrEmpty()) {
-                Text(
-                    kicker,
-                    style = MaterialTheme.typography.labelMedium
-                        .copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.scrim
+                        .copy(alpha = 0.35f),
+                    contentColor = Color.White,
+                ) {
+                    Text(
+                        kicker,
+                        style = MaterialTheme.typography.labelMedium
+                            .copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp,
+                            vertical = 4.dp,
+                        ),
+                    )
+                }
             }
             Text(
                 title,
@@ -925,20 +1069,39 @@ private fun PhonePlaylistPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var info by remember(route.id) {
-        mutableStateOf<PlaylistSummary?>(null)
-    }
-    var songs by remember(route.id) {
-        mutableStateOf<List<SongInfo>>(emptyList())
-    }
-    var loading by remember(route.id) { mutableStateOf(true) }
-    var error by remember(route.id) { mutableStateOf<String?>(null) }
-    var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
     val account = LocalAccount.current
     val openLogin = LocalOpenLogin.current
     val scope = rememberCoroutineScope()
+    // 批C 中15：详情缓存命中直接呈现（返回不重拉不闪
+    // loading、离线用缓存）；重试 reloadKey>0 强制重拉
+    val cacheIdentity = phoneDetailCacheIdentity(
+        account?.isLoggedIn == true,
+        account?.session?.userid ?: "0",
+    )
+    val cached = remember(route.id) {
+        PhoneDetailCache.store.get(
+            phoneDetailCacheKey(route),
+            cacheIdentity,
+            forceRefresh = false,
+        ) as? PhonePlaylistDetailPayload
+    }
+    var info by remember(route.id) {
+        mutableStateOf(cached?.info)
+    }
+    var songs by remember(route.id) {
+        mutableStateOf(cached?.songs ?: emptyList())
+    }
+    var loading by remember(route.id) {
+        mutableStateOf(cached == null)
+    }
+    var error by remember(route.id) { mutableStateOf<String?>(null) }
+    var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
 
     LaunchedEffect(route.id, reloadKey) {
+        if (reloadKey == 0 && cached != null) {
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = null
         val client = engine.kgClientRef
@@ -957,15 +1120,28 @@ private fun PhonePlaylistPage(
         }
         if (infoResult is KgApiResult.Success) info = infoResult.value
         when (tracksResult) {
-            is KgApiResult.Success -> songs = tracksResult.value.allSongs
+            is KgApiResult.Success -> {
+                songs = tracksResult.value.allSongs
+                PhoneDetailCache.store.put(
+                    phoneDetailCacheKey(route),
+                    cacheIdentity,
+                    PhonePlaylistDetailPayload(info, songs),
+                )
+            }
             is KgApiResult.Failure -> {
-                songs = emptyList()
-                error = "歌单加载失败 错误码 " +
-                    "${tracksResult.errorCode ?: tracksResult.status}"
+                if (songs.isEmpty()) {
+                    error = "歌单加载失败 错误码 " +
+                        "${tracksResult.errorCode ?: tracksResult.status}"
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
             null -> {
-                songs = emptyList()
-                error = "歌单加载失败，检查网络后重试"
+                if (songs.isEmpty()) {
+                    error = loadFailureText("歌单加载")
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
         }
         loading = false
@@ -1057,7 +1233,7 @@ private fun PhoneDailyPage(
             }
             null -> {
                 songs = emptyList()
-                error = "每日推荐加载失败，检查网络后重试"
+                error = loadFailureText("每日推荐加载")
             }
         }
         loading = false
@@ -1125,7 +1301,7 @@ private fun PhoneNewSongsPage(
             }
             null -> {
                 songs = emptyList()
-                error = "新歌速递加载失败，检查网络后重试"
+                error = loadFailureText("新歌速递加载")
             }
         }
         loading = false
@@ -1175,7 +1351,7 @@ private fun PhoneNewSongsPage(
                             "加载失败 错误码 " +
                                 "${r.errorCode ?: r.status}",
                         )
-                        null -> onNotice("加载失败，检查网络后重试")
+                        null -> onNotice(loadFailureText("加载"))
                     }
                     loadingMore = false
                 }
@@ -1215,7 +1391,7 @@ private fun PhoneCardPage(
             }
             null -> {
                 songs = emptyList()
-                error = "推荐歌曲加载失败，检查网络后重试"
+                error = loadFailureText("推荐歌曲加载")
             }
         }
         loading = false
@@ -1271,7 +1447,7 @@ private fun PhoneFmStationPage(
             }
             null -> {
                 songs = emptyList()
-                error = "电台加载失败，检查网络后重试"
+                error = loadFailureText("电台加载")
             }
         }
         loading = false
@@ -1322,7 +1498,7 @@ private fun PhonePersonalFmPage(
             }
             null -> {
                 songs = emptyList()
-                error = "私人 FM 加载失败，检查网络后重试"
+                error = loadFailureText("私人 FM 加载")
             }
         }
         loading = false
@@ -1359,20 +1535,38 @@ private fun PhoneAlbumPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var detail by remember(route.id) {
-        mutableStateOf<ArtistAlbum?>(null)
-    }
-    var songs by remember(route.id) {
-        mutableStateOf<List<SongInfo>>(emptyList())
-    }
-    var loading by remember(route.id) { mutableStateOf(true) }
-    var error by remember(route.id) { mutableStateOf<String?>(null) }
-    var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
     val account = LocalAccount.current
     val openLogin = LocalOpenLogin.current
     val scope = rememberCoroutineScope()
+    // 批C 中15：专辑详情缓存（口径同歌单页）
+    val cacheIdentity = phoneDetailCacheIdentity(
+        account?.isLoggedIn == true,
+        account?.session?.userid ?: "0",
+    )
+    val cached = remember(route.id) {
+        PhoneDetailCache.store.get(
+            phoneDetailCacheKey(route),
+            cacheIdentity,
+            forceRefresh = false,
+        ) as? PhoneAlbumDetailPayload
+    }
+    var detail by remember(route.id) {
+        mutableStateOf(cached?.detail)
+    }
+    var songs by remember(route.id) {
+        mutableStateOf(cached?.songs ?: emptyList())
+    }
+    var loading by remember(route.id) {
+        mutableStateOf(cached == null)
+    }
+    var error by remember(route.id) { mutableStateOf<String?>(null) }
+    var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
 
     LaunchedEffect(route.id, reloadKey) {
+        if (reloadKey == 0 && cached != null) {
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = null
         val client = engine.kgClientRef
@@ -1393,15 +1587,28 @@ private fun PhoneAlbumPage(
             detail = detailResult.value
         }
         when (songsResult) {
-            is KgApiResult.Success -> songs = songsResult.value.allSongs
+            is KgApiResult.Success -> {
+                songs = songsResult.value.allSongs
+                PhoneDetailCache.store.put(
+                    phoneDetailCacheKey(route),
+                    cacheIdentity,
+                    PhoneAlbumDetailPayload(detail, songs),
+                )
+            }
             is KgApiResult.Failure -> {
-                songs = emptyList()
-                error = "专辑加载失败 错误码 " +
-                    "${songsResult.errorCode ?: songsResult.status}"
+                if (songs.isEmpty()) {
+                    error = "专辑加载失败 错误码 " +
+                        "${songsResult.errorCode ?: songsResult.status}"
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
             null -> {
-                songs = emptyList()
-                error = "专辑加载失败，检查网络后重试"
+                if (songs.isEmpty()) {
+                    error = loadFailureText("专辑加载")
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
         }
         loading = false
@@ -1466,28 +1673,44 @@ private fun PhoneArtistPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    // 批C 中15：艺人详情缓存（口径同歌单页）
+    val cacheAccount = LocalAccount.current
+    val cacheIdentity = phoneDetailCacheIdentity(
+        cacheAccount?.isLoggedIn == true,
+        cacheAccount?.session?.userid ?: "0",
+    )
+    val cached = remember(route.id) {
+        PhoneDetailCache.store.get(
+            phoneDetailCacheKey(route),
+            cacheIdentity,
+            forceRefresh = false,
+        ) as? PhoneArtistDetailPayload
+    }
     var detail by remember(route.id) {
-        mutableStateOf<ArtistDetail?>(null)
+        mutableStateOf(cached?.detail)
     }
     var hotSongs by remember(route.id) {
-        mutableStateOf<List<SongInfo>>(emptyList())
+        mutableStateOf(cached?.hotSongs ?: emptyList())
     }
     var albums by remember(route.id) {
-        mutableStateOf<List<ArtistAlbum>>(emptyList())
+        mutableStateOf(cached?.albums ?: emptyList())
     }
-    var loading by remember(route.id) { mutableStateOf(true) }
+    var loading by remember(route.id) {
+        mutableStateOf(cached == null)
+    }
     var error by remember(route.id) { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
     var tab by rememberSaveable(route.id) { mutableIntStateOf(0) }
-    var selecting by rememberSaveable(route.id) { mutableStateOf(false) }
-    var selectAll by rememberSaveable(route.id) { mutableStateOf(false) }
-    var selectedKeys by rememberSaveable(route.id) {
+    // 批C 中12：多选/抽屉瞬时态 remember（tab 保留 saveable）
+    var selecting by remember(route.id) { mutableStateOf(false) }
+    var selectAll by remember(route.id) { mutableStateOf(false) }
+    var selectedKeys by remember(route.id) {
         mutableStateOf<List<String>>(emptyList())
     }
-    var excludedKeys by rememberSaveable(route.id) {
+    var excludedKeys by remember(route.id) {
         mutableStateOf<List<String>>(emptyList())
     }
-    var addToPlaylistOpen by rememberSaveable { mutableStateOf(false) }
+    var addToPlaylistOpen by remember { mutableStateOf(false) }
     val playerState by engine.state.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -1515,7 +1738,21 @@ private fun PhoneArtistPage(
     }
     val selectedSongs = selection.selectedSongs(hotSongs)
 
+    // 批C 中11：艺人页多选态返回先退多选，不直接 pop 页
+    BackHandler(
+        enabled = phoneDetailBackAction(
+            selecting = selecting,
+            filterOpen = false,
+        ) == PhoneDetailBackAction.ExitMultiSelect,
+    ) {
+        applySelection(selection.exit())
+    }
+
     LaunchedEffect(route.id, reloadKey) {
+        if (reloadKey == 0 && cached != null) {
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = null
         val client = engine.kgClientRef
@@ -1547,17 +1784,31 @@ private fun PhoneArtistPage(
         when (val audios = results.second) {
             is KgApiResult.Success -> hotSongs = audios.value
             is KgApiResult.Failure -> {
-                hotSongs = emptyList()
-                error = "艺人加载失败 错误码 " +
-                    "${audios.errorCode ?: audios.status}"
+                if (hotSongs.isEmpty() && albums.isEmpty()) {
+                    error = "艺人加载失败 错误码 " +
+                        "${audios.errorCode ?: audios.status}"
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
             null -> {
-                hotSongs = emptyList()
-                error = "艺人加载失败，检查网络后重试"
+                if (hotSongs.isEmpty() && albums.isEmpty()) {
+                    error = loadFailureText("艺人加载")
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
         }
         if (results.third is KgApiResult.Success) {
             albums = (results.third as KgApiResult.Success).value
+        }
+        // 批C 中15：热门成功才写缓存（失败不缓存假空）
+        if (results.second is KgApiResult.Success) {
+            PhoneDetailCache.store.put(
+                phoneDetailCacheKey(route),
+                cacheIdentity,
+                PhoneArtistDetailPayload(detail, hotSongs, albums),
+            )
         }
         loading = false
     }
@@ -1568,6 +1819,7 @@ private fun PhoneArtistPage(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(
                         horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp,
                         vertical = 8.dp,
@@ -1632,6 +1884,7 @@ private fun PhoneArtistPage(
                     ?: route.title,
                 subtitle = meta.ifEmpty { null },
                 onBack = onBack,
+                heightDp = Contract.PHONE_ARTIST_HERO_HEIGHT_DP,
             )
             Row(
                 Modifier
@@ -1649,7 +1902,15 @@ private fun PhoneArtistPage(
                         if (hotSongs.isEmpty()) {
                             onNotice("暂无热门歌曲")
                         } else {
-                            engine.playQueue(hotSongs, 0)
+                            engine.playQueue(
+                            hotSongs, 0,
+                            source = phoneQueueSource(
+                                "歌手",
+                                artist?.name?.takeIf {
+                                    it.isNotEmpty()
+                                } ?: route.title,
+                            ),
+                        )
                             onNotice("正在加载热门 ${hotSongs.size} 首")
                         }
                     },
@@ -1720,7 +1981,7 @@ private fun PhoneArtistPage(
                                 Contract.PHONE_PAGE_MARGIN_DP.dp,
                             vertical = 4.dp,
                         ),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PhoneToolAction(
@@ -1763,7 +2024,9 @@ private fun PhoneArtistPage(
 
         AnimatedStateContent(
             state = when {
-                loading -> "loading"
+                // 批C 中15：有缓存/旧数据时刷新不整页闪 loading
+                loading && hotSongs.isEmpty() && albums.isEmpty() ->
+                    "loading"
                 error != null && hotSongs.isEmpty() &&
                     albums.isEmpty() -> "error"
                 else -> "content"
@@ -1772,9 +2035,11 @@ private fun PhoneArtistPage(
         ) { current ->
             when (current) {
                 "loading" -> LoadingState(
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 "error" -> ErrorState(
+                    phoneLayout = true,
                     error ?: "加载失败",
                     modifier = Modifier.fillMaxSize(),
                     onRetry = { reloadKey++ },
@@ -1786,6 +2051,7 @@ private fun PhoneArtistPage(
                     if (currentTab == 1 && !selecting) {
                         if (albums.isEmpty()) {
                             EmptyState(
+                                phoneLayout = true,
                                 "暂无专辑",
                                 modifier = Modifier.fillMaxSize(),
                                 icon = Symbols.Material.Rounded.Filled
@@ -1844,11 +2110,7 @@ private fun PhoneArtistPage(
                                                         album.name,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(
-                                                            Contract
-                                                                .PHONE_PLAYLIST_COVER_DP
-                                                                .dp,
-                                                        )
+                                                        .aspectRatio(1f)
                                                         .clip(
                                                             RoundedCornerShape(
                                                                 Contract
@@ -1947,6 +2209,7 @@ private fun PhoneArtistPage(
                             if (hotSongs.isEmpty()) {
                                 item(key = "artist-hot-empty") {
                                     EmptyState(
+                                        phoneLayout = true,
                                         "暂无热门歌曲",
                                         modifier = animatedItemModifier(),
                                     )
@@ -1958,6 +2221,7 @@ private fun PhoneArtistPage(
                                     key = { index, _ -> hotKeys[index] },
                                 ) { index, song ->
                                     SongRow(
+                                        phoneCompact = true,
                                         modifier = animatedItemModifier(),
                                         groupIndex = index,
                                         groupCount = hotSongs.size,
@@ -1971,13 +2235,18 @@ private fun PhoneArtistPage(
                                         onClick = {
                                             engine.playQueue(
                                                 hotSongs, index,
+                                                source = phoneQueueSource(
+                                                    "歌手", route.title,
+                                                ),
                                             )
                                             onNotice(
                                                 "正在加载「${song.name}」",
                                             )
                                         },
-                                        // 车机 N8：艺人热门行无 more 钮
-                                        showMore = false,
+                                        // 批D 低10：艺人热门行补 ⋮
+                                        // （D-P15 登记更新，专辑/榜单
+                                        // 行仍无 more 待终裁）
+                                        showMore = true,
                                         selecting = selecting,
                                         selected =
                                             selection.isSelected(song),
@@ -2112,7 +2381,7 @@ private fun PhoneRankListPage(
             }
             null -> {
                 categories = emptyList()
-                error = "排行榜加载失败，检查网络后重试"
+                error = loadFailureText("排行榜加载")
             }
         }
         loading = false
@@ -2133,7 +2402,7 @@ private fun PhoneRankListPage(
             is KgApiResult.Failure ->
                 songsError = "榜单加载失败 错误码 " +
                     "${r.errorCode ?: r.status}"
-            null -> songsError = "榜单加载失败，检查网络后重试"
+            null -> songsError = loadFailureText("榜单加载")
         }
         songsLoading = false
     }
@@ -2160,7 +2429,9 @@ private fun PhoneRankListPage(
             }
             Text(
                 "排行榜",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = phonePageTitleFontSp().sp,
+                ),
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -2195,13 +2466,16 @@ private fun PhoneRankListPage(
         ) { rankState ->
             when (rankState) {
                 "loading" -> LoadingState(
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 "error" -> ErrorState(
+                    phoneLayout = true,
                     error ?: "加载失败",
                     Modifier.fillMaxSize(),
                 ) { reloadKey++ }
                 "empty" -> EmptyState(
+                    phoneLayout = true,
                     "暂无榜单",
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -2225,21 +2499,23 @@ private fun PhoneRankListPage(
                             ),
                     )
                     val songs = selected?.let { songsByRank[it.rankId] }
-                    Text(
-                        listOfNotNull(
-                            selected?.updateFrequency
-                                ?.takeIf { it.isNotEmpty() },
-                            songs?.let { "共 ${it.size} 首" },
-                            "名次 1–3 主色强调",
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            horizontal =
-                                Contract.PHONE_PAGE_MARGIN_DP.dp,
-                        ),
-                    )
+                    val rankSubtitle = listOfNotNull(
+                        selected?.updateFrequency
+                            ?.takeIf { it.isNotEmpty() },
+                        songs?.let { "共 ${it.size} 首" },
+                    ).joinToString(" · ")
+                    if (rankSubtitle.isNotEmpty()) {
+                        Text(
+                            rankSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                horizontal =
+                                    Contract.PHONE_PAGE_MARGIN_DP.dp,
+                            ),
+                        )
+                    }
                     AnimatedStateContent(
                         state = fourStateKey(
                             loading = songsLoading && songs == null,
@@ -2250,13 +2526,16 @@ private fun PhoneRankListPage(
                     ) { songsState ->
                         when (songsState) {
                             "loading" -> LoadingState(
+                                phoneLayout = true,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             "error" -> ErrorState(
+                                phoneLayout = true,
                                 songsError ?: "加载失败",
                                 Modifier.fillMaxSize(),
                             ) { reloadKey++ }
                             "empty" -> EmptyState(
+                                phoneLayout = true,
                                 "暂无歌曲",
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -2281,6 +2560,7 @@ private fun PhoneRankListPage(
                                         },
                                     ) { index, song ->
                                         SongRow(
+                                            phoneCompact = true,
                                             modifier =
                                                 animatedItemModifier(),
                                             groupIndex = index,
@@ -2299,6 +2579,13 @@ private fun PhoneRankListPage(
                                             onClick = {
                                                 engine.playQueue(
                                                     songList, index,
+                                                    source =
+                                                        phoneQueueSource(
+                                                            "排行榜",
+                                                            selected
+                                                                ?.rankName
+                                                                ?: "排行榜",
+                                                        ),
                                                 )
                                                 onNotice(
                                                     "正在加载" +
@@ -2378,7 +2665,7 @@ private fun PhoneRankMorePage(
             }
             null -> {
                 categories = emptyList()
-                error = "排行榜加载失败，检查网络后重试"
+                error = loadFailureText("排行榜加载")
             }
         }
         loading = false
@@ -2403,15 +2690,16 @@ private fun PhoneRankMorePage(
         }
         when {
             loading -> item(key = "rankmore-loading") {
-                LoadingState(modifier = animatedItemModifier())
+                LoadingState(phoneLayout = true, modifier = animatedItemModifier())
             }
             error != null -> item(key = "rankmore-error") {
-                ErrorState(error!!, animatedItemModifier()) {
+                ErrorState(error!!, animatedItemModifier(), phoneLayout = true) {
                     reloadKey++
                 }
             }
             categories.isEmpty() -> item(key = "rankmore-empty") {
                 EmptyState(
+                    phoneLayout = true,
                     "暂无榜单",
                     modifier = animatedItemModifier(),
                 )
@@ -2425,121 +2713,124 @@ private fun PhoneRankMorePage(
                             PhoneSectionTitle(parent.rankName)
                         }
                     }
+                    // 批D 附录：更多榜单 2 列卡（21屏）
                     itemsIndexed(
-                        children,
-                        key = { _, category -> "rank-${category.rankId}" },
-                    ) { _, category ->
-                        Surface(
-                            modifier = animatedItemModifier()
-                                .fillMaxWidth()
-                                .clip(
-                                    RoundedCornerShape(
+                        children.chunked(2),
+                        key = { _, row ->
+                            row.joinToString("-") {
+                                "rank-${it.rankId}"
+                            }
+                        },
+                    ) { _, rowCategories ->
+                        Row(
+                            modifier = animatedItemModifier(),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                Contract.PHONE_GRID_GAP_DP.dp,
+                            ),
+                        ) {
+                            rowCategories.forEach { category ->
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(
+                                            RoundedCornerShape(
+                                                Contract
+                                                    .SHAPE_LARGE_INCREASED_DP
+                                                    .dp,
+                                            ),
+                                        )
+                                        .clickable {
+                                            openRoute(
+                                                ContentRoute(
+                                                    kind = RouteKind.Rank,
+                                                    id = category.rankId
+                                                        .toString(),
+                                                    title =
+                                                        category.rankName,
+                                                    coverUrl =
+                                                        category
+                                                            .cardCoverUrl,
+                                                    subtitle = category
+                                                        .updateFrequency
+                                                        .takeIf {
+                                                            it.isNotEmpty()
+                                                        },
+                                                ),
+                                            )
+                                        },
+                                    shape = RoundedCornerShape(
                                         Contract
                                             .SHAPE_LARGE_INCREASED_DP.dp,
                                     ),
-                                )
-                                .clickable {
-                                    openRoute(
-                                        ContentRoute(
-                                            kind = RouteKind.Rank,
-                                            id = category.rankId
-                                                .toString(),
-                                            title = category.rankName,
-                                            coverUrl =
-                                                category.cardCoverUrl,
-                                            subtitle = category
-                                                .updateFrequency
-                                                .takeIf {
-                                                    it.isNotEmpty()
-                                                },
-                                        ),
-                                    )
-                                },
-                            shape = RoundedCornerShape(
-                                Contract.SHAPE_LARGE_INCREASED_DP.dp,
-                            ),
-                            color = MaterialTheme.colorScheme
-                                .surfaceContainerLow,
-                        ) {
-                            Row(
-                                Modifier.padding(16.dp),
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(16.dp),
-                                verticalAlignment =
-                                    Alignment.CenterVertically,
-                            ) {
-                                CoverImage(
-                                    url = category.cardCoverUrl,
-                                    contentDescription =
-                                        category.rankName,
-                                    modifier = Modifier
-                                        .size(
-                                            Contract
-                                                .PHONE_COLLECTED_COVER_DP
-                                                .dp,
-                                        )
-                                        .clip(
-                                            RoundedCornerShape(
-                                                Contract.SHAPE_MEDIUM_DP
-                                                    .dp,
-                                            ),
-                                        ),
-                                )
-                                Column(
-                                    Modifier.weight(1f),
-                                    verticalArrangement =
-                                        Arrangement.spacedBy(2.dp),
+                                    color = MaterialTheme.colorScheme
+                                        .surfaceContainerLow,
                                 ) {
-                                    Text(
-                                        category.rankName,
-                                        style = MaterialTheme.typography
-                                            .titleMediumEmphasized,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (category.updateFrequency
-                                            .isNotEmpty()
+                                    Column(
+                                        Modifier.padding(12.dp),
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Text(
-                                            category.updateFrequency,
-                                            style = MaterialTheme
-                                                .typography.bodyMedium,
-                                            color = MaterialTheme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                            maxLines = 1,
+                                        CoverImage(
+                                            url = category.cardCoverUrl,
+                                            contentDescription =
+                                                category.rankName,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1.6f)
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        Contract
+                                                            .SHAPE_MEDIUM_DP
+                                                            .dp,
+                                                    ),
+                                                ),
                                         )
-                                    }
-                                    category.topPreviews
-                                        .forEachIndexed { index, preview ->
+                                        Text(
+                                            category.rankName,
+                                            style = MaterialTheme
+                                                .typography
+                                                .titleMediumEmphasized,
+                                            maxLines = 1,
+                                            overflow =
+                                                TextOverflow.Ellipsis,
+                                        )
+                                        if (category.updateFrequency
+                                                .isNotEmpty()
+                                        ) {
                                             Text(
-                                                "${index + 1}. " +
-                                                    preview.title +
-                                                    if (preview.artist
-                                                            .isNotEmpty()
-                                                    ) {
-                                                        " · " +
-                                                            preview.artist
-                                                    } else {
-                                                        ""
-                                                    },
+                                                category.updateFrequency,
                                                 style = MaterialTheme
-                                                    .typography.bodyMedium,
-                                                color = if (index < 3) {
-                                                    MaterialTheme
-                                                        .colorScheme
-                                                        .tertiary
-                                                } else {
-                                                    MaterialTheme
-                                                        .colorScheme
-                                                        .onSurfaceVariant
-                                                },
+                                                    .typography.bodySmall,
+                                                color = MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
                                                 maxLines = 1,
-                                                overflow =
-                                                    TextOverflow.Ellipsis,
                                             )
                                         }
+                                        category.topPreviews
+                                            .take(3)
+                                            .forEachIndexed {
+                                                    index, preview ->
+                                                Text(
+                                                    "${index + 1}. " +
+                                                        preview.title,
+                                                    style = MaterialTheme
+                                                        .typography
+                                                        .bodySmall,
+                                                    color = MaterialTheme
+                                                        .colorScheme
+                                                        .primary,
+                                                    maxLines = 1,
+                                                    overflow =
+                                                        TextOverflow
+                                                            .Ellipsis,
+                                                )
+                                            }
+                                    }
                                 }
+                            }
+                            repeat(2 - rowCategories.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -2556,29 +2847,61 @@ private fun PhoneRankDetailPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var songs by remember(route.id) {
-        mutableStateOf<List<SongInfo>>(emptyList())
+    // 批C 中15：榜单详情缓存（口径同歌单页）
+    val cacheAccount = LocalAccount.current
+    val cacheIdentity = phoneDetailCacheIdentity(
+        cacheAccount?.isLoggedIn == true,
+        cacheAccount?.session?.userid ?: "0",
+    )
+    val cached = remember(route.id) {
+        PhoneDetailCache.store.get(
+            phoneDetailCacheKey(route),
+            cacheIdentity,
+            forceRefresh = false,
+        ) as? PhoneRankDetailPayload
     }
-    var loading by remember(route.id) { mutableStateOf(true) }
+    var songs by remember(route.id) {
+        mutableStateOf(cached?.songs ?: emptyList())
+    }
+    var loading by remember(route.id) {
+        mutableStateOf(cached == null)
+    }
     var error by remember(route.id) { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
 
     LaunchedEffect(route.id, reloadKey) {
+        if (reloadKey == 0 && cached != null) {
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = null
         val rankId = route.id.toLongOrNull() ?: 0L
         when (val r = runCatching {
             ContentApi.rankAudioAll(engine.kgClientRef, rankId)
         }.getOrNull()) {
-            is KgApiResult.Success -> songs = r.value
+            is KgApiResult.Success -> {
+                songs = r.value
+                PhoneDetailCache.store.put(
+                    phoneDetailCacheKey(route),
+                    cacheIdentity,
+                    PhoneRankDetailPayload(songs),
+                )
+            }
             is KgApiResult.Failure -> {
-                songs = emptyList()
-                error = "榜单加载失败 错误码 " +
-                    "${r.errorCode ?: r.status}"
+                if (songs.isEmpty()) {
+                    error = "榜单加载失败 错误码 " +
+                        "${r.errorCode ?: r.status}"
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
             null -> {
-                songs = emptyList()
-                error = "榜单加载失败，检查网络后重试"
+                if (songs.isEmpty()) {
+                    error = loadFailureText("榜单加载")
+                } else {
+                    onNotice("刷新失败，显示上次内容")
+                }
             }
         }
         loading = false
@@ -2588,7 +2911,11 @@ private fun PhoneRankDetailPage(
     PhoneSongListScaffold(
         title = route.title,
         subtitle = route.subtitle
-            ?: "官方榜单 · ${songs.size} 首",
+            ?: if (songs.isNotEmpty()) {
+                "共 ${songs.size} 首"
+            } else {
+                null
+            },
         coverUrl = route.coverUrl,
         kicker = "排行榜",
         kind = SongListKind.OrderedOnly,

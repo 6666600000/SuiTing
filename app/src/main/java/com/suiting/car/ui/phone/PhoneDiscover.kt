@@ -5,6 +5,11 @@
 
 package com.suiting.car.ui.phone
 
+import com.suiting.car.data.networkHintText
+
+import com.suiting.car.data.loadFailureText
+
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -71,6 +76,9 @@ import com.suiting.car.ui.HeroScrim
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.animatedItemModifier
 import com.suiting.car.ui.directPlayPlaylist
+import com.suiting.car.ui.discoverShouldCacheLoaded
+import com.suiting.car.ui.discoverTabLoading
+import com.suiting.car.ui.radioLoadOutcome
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
@@ -122,6 +130,7 @@ internal fun PhoneDiscoverPage(
     var tagGroups by remember {
         mutableStateOf(PhoneDiscoverCache.tagGroups)
     }
+    var tagGroupsError by remember { mutableStateOf<String?>(null) }
     var playlists by remember {
         mutableStateOf(PhoneDiscoverCache.playlists)
     }
@@ -130,6 +139,13 @@ internal fun PhoneDiscoverPage(
     }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
+    // 批C 中11：歌单标签筛选态返回先回「全部」，再交壳层回首页
+    BackHandler(
+        enabled = selectedTab == 0 && selectedTagId.isNotEmpty(),
+    ) {
+        selectedTagId = ""
+        selectedTagName = PlaylistTag.ALL.name
+    }
     var albums by remember { mutableStateOf(PhoneDiscoverCache.albums) }
     var albumsLoaded by remember {
         mutableStateOf(PhoneDiscoverCache.albumsLoaded)
@@ -151,9 +167,17 @@ internal fun PhoneDiscoverPage(
         val result = runCatching {
             ContentApi.playlistTagGroups(engine.kgClientRef.http)
         }.getOrNull()
-        if (result is KgApiResult.Success) {
-            tagGroups = result.value
-            PhoneDiscoverCache.tagGroups = result.value
+        // 批B 同类静默失败：标签组失败明示可重试，不只剩「全部」
+        when (result) {
+            is KgApiResult.Success -> {
+                tagGroups = result.value
+                PhoneDiscoverCache.tagGroups = result.value
+                tagGroupsError = null
+            }
+            is KgApiResult.Failure -> tagGroupsError =
+                "歌单分类加载失败 错误码 " +
+                    "${result.errorCode ?: result.status}"
+            null -> tagGroupsError = loadFailureText("歌单分类加载")
         }
     }
 
@@ -189,7 +213,7 @@ internal fun PhoneDiscoverPage(
             }
             null -> {
                 playlists = emptyList()
-                error = "歌单加载失败，检查网络后重试"
+                error = loadFailureText("歌单加载")
             }
         }
         loading = false
@@ -200,49 +224,63 @@ internal fun PhoneDiscoverPage(
         if (selectedTab == 1 && !albumsLoaded) {
             albumsLoading = true
             albumsError = null
-            when (val r = runCatching {
+            val albumsResult = runCatching {
                 ContentApi.newAlbums(client)
-            }.getOrNull()) {
+            }.getOrNull()
+            when (albumsResult) {
                 is KgApiResult.Success -> {
-                    albums = r.value
-                    PhoneDiscoverCache.albums = r.value
+                    albums = albumsResult.value
+                    PhoneDiscoverCache.albums = albumsResult.value
                 }
                 is KgApiResult.Failure -> {
                     albums = emptyList()
                     albumsError = "专辑加载失败 错误码 " +
-                        "${r.errorCode ?: r.status}"
+                        "${albumsResult.errorCode ?: albumsResult.status}"
                 }
                 null -> {
                     albums = emptyList()
-                    albumsError = "专辑加载失败，检查网络后重试"
+                    albumsError = loadFailureText("专辑加载")
                 }
             }
-            albumsLoaded = true
-            PhoneDiscoverCache.albumsLoaded = true
+            // 批B 中6：失败不置 Loaded/不写缓存，重进自动重试、
+            // 错误态重试钮可达，不再假空「暂无专辑」
+            if (discoverShouldCacheLoaded(
+                    albumsResult is KgApiResult.Success,
+                )
+            ) {
+                albumsLoaded = true
+                PhoneDiscoverCache.albumsLoaded = true
+            }
             albumsLoading = false
         }
         if (selectedTab == 2 && !singersLoaded) {
             singersLoading = true
             singersError = null
-            when (val r = runCatching {
+            val singersResult = runCatching {
                 ContentApi.singerList(client)
-            }.getOrNull()) {
+            }.getOrNull()
+            when (singersResult) {
                 is KgApiResult.Success -> {
-                    singers = r.value
-                    PhoneDiscoverCache.singers = r.value
+                    singers = singersResult.value
+                    PhoneDiscoverCache.singers = singersResult.value
                 }
                 is KgApiResult.Failure -> {
                     singers = emptyList()
                     singersError = "歌手加载失败 错误码 " +
-                        "${r.errorCode ?: r.status}"
+                        "${singersResult.errorCode ?: singersResult.status}"
                 }
                 null -> {
                     singers = emptyList()
-                    singersError = "歌手加载失败，检查网络后重试"
+                    singersError = loadFailureText("歌手加载")
                 }
             }
-            singersLoaded = true
-            PhoneDiscoverCache.singersLoaded = true
+            if (discoverShouldCacheLoaded(
+                    singersResult is KgApiResult.Success,
+                )
+            ) {
+                singersLoaded = true
+                PhoneDiscoverCache.singersLoaded = true
+            }
             singersLoading = false
         }
     }
@@ -307,6 +345,7 @@ internal fun PhoneDiscoverPage(
                 0 -> PhoneDiscoverPlaylistsTab(
                     engine = engine,
                     tagGroups = tagGroups,
+                    tagGroupsError = tagGroupsError,
                     selectedTagId = selectedTagId,
                     selectedTagName = selectedTagName,
                     playlists = playlists,
@@ -321,7 +360,11 @@ internal fun PhoneDiscoverPage(
                 )
                 1 -> PhoneDiscoverAlbumsTab(
                     albums = albums,
-                    loading = albumsLoading || !albumsLoaded,
+                    loading = discoverTabLoading(
+                        albumsLoading,
+                        albumsLoaded,
+                        albumsError,
+                    ),
                     error = albumsError,
                     onRetry = {
                         albumsLoaded = false
@@ -332,7 +375,11 @@ internal fun PhoneDiscoverPage(
                 )
                 2 -> PhoneDiscoverSingersTab(
                     singers = singers,
-                    loading = singersLoading || !singersLoaded,
+                    loading = discoverTabLoading(
+                        singersLoading,
+                        singersLoaded,
+                        singersError,
+                    ),
                     error = singersError,
                     onRetry = {
                         singersLoaded = false
@@ -348,9 +395,46 @@ internal fun PhoneDiscoverPage(
 }
 
 @Composable
+private fun DiscoverTagChip(
+    tag: PlaylistTag,
+    selected: Boolean,
+    onSelectTag: (PlaylistTag) -> Unit,
+) {
+    val chipMotion = MaterialTheme.motionScheme
+    FilterChip(
+        selected = selected,
+        onClick = { onSelectTag(tag) },
+        label = {
+            Text(
+                tag.name,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        },
+        leadingIcon = {
+            AnimatedVisibility(
+                visible = selected,
+                enter = expandHorizontally(
+                    animationSpec = chipMotion.fastSpatialSpec(),
+                ) + fadeIn(
+                    animationSpec = chipMotion.fastEffectsSpec(),
+                ),
+                exit = shrinkHorizontally(
+                    animationSpec = chipMotion.fastSpatialSpec(),
+                ) + fadeOut(
+                    animationSpec = chipMotion.fastEffectsSpec(),
+                ),
+            ) {
+                ChipCheckIcon()
+            }
+        },
+    )
+}
+
+@Composable
 private fun PhoneDiscoverPlaylistsTab(
     engine: PlayerEngine,
     tagGroups: List<PlaylistTagGroup>,
+    tagGroupsError: String?,
     selectedTagId: String,
     selectedTagName: String,
     playlists: List<PlaylistSummary>,
@@ -372,78 +456,64 @@ private fun PhoneDiscoverPlaylistsTab(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item {
-                // 分类 chip 换行流式（车机已修口径）：组名内联小标签
-                val entries = buildList<Pair<String?, PlaylistTag?>> {
-                    add(null to PlaylistTag.ALL)
-                    tagGroups.forEach { group ->
-                        add(group.name to null)
-                        group.tags.forEach { tag -> add(group.name to tag) }
+            if (tagGroupsError != null) {
+                item(key = "phone-discover-tag-groups-error") {
+                    ErrorState(tagGroupsError, animatedItemModifier(), phoneLayout = true) {
+                        onRetry()
                     }
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    entries.forEach { (groupName, tag) ->
-                        if (tag == null) {
-                            Text(
-                                groupName ?: "",
-                                style = MaterialTheme.typography
-                                    .labelMedium
-                                    .copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme
-                                    .onSurfaceVariant,
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        } else {
-                            val selected = tag.id == selectedTagId
-                            val chipMotion = MaterialTheme.motionScheme
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectTag(tag) },
-                                label = {
-                                    Text(
-                                        tag.name,
-                                        style = MaterialTheme.typography
-                                            .labelLarge,
-                                    )
-                                },
-                                leadingIcon = {
-                                    AnimatedVisibility(
-                                        visible = selected,
-                                        enter = expandHorizontally(
-                                            animationSpec = chipMotion
-                                                .fastSpatialSpec(),
-                                        ) + fadeIn(
-                                            animationSpec = chipMotion
-                                                .fastEffectsSpec(),
-                                        ),
-                                        exit = shrinkHorizontally(
-                                            animationSpec = chipMotion
-                                                .fastSpatialSpec(),
-                                        ) + fadeOut(
-                                            animationSpec = chipMotion
-                                                .fastEffectsSpec(),
-                                        ),
-                                    ) {
-                                        ChipCheckIcon()
-                                    }
-                                },
-                            )
+            }
+            item {
+                // 批D 附录 P12：chip 组名独立行（不再内联挤在
+                // chip 流里），每组组名一行+chip 换行
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DiscoverTagChip(
+                            tag = PlaylistTag.ALL,
+                            selected = PlaylistTag.ALL.id ==
+                                selectedTagId,
+                            onSelectTag = onSelectTag,
+                        )
+                    }
+                    tagGroups.forEach { group ->
+                        Text(
+                            group.name,
+                            style = MaterialTheme.typography.labelMedium
+                                .copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(8.dp),
+                        ) {
+                            group.tags.forEach { tag ->
+                                DiscoverTagChip(
+                                    tag = tag,
+                                    selected = tag.id == selectedTagId,
+                                    onSelectTag = onSelectTag,
+                                )
+                            }
                         }
                     }
                 }
             }
             when {
                 loading -> item(key = "phone-discover-loading") {
-                    LoadingState(modifier = animatedItemModifier())
+                    LoadingState(phoneLayout = true, modifier = animatedItemModifier())
                 }
                 error != null -> item(key = "phone-discover-error") {
-                    ErrorState(error, animatedItemModifier()) { onRetry() }
+                    ErrorState(error, animatedItemModifier(), phoneLayout = true) { onRetry() }
                 }
                 playlists.isEmpty() -> item(key = "phone-discover-empty") {
                     EmptyState(
+                        phoneLayout = true,
                         "「$selectedTagName」暂无歌单",
                         modifier = animatedItemModifier(),
                     )
@@ -602,15 +672,17 @@ private fun PhoneDiscoverAlbumsTab(
             when {
                 loading -> item(key = "phone-albums-loading") {
                     LoadingState(
+                        phoneLayout = true,
                         "正在加载专辑…",
                         modifier = animatedItemModifier(),
                     )
                 }
                 error != null -> item(key = "phone-albums-error") {
-                    ErrorState(error, animatedItemModifier()) { onRetry() }
+                    ErrorState(error, animatedItemModifier(), phoneLayout = true) { onRetry() }
                 }
                 albums.isEmpty() -> item(key = "phone-albums-empty") {
                     EmptyState(
+                        phoneLayout = true,
                         "暂无新碟",
                         modifier = animatedItemModifier(),
                     )
@@ -717,15 +789,16 @@ private fun PhoneDiscoverSingersTab(
         when {
             loading -> item(key = "phone-singers-loading") {
                 LoadingState(
+                    phoneLayout = true,
                     "正在加载歌手…",
                     modifier = animatedItemModifier(),
                 )
             }
             error != null -> item(key = "phone-singers-error") {
-                ErrorState(error, animatedItemModifier()) { onRetry() }
+                ErrorState(error, animatedItemModifier(), phoneLayout = true) { onRetry() }
             }
             singers.isEmpty() -> item(key = "phone-singers-empty") {
-                EmptyState("暂无歌手", modifier = animatedItemModifier())
+                EmptyState("暂无歌手", phoneLayout = true, modifier = animatedItemModifier())
             }
             else -> items(
                 singers,
@@ -832,18 +905,34 @@ private fun PhoneRadioTab(
         }
         groups = loadedGroups
         recommended = loadedRecommended
-        if (groups.isEmpty() && recommended.isEmpty()) {
-            val failure = (groupsResult as? KgApiResult.Failure)
-                ?: (recommendedResult as? KgApiResult.Failure)
-            error = if (failure != null) {
-                "电台加载失败 错误码 ${failure.errorCode ?: failure.status}"
-            } else {
-                "电台加载失败，检查网络后重试"
+        // 批B 同类部分失败：双路结局判定——部分失败明示且不写
+        // 缓存（重进重试），双成功全空呈真空态不报假错误，
+        // 有失败全空错误态可重试（旧一律「加载失败」+部分静默缓存）
+        when (
+            radioLoadOutcome(
+                groupsSuccess = groupsResult is KgApiResult.Success,
+                recommendedSuccess =
+                    recommendedResult is KgApiResult.Success,
+                groupsEmpty = loadedGroups.isEmpty(),
+                recommendedEmpty = loadedRecommended.isEmpty(),
+            )
+        ) {
+            "content", "empty" -> {
+                PhoneDiscoverCache.radioGroups = loadedGroups
+                PhoneDiscoverCache.radioRecommended = loadedRecommended
+                PhoneDiscoverCache.radioLoaded = true
             }
-        } else {
-            PhoneDiscoverCache.radioGroups = loadedGroups
-            PhoneDiscoverCache.radioRecommended = loadedRecommended
-            PhoneDiscoverCache.radioLoaded = true
+            "partial" -> onNotice("部分电台加载失败，重进本页重试")
+            else -> {
+                val failure = (groupsResult as? KgApiResult.Failure)
+                    ?: (recommendedResult as? KgApiResult.Failure)
+                error = if (failure != null) {
+                    "电台加载失败 错误码 " +
+                        "${failure.errorCode ?: failure.status}"
+                } else {
+                    loadFailureText("电台加载")
+                }
+            }
         }
         loading = false
     }
@@ -866,7 +955,7 @@ private fun PhoneRadioTab(
                     onNotice(
                         "加载失败 错误码 ${r.errorCode ?: r.status}",
                     )
-                null -> onNotice("加载失败，检查网络后重试")
+                null -> onNotice(loadFailureText("加载"))
             }
         }
     }
@@ -964,7 +1053,7 @@ private fun PhoneRadioTab(
                                         )
                                         null -> onNotice(
                                             "私人 FM 加载失败，" +
-                                                "检查网络后重试",
+                                                networkHintText(),
                                         )
                                     }
                                 }
@@ -988,15 +1077,24 @@ private fun PhoneRadioTab(
         }
         when {
             loading -> item(key = "phone-radio-loading") {
-                LoadingState(modifier = animatedItemModifier())
+                LoadingState(phoneLayout = true, modifier = animatedItemModifier())
             }
             error != null -> item(key = "phone-radio-error") {
-                ErrorState(error!!, animatedItemModifier()) {
+                ErrorState(error!!, animatedItemModifier(), phoneLayout = true) {
                     PhoneDiscoverCache.radioLoaded = false
                     reloadKey++
                 }
             }
             else -> {
+                if (recommended.isEmpty() && groups.isEmpty()) {
+                    item(key = "phone-radio-empty") {
+                        EmptyState(
+                            phoneLayout = true,
+                            "暂无电台",
+                            modifier = animatedItemModifier(),
+                        )
+                    }
+                }
                 if (recommended.isNotEmpty()) {
                     item { PhoneSectionTitle("推荐电台") }
                     items(

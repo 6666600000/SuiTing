@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -238,6 +237,11 @@ fun LyricPage(
                 CanvasDropdownMenu(
                     expanded = tuneMenu,
                     onDismissRequest = { tuneMenu = false },
+                    widthDp = if (phoneLayout) {
+                        Contract.PHONE_MENU_WIDTH_DP
+                    } else {
+                        Contract.MENU_WIDTH_DP
+                    },
                 ) {
                     listOf(0.7f, 0.85f, 1.0f, 1.15f, 1.3f, 1.5f)
                         .forEach { scale ->

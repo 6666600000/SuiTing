@@ -78,11 +78,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Checkbox
@@ -91,7 +89,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -131,7 +128,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.suiting.car.player.PlayMode
 import com.suiting.car.player.PlayerEngine
@@ -150,10 +146,8 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.SkipPrevious
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.suiting.car.data.PlayerPrefs
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** 关键动作触觉档（批4包D L9，纯函数单测覆盖）。 */
 internal enum class KeyHapticAction { Play, Skip, Favorite, Mode }
@@ -1483,6 +1477,9 @@ internal fun QueueSheet(
     engine: PlayerEngine,
     onNotice: (String) -> Unit,
     onDismiss: () -> Unit,
+    // 批D 低8：手机队列抽屉总高目标648（列表区540），
+    // 默认车机列表420收缩登记不变
+    phoneLayout: Boolean = false,
 ) {
     val state by engine.state.collectAsState()
     val listState = rememberLazyListState()
@@ -1557,7 +1554,14 @@ internal fun QueueSheet(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.heightIn(max = 420.dp),
+                    modifier = Modifier.heightIn(
+                        max = if (phoneLayout) {
+                            (Contract.PHONE_QUEUE_SHEET_HEIGHT_DP -
+                                108).dp
+                        } else {
+                            420.dp
+                        },
+                    ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     itemsIndexed(

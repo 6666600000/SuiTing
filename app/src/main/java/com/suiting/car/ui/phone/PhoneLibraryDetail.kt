@@ -4,6 +4,8 @@
 
 package com.suiting.car.ui.phone
 
+import com.suiting.car.data.loadFailureText
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,7 +122,7 @@ internal fun PhoneLibraryRoutePage(
         RouteKind.Recent -> PhoneRecentPage(engine, onNotice, onBack)
         RouteKind.Follows -> PhoneFollowsPage(onNotice, onBack)
         RouteKind.Account -> PhoneAccountPage(onNotice, onBack)
-        else -> EmptyState("未知页面")
+        else -> EmptyState("未知页面", phoneLayout = true)
     }
 }
 
@@ -161,20 +163,24 @@ private fun PhoneLibraryStateContent(
                 icon = guestIcon,
             )
             "loading" -> LoadingState(
+                phoneLayout = true,
                 "正在同步…",
                 Modifier.fillMaxSize(),
             )
             "error" -> ErrorState(
+                phoneLayout = true,
                 errorText ?: "同步失败",
                 Modifier.fillMaxSize(),
                 onRetry = onRetry,
             )
             "syncOff" -> EmptyState(
+                phoneLayout = true,
                 "自动同步已关闭",
                 "开启「同步歌单与收藏」或在账号管理点立即同步",
                 Modifier.fillMaxSize(),
             )
             "empty" -> EmptyState(
+                phoneLayout = true,
                 emptyText,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -196,6 +202,7 @@ internal fun PhoneGuestState(
     val openLogin = LocalOpenLogin.current
     Box(Modifier.fillMaxSize()) {
         EmptyState(
+            phoneLayout = true,
             text,
             subtitle = "登录后同步歌单、收藏与云盘",
             modifier = Modifier.fillMaxSize(),
@@ -239,7 +246,8 @@ private fun PhoneCollectedPlaylistsPage(
     }
     val tab = PhoneCollectedTab.entries
         .firstOrNull { it.name == tabName } ?: PhoneCollectedTab.All
-    var creating by rememberSaveable { mutableStateOf(false) }
+    // 批C 中12：弹窗瞬时态 remember，pop/重进不复活
+    var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
 
     LaunchedEffect(Unit) {
@@ -360,6 +368,7 @@ private fun PhoneCollectedPlaylistsPage(
             ) {
                 if (shown.isEmpty()) {
                     EmptyState(
+                        phoneLayout = true,
                         when (tab) {
                             PhoneCollectedTab.Created -> "暂无自建歌单"
                             PhoneCollectedTab.Collected ->
@@ -540,6 +549,7 @@ private fun PhoneCollectedPlaylistRow(
                         )
                     }
                     CanvasDropdownMenu(
+                        widthDp = Contract.PHONE_MENU_WIDTH_DP,
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
                     ) {
@@ -772,6 +782,7 @@ private fun PhoneCollectedAlbumRow(
                     )
                 }
                 CanvasDropdownMenu(
+                    widthDp = Contract.PHONE_MENU_WIDTH_DP,
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                 ) {
@@ -829,13 +840,15 @@ private fun PhoneFollowsPage(
                 state = phoneLibraryStateKey(
                     isGuest = account == null || !account.isLoggedIn,
                     loading = account?.loading == true,
-                    hasError = account?.error != null,
+                    // 批B 中8：关注路失败呈错误可重试，不假空
+                    hasError = account?.followsError != null ||
+                        account?.error != null,
                     syncEnabled = account?.prefs?.syncPlaylists ?: true,
                     isEmpty = follows.isEmpty(),
                 ),
                 guestText = "登录后同步关注歌手",
                 emptyText = "暂无关注歌手",
-                errorText = account?.error,
+                errorText = account?.followsError ?: account?.error,
                 onRetry = {
                     scope.launch { account?.refreshAll(manual = true) }
                 },
@@ -908,7 +921,7 @@ private fun PhoneCloudPage(
             is KgApiResult.Failure ->
                 error = "云盘加载失败 错误码 " +
                     "${r.errorCode ?: r.status}"
-            null -> error = "云盘加载失败，检查网络后重试"
+            null -> error = loadFailureText("云盘加载")
         }
         loading = false
     }
@@ -971,7 +984,7 @@ private fun PhoneRecentPage(
     val context = LocalContext.current
     val store = remember { LibraryStore(context) }
     var songs by remember { mutableStateOf<List<SongInfo>>(emptyList()) }
-    var clearing by rememberSaveable { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { songs = store.recentPlayed(100) }
 
     // 模板差异：清空入口 + 确认弹窗
@@ -1031,7 +1044,7 @@ private fun PhoneAccountPage(
     val scope = rememberCoroutineScope()
     val openRoute = LocalPhoneOpenRoute.current
     val openLogin = LocalOpenLogin.current
-    var loggingOut by rememberSaveable { mutableStateOf(false) }
+    var loggingOut by remember { mutableStateOf(false) }
     var syncEnabled by remember {
         mutableStateOf(account?.prefs?.syncPlaylists ?: true)
     }
@@ -1185,7 +1198,7 @@ private fun PhoneAccountPage(
                                 account.syncFailedParts
                                     .joinToString("、") + "）"
                         account.syncState == SyncState.Failed ->
-                            account.error ?: "同步失败，检查网络后重试"
+                            account.error ?: loadFailureText("同步")
                         else -> account.lastSyncMs?.let {
                             "已开 · 上次同步 " +
                                 java.text.SimpleDateFormat("HH:mm")
@@ -1228,7 +1241,7 @@ private fun PhoneAccountPage(
                                         )
                                         else -> onNotice(
                                             account.error
-                                                ?: "同步失败，检查网络后重试",
+                                                ?: loadFailureText("同步"),
                                         )
                                     }
                                 }

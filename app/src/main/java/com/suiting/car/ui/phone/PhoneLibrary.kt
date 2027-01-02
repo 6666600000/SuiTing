@@ -1,5 +1,9 @@
 package com.suiting.car.ui.phone
 
+import com.suiting.car.data.networkHintText
+
+import com.suiting.car.data.loadFailureText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,19 +58,18 @@ import com.suiting.car.ui.ContentRoute
 import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
-import com.suiting.car.ui.EmptyState
 import com.suiting.car.ui.ErrorState
 import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.SyncState
 import com.suiting.car.ui.animatedItemModifier
 import com.suiting.car.ui.directPlayPlaylist
-import com.suiting.car.ui.formatBytes
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.AccountCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.Add
 import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
 import io.github.hlcaptain.symbols.material.rounded.vectors.Cloud
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
@@ -113,6 +118,7 @@ internal fun PhoneLibraryPage(
         }
     }
 
+    var creating by remember { mutableStateOf(false) }
     var guestPlaylists by remember {
         mutableStateOf<List<PlaylistSummary>>(emptyList())
     }
@@ -145,7 +151,33 @@ internal fun PhoneLibraryPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { PhonePageHeader(title = "资料库") }
+            item {
+                PhonePageHeader(
+                    title = "资料库",
+                    trailing = if (isGuest) {
+                        null
+                    } else {
+                        {
+                            // 批D 低2：登录态右上 + 新建 tonal 圆钮
+                            FilledTonalIconButton(
+                                shapes = IconButtonDefaults.shapes(),
+                                onClick = { creating = true },
+                                modifier = Modifier.size(
+                                    Contract.TOUCH_TARGET_MIN_DP.dp,
+                                ),
+                            ) {
+                                Icon(
+                                    Symbols.Material.Rounded.Filled.Add,
+                                    contentDescription = "新建歌单",
+                                    modifier = Modifier.size(
+                                        Contract.ICON_SIZE_DP.dp,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
             item {
                 // 账号行（定稿 06/07）：头像/昵称/VIP 副标题/chevron
                 Surface(
@@ -178,7 +210,7 @@ internal fun PhoneLibraryPage(
                                 url = avatar,
                                 contentDescription = "账号头像",
                                 modifier = Modifier
-                                    .size(Contract.ACCOUNT_AVATAR_DP.dp)
+                                    .size(Contract.PHONE_LIBRARY_AVATAR_DP.dp)
                                     .clip(CircleShape),
                             )
                         } else {
@@ -223,7 +255,7 @@ internal fun PhoneLibraryPage(
                                                 .joinToString("、") + "）"
                                     account.syncState == SyncState.Failed ->
                                         account.error
-                                            ?: "同步失败，检查网络后重试"
+                                            ?: loadFailureText("同步")
                                     else -> "尚未同步，进入资料库时同步"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -377,6 +409,7 @@ internal fun PhoneLibraryPage(
                 when {
                     guestLoading -> item(key = "phone-guest-loading") {
                         LoadingState(
+                            phoneLayout = true,
                             "正在准备推荐歌单…",
                             modifier = animatedItemModifier(),
                         )
@@ -385,7 +418,8 @@ internal fun PhoneLibraryPage(
                         item(key = "phone-guest-empty") {
                             // 错误/离线态可重试真实（批5 29 屏）
                             ErrorState(
-                                "暂无推荐歌单，检查网络后重试",
+                                phoneLayout = true,
+                                "暂无推荐歌单，" + networkHintText(),
                                 animatedItemModifier(),
                             ) { guestReloadKey++ }
                         }
@@ -430,9 +464,20 @@ internal fun PhoneLibraryPage(
             }
         }
     }
+    if (creating) {
+        PhoneCreatePlaylistDialog(
+            onDismiss = { creating = false },
+            onCreate = { name ->
+                creating = false
+                scope.launch {
+                    onNotice(account.createPlaylist(name))
+                }
+            },
+        )
+    }
 }
 
-/** 资料库磁贴（最小高 96 D-P4）：图标盒 44+标题+真实计数副标题。 */
+/** 资料库磁贴（批D 高100）：图标盒40+标题+真实计数副标题。 */
 @Composable
 private fun PhoneLibraryTile(
     icon: ImageVector,
@@ -453,10 +498,10 @@ private fun PhoneLibraryTile(
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Box(
                 Modifier
-                    .size(Contract.LIBRARY_TILE_ICON_DP.dp)
+                    .size(Contract.PHONE_TILE_ICON_DP.dp)
                     .clip(
                         RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
                     )
@@ -472,7 +517,7 @@ private fun PhoneLibraryTile(
                     modifier = Modifier.size(Contract.ICON_SIZE_DP.dp),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,

@@ -7,6 +7,8 @@
 // 偏差保留：形状快捷有机 blob 形状（contract.json deviations）。
 package com.suiting.car.ui
 
+import com.suiting.car.data.loadFailureText
+
 
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -100,7 +102,6 @@ import com.suiting.car.kugou.PlaylistTag
 import com.suiting.car.kugou.PlaylistTagGroup
 import com.suiting.car.kugou.RecommendedSongCard
 import com.suiting.car.kugou.SearchArtistResult
-import com.suiting.car.kugou.SongInfo
 import com.suiting.car.kugou.api.ContentApi
 import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
@@ -151,6 +152,43 @@ private object HomePageCache {
     var loadedRefreshKey: Int = -1
 }
 
+/**
+ * 发现专辑/歌手失败不缓存判定（批B 中6，纯函数单测，双端共用）：
+ * 只有成功才置 Loaded 写进程缓存；失败/异常不置，重进页签
+ * 自动重试、错误态重试钮可达，不再缓存成「暂无」假空杀进程才恢复。
+ */
+internal fun discoverShouldCacheLoaded(success: Boolean): Boolean =
+    success
+
+/**
+ * 发现页签 loading 判定（纯函数单测）：未加载或加载中呈
+ * loading，但已有错误时错误优先（失败不置 Loaded 后
+ * !loaded 不得把错误态掩成永久 loading）。
+ */
+internal fun discoverTabLoading(
+    loading: Boolean,
+    loaded: Boolean,
+    error: String?,
+): Boolean = (loading || !loaded) && error == null
+
+/**
+ * 电台双路结局（批B 同类部分失败，纯函数单测，双端共用）：
+ * 双成功有内容 content、双成功全空 empty（真空不报假错误）、
+ * 一成一败 partial（有内容明示部分失败不缓存）、
+ * 有失败且全空 error（错误态可重试）。
+ */
+internal fun radioLoadOutcome(
+    groupsSuccess: Boolean,
+    recommendedSuccess: Boolean,
+    groupsEmpty: Boolean,
+    recommendedEmpty: Boolean,
+): String = when {
+    groupsSuccess && recommendedSuccess ->
+        if (groupsEmpty && recommendedEmpty) "empty" else "content"
+    groupsEmpty && recommendedEmpty -> "error"
+    else -> "partial"
+}
+
 private object DiscoverPageCache {
     var tagGroups: List<PlaylistTagGroup> = emptyList()
     var playlists: List<PlaylistSummary> = emptyList()
@@ -197,18 +235,23 @@ fun HomePage(
         }
         if (HomePageCache.data == null) loading = true else refreshing = true
         val loaded = loadHomeContent(engine.kgClientRef)
-        // 刷新失败保留旧数据：全空结果不覆盖已有内容（旧实现整表替换，
-        // 一次网络抖动首页就被刷没）；首屏无数据时才进错误态。
-        val hasContent = data.hasContent
-        if (loaded.error != null && hasContent) {
-            onNotice("刷新失败，已保留当前内容")
+        // 刷新失败保留旧数据（批B 首页部分失败双端同口径）：
+        // 失败分区保留旧分区、成功分区更新，不整表替换刷没首页；
+        // 部分失败明示路名不静默；全空无旧内容才进错误态。
+        // 缓存只存无错误合并结果，部分失败不落缓存冒充全量成功。
+        val hadContent = data.hasContent
+        data = mergeHomeRefresh(data, loaded)
+        if (data.hasContent) {
+            homePartialFailureNotice(
+                loaded.failedSections,
+                retainedOld = hadContent,
+            )?.let { onNotice(it) }
+        }
+        if (loaded.error == null && loaded.failedSections.isEmpty()) {
+            HomePageCache.data = data
             HomePageCache.loadedRefreshKey = key
-        } else {
-            data = loaded
-            if (loaded.error == null) {
-                HomePageCache.data = loaded
-                HomePageCache.loadedRefreshKey = key
-            }
+        } else if (hadContent && loaded.error != null) {
+            HomePageCache.loadedRefreshKey = key
         }
         if (refreshKey == key) {
             loading = false
@@ -1413,6 +1456,7 @@ fun DiscoverPage(
     var selectedTagId by rememberSaveable { mutableStateOf("") }
     var selectedTagName by rememberSaveable { mutableStateOf(PlaylistTag.ALL.name) }
     var tagGroups by remember { mutableStateOf(DiscoverPageCache.tagGroups) }
+    var tagGroupsError by remember { mutableStateOf<String?>(null) }
     var playlists by remember { mutableStateOf(DiscoverPageCache.playlists) }
     var loading by remember {
         mutableStateOf(DiscoverPageCache.playlistsLoadedFor == null)
@@ -1438,9 +1482,18 @@ fun DiscoverPage(
         val groupsResult = runCatching {
             ContentApi.playlistTagGroups(client.http)
         }.getOrNull()
-        if (groupsResult is KgApiResult.Success) {
-            tagGroups = groupsResult.value
-            DiscoverPageCache.tagGroups = groupsResult.value
+        // 批B 同类静默失败：标签组失败明示可重试，不只剩「全部」
+        // chip 伪装无分类；失败不写缓存，重进/重试再拉
+        when (groupsResult) {
+            is KgApiResult.Success -> {
+                tagGroups = groupsResult.value
+                DiscoverPageCache.tagGroups = groupsResult.value
+                tagGroupsError = null
+            }
+            is KgApiResult.Failure -> tagGroupsError =
+                "歌单分类加载失败 错误码 " +
+                    "${groupsResult.errorCode ?: groupsResult.status}"
+            null -> tagGroupsError = loadFailureText("歌单分类加载")
         }
     }
 
@@ -1476,7 +1529,7 @@ fun DiscoverPage(
             }
             null -> {
                 playlists = emptyList()
-                error = "歌单加载失败，检查网络后重试"
+                error = loadFailureText("歌单加载")
             }
         }
         loading = false
@@ -1487,49 +1540,62 @@ fun DiscoverPage(
         if (selectedTab == 1 && !albumsLoaded) {
             albumsLoading = true
             albumsError = null
-            when (val r = runCatching {
+            val albumsResult = runCatching {
                 ContentApi.newAlbums(client)
-            }.getOrNull()) {
+            }.getOrNull()
+            when (albumsResult) {
                 is KgApiResult.Success -> {
-                    albums = r.value
-                    DiscoverPageCache.albums = r.value
+                    albums = albumsResult.value
+                    DiscoverPageCache.albums = albumsResult.value
                 }
                 is KgApiResult.Failure -> {
                     albums = emptyList()
-                    albumsError =
-                        "专辑加载失败 错误码 ${r.errorCode ?: r.status}"
+                    albumsError = "专辑加载失败 错误码 " +
+                        "${albumsResult.errorCode ?: albumsResult.status}"
                 }
                 null -> {
                     albums = emptyList()
-                    albumsError = "专辑加载失败，检查网络后重试"
+                    albumsError = loadFailureText("专辑加载")
                 }
             }
-            albumsLoaded = true
-            DiscoverPageCache.albumsLoaded = true
+            // 批B 中6：失败不置 Loaded/不写缓存，重进自动重试
+            if (discoverShouldCacheLoaded(
+                    albumsResult is KgApiResult.Success,
+                )
+            ) {
+                albumsLoaded = true
+                DiscoverPageCache.albumsLoaded = true
+            }
             albumsLoading = false
         }
         if (selectedTab == 2 && !singersLoaded) {
             singersLoading = true
             singersError = null
-            when (val r = runCatching {
+            val singersResult = runCatching {
                 ContentApi.singerList(client)
-            }.getOrNull()) {
+            }.getOrNull()
+            when (singersResult) {
                 is KgApiResult.Success -> {
-                    singers = r.value
-                    DiscoverPageCache.singers = r.value
+                    singers = singersResult.value
+                    DiscoverPageCache.singers = singersResult.value
                 }
                 is KgApiResult.Failure -> {
                     singers = emptyList()
-                    singersError =
-                        "歌手加载失败 错误码 ${r.errorCode ?: r.status}"
+                    singersError = "歌手加载失败 错误码 " +
+                        "${singersResult.errorCode ?: singersResult.status}"
                 }
                 null -> {
                     singers = emptyList()
-                    singersError = "歌手加载失败，检查网络后重试"
+                    singersError = loadFailureText("歌手加载")
                 }
             }
-            singersLoaded = true
-            DiscoverPageCache.singersLoaded = true
+            if (discoverShouldCacheLoaded(
+                    singersResult is KgApiResult.Success,
+                )
+            ) {
+                singersLoaded = true
+                DiscoverPageCache.singersLoaded = true
+            }
             singersLoading = false
         }
     }
@@ -1592,6 +1658,7 @@ fun DiscoverPage(
             when (tab) {
                 0 -> DiscoverPlaylistsTab(
                     tagGroups = tagGroups,
+                    tagGroupsError = tagGroupsError,
                     selectedTagId = selectedTagId,
                     selectedTagName = selectedTagName,
                     playlists = playlists,
@@ -1608,20 +1675,30 @@ fun DiscoverPage(
                 )
                 1 -> DiscoverAlbumsTab(
                     albums = albums,
-                    loading = albumsLoading || !albumsLoaded,
+                    loading = discoverTabLoading(
+                        albumsLoading,
+                        albumsLoaded,
+                        albumsError,
+                    ),
                     error = albumsError,
                     onRetry = {
                         albumsLoaded = false
+                        DiscoverPageCache.albumsLoaded = false
                         reloadKey++
                     },
                     openRoute = openRoute,
                 )
                 2 -> DiscoverSingersTab(
                     singers = singers,
-                    loading = singersLoading || !singersLoaded,
+                    loading = discoverTabLoading(
+                        singersLoading,
+                        singersLoaded,
+                        singersError,
+                    ),
                     error = singersError,
                     onRetry = {
                         singersLoaded = false
+                        DiscoverPageCache.singersLoaded = false
                         reloadKey++
                     },
                     openRoute = openRoute,
@@ -1641,6 +1718,7 @@ fun DiscoverPage(
 @Composable
 private fun DiscoverPlaylistsTab(
     tagGroups: List<PlaylistTagGroup>,
+    tagGroupsError: String?,
     selectedTagId: String,
     selectedTagName: String,
     playlists: List<PlaylistSummary>,
@@ -1658,6 +1736,13 @@ private fun DiscoverPlaylistsTab(
         contentPadding = paneContentPadding(topDp = Contract.PANE_GAP_DP),
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
+        if (tagGroupsError != null) {
+            item(key = "discover-tag-groups-error") {
+                ErrorState(tagGroupsError, animatedItemModifier()) {
+                    onRetry()
+                }
+            }
+        }
         item {
             // 标签换行流式（2027-01-02 用户指出横滑裁切）：全部 + 组名
             // 内联小标签 + chips，FlowRow 间距 8/8 全显不横滑。

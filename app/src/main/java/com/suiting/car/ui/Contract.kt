@@ -280,8 +280,13 @@ object Contract {
     /** 页面水平边距 16（官方 compact 窗口边距）。 */
     const val PHONE_PAGE_MARGIN_DP = 16
 
-    /** 底栏高 80（官方 NavigationBar 默认形态，含手势区留白）。 */
+    /** 底栏内容高 80（官方 NavigationBar 默认形态）；自查批A 中14：
+     * heightIn(min=80) 且导航 inset 在 80 之外，三键档不挤压图标标签。 */
     const val PHONE_NAV_BAR_HEIGHT_DP = 80
+
+    /** Snackbar 底距下限 96（定稿 bottom:96）；自查批A 中3：
+     * chrome 栈/键盘更高时按 PhoneInsets 策略抬到其上方 16。 */
+    const val PHONE_SNACKBAR_MIN_BOTTOM_DP = 96
 
     /** 迷你条高 64 / 左右边距 12 / 与底栏间隙 8 / 封面 48 / 底进度 3（D-P1）。 */
     const val PHONE_MINI_HEIGHT_DP = 64
@@ -313,8 +318,8 @@ object Contract {
     /** 歌单卡直达播放键 44（车机 48 手机适配，D-P4）。 */
     const val PHONE_CARD_PLAY_BUTTON_DP = 44
 
-    /** 资料库磁贴最小高 96（车机 140 适配，D-P4），图标盒沿用 44。 */
-    const val PHONE_LIBRARY_TILE_MIN_HEIGHT_DP = 96
+    /** 资料库磁贴高 100（自查批D 附录：实际约124收至100，图标盒40）。 */
+    const val PHONE_LIBRARY_TILE_MIN_HEIGHT_DP = 100
 
     /** 歌手行头像 56（搜索歌手结果/关注行，定稿 05 屏）。 */
     const val PHONE_ARTIST_AVATAR_DP = 56
@@ -346,7 +351,8 @@ object Contract {
     const val PHONE_TOOL_ICON_DP = 20
 
     /** 多选操作栏高 72（28 屏底部栏：图标 24+文字 13 纵排四项，
-     * 官方无此组件，D-P14 登记不称官方）。 */
+     * 官方无此组件，D-P14 登记不称官方）；自查批A 低5 形态改
+     * 浮动圆角卡：边距/底距同迷你条（12/8）、圆角 20、阴影 3。 */
     const val PHONE_MULTI_BAR_HEIGHT_DP = 72
 
     /** 收藏歌单行封面 56（19 屏行列表；与歌手行头像同档）。 */
@@ -359,6 +365,40 @@ object Contract {
 
     /** 扫码白卡状态图标 48（31 屏四态图标，D-P5）。 */
     const val PHONE_QR_STATE_ICON_DP = 48
+
+    // 手机版自查修复批D 拍板数值（P1–P15 改后形态，用户确认）
+    /** 二级页标题 20（裁定②：定稿屏面 backbar 20，规格表28作废登记）。 */
+    const val PHONE_SECONDARY_TITLE_SP = 20
+    /** 节标题 19（附录 P1）。 */
+    const val PHONE_SECTION_TITLE_SP = 19
+    /** 迷你条歌名 15/700（附录 P8，胶囊A定版）。 */
+    const val PHONE_MINI_TITLE_SP = 15
+    /** 轮播播放键 52（附录 P1）。 */
+    const val PHONE_CAROUSEL_PLAY_BUTTON_DP = 52
+    /** 设置行最小高 57 / 设置搜索框高 48（中5 手机化，车机64/56不变）。 */
+    const val PHONE_SETTINGS_ROW_MIN_HEIGHT_DP = 57
+    const val PHONE_SETTINGS_SEARCH_HEIGHT_DP = 48
+    /** 居中弹窗宽 336 / 按钮高 44（附录 P11）。 */
+    const val PHONE_DIALOG_WIDTH_DP = 336
+    const val PHONE_DIALOG_BUTTON_HEIGHT_DP = 44
+    /** 扫码白卡 196（附录 P10，车机 QR_CARD 300 不变）。 */
+    const val PHONE_QR_CARD_DP = 196
+    /** 队列抽屉总高目标 648（低8，车机列表420收缩登记不变）。 */
+    const val PHONE_QUEUE_SHEET_HEIGHT_DP = 648
+    /** 歌曲菜单宽 232（附录 P14，车机 MENU_WIDTH 300 不变）。 */
+    const val PHONE_MENU_WIDTH_DP = 232
+    /** 榜单名次宽 30 / SongRow 副字13 / 行高收紧64（P13，车机44/14/72不变）。 */
+    const val PHONE_RANK_NUMBER_WIDTH_DP = 30
+    const val PHONE_SONG_ROW_SUBTITLE_SP = 13
+    const val PHONE_SONG_ROW_MIN_HEIGHT_DP = 64
+    /** 资料库账号头像 54（附录 P6）。 */
+    const val PHONE_LIBRARY_AVATAR_DP = 54
+    /** 艺人 Hero 高 250（附录 P14，歌单/专辑 Hero 264 不变）。 */
+    const val PHONE_ARTIST_HERO_HEIGHT_DP = 250
+    /** 新歌速递横卡宽 260（低1 横向 mini-card）。 */
+    const val PHONE_NEW_SONG_CARD_WIDTH_DP = 260
+    /** 磁贴/页头头像图标盒 40（批D 附录）。 */
+    const val PHONE_TILE_ICON_DP = 40
 
     /** 五目的地，顺序与设计稿一致。 */
     val DESTINATIONS = listOf("首页", "发现", "搜索", "资料库", "设置")

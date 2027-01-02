@@ -8,6 +8,8 @@
 // 方控开关、无磁盘歌曲缓存（缓存页只报封面内存+临时文件）、检查更新仅手动。
 package com.suiting.car.ui
 
+import com.suiting.car.data.loadFailureText
+
 import androidx.compose.ui.semantics.setProgress
 
 import androidx.compose.ui.semantics.semantics
@@ -85,7 +87,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -757,6 +758,9 @@ internal fun EqualizerPage(
     onBack: () -> Unit,
     compact: Boolean = false,
     compactTrackHeightDp: Int = Contract.EQ_SHEET_TRACK_HEIGHT_DP,
+    // 批D 中5：手机整页形态（页头返回+标题20+开关、滑杆
+    // 数值标注/行距放大），默认车机整页/抽屉不变
+    phoneLayout: Boolean = false,
 ) {
     val chipMotion = MaterialTheme.motionScheme
     var enabled by remember { mutableStateOf(prefs.eqEnabled) }
@@ -791,7 +795,31 @@ internal fun EqualizerPage(
     // 单行横滑、轨高 EQ_SHEET_TRACK_HEIGHT_DP，整抽屉不滚动一屏可见
     // （旧实现把整页塞进 640 高抽屉，频段标签被截在折叠线下）。
     val content: @Composable () -> Unit = {
-        if (compact) {
+        if (phoneLayout) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BackButton(onClick = onBack)
+                Text(
+                    "均衡器",
+                    style = MaterialTheme.typography.titleLarge
+                        .copy(
+                            fontSize =
+                                Contract.PHONE_SECONDARY_TITLE_SP.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        eqNotice(it)
+                    },
+                )
+            }
+        } else if (compact) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -906,8 +934,13 @@ internal fun EqualizerPage(
         // 无卡，偏差保留竖滑杆轨16×300、拇指横条）
         Row(
             Modifier.fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                .padding(
+                    horizontal = if (phoneLayout) 8.dp else 24.dp,
+                    vertical = if (phoneLayout) 20.dp else 12.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(
+                if (phoneLayout) 16.dp else 28.dp,
+            ),
         ) {
             uiLevels.forEachIndexed { index, level ->
                 EqVerticalSlider(
@@ -920,6 +953,7 @@ internal fun EqualizerPage(
                     } else {
                         Contract.EQ_TRACK_HEIGHT_DP
                     },
+                    showValue = phoneLayout,
                     onLevelChange = { newLevel ->
                         val nextUi = uiLevels.toMutableList()
                             .also { it[index] = newLevel }
@@ -994,6 +1028,7 @@ private fun EqVerticalSlider(
     onLevelChange: (Int) -> Unit,
     trackHeightDp: Int = Contract.EQ_TRACK_HEIGHT_DP,
     modifier: Modifier = Modifier,
+    showValue: Boolean = false,
 ) {
     val fraction = (levelMillibel + 1200) / 2400f
     // B30：预设切换填充/拇指 spatial 动画到新值，拖动中直跟手
@@ -1016,6 +1051,16 @@ private fun EqVerticalSlider(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (showValue) {
+            Text(
+                "%+.1f".format(levelMillibel / 100f),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Box(
             modifier = Modifier
                 .width(Contract.TOUCH_TARGET_MIN_DP.dp)
@@ -1129,6 +1174,9 @@ private fun CarLyricsPage(
 ) {
     val state by engine.state.collectAsState()
     SettingsScaffold("车载歌词", onBack) {
+        // 批E 中9：车机补通知权限引导行（同手机设置引导口径，
+        // 已授予不渲染，拒绝后点按去系统设置开启）
+        NotificationPermissionGuideCard(onNotice = onNotice)
         SettingsCard {
             SettingsSwitchRow(
                 icon = Symbols.Material.Rounded.Filled.Bluetooth,
@@ -1529,7 +1577,7 @@ private fun AboutPage(
                                             }
                                     }.getOrElse {
                                         UpdateCheckResult.Failed(
-                                            "检查更新失败，检查网络后重试",
+                                            loadFailureText("检查更新"),
                                         )
                                     }
                                 }
@@ -1603,15 +1651,7 @@ private fun AboutPage(
         ) {
             Text(
                 style = MaterialTheme.typography.bodyMedium,
-                text = "自查全修收尾：官方 SearchBar 与 SegmentedListItem " +
-                    "分段圆角组、图标单库实心、emphasized 字阶、" +
-                    "弹窗/底抽屉锚定画布、启动 slogan 整屏、Snackbar " +
-                    "通知、首页快捷入口对合同、排行榜两级、" +
-                    "电台 SplitButton、排序补按时长/按添加时间、" +
-                    "队列拖拽重排、游客整屏、音质自动档、" +
-                    "存储上限三档 ButtonGroup、设置搜索、" +
-                    "cleartext 收窄两域名；动效为 Material Expressive " +
-                    "原生六档（MotionScheme.expressive）。",
+                text = "本版变更以 GitHub Release 说明为准。",
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         }

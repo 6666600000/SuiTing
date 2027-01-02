@@ -4,6 +4,7 @@
 
 package com.suiting.car.ui.phone
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +47,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.api.AuthApi
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
@@ -133,7 +134,18 @@ internal fun PhoneLoginPage(
     onGuestSkip: () -> Unit,
     onLoginSuccess: (QrPoll) -> Unit,
 ) {
-    var showQr by rememberSaveable { mutableStateOf(false) }
+    // 批C 中11/12：扫码是登录内子态，返回先退回短信登录
+    // 不关整个登录（内层后注册先拦截壳层 CloseLogin）；
+    // showQr 瞬时态 remember 不进 savedInstanceState
+    var showQr by remember { mutableStateOf(false) }
+    BackHandler(enabled = showQr) { showQr = false }
+    // 批C 中12：手机号+验证码+倒计时上提登录页 remember——
+    // 扫码往返不丢已填内容，但绝不进 savedInstanceState
+    // 明文落盘（验证码必清、手机号同口径）；关登录页即随
+    // 组合销毁清空。旧实现三者 rememberSaveable 明文进 bundle。
+    var mobile by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var countdown by remember { mutableIntStateOf(0) }
     if (showQr) {
         PhoneQrLoginPage(
             gateway = gateway,
@@ -143,6 +155,12 @@ internal fun PhoneLoginPage(
     } else {
         PhoneSmsLoginPage(
             gateway = gateway,
+            mobile = mobile,
+            onMobileChange = { mobile = it },
+            code = code,
+            onCodeChange = { code = it },
+            countdown = countdown,
+            onCountdownChange = { countdown = it },
             onBack = onBack,
             onGuestSkip = onGuestSkip,
             onOpenQr = { showQr = true },
@@ -154,14 +172,17 @@ internal fun PhoneLoginPage(
 @Composable
 private fun PhoneSmsLoginPage(
     gateway: QrAuthGateway?,
+    mobile: String,
+    onMobileChange: (String) -> Unit,
+    code: String,
+    onCodeChange: (String) -> Unit,
+    countdown: Int,
+    onCountdownChange: (Int) -> Unit,
     onBack: () -> Unit,
     onGuestSkip: () -> Unit,
     onOpenQr: () -> Unit,
     onLoginSuccess: (QrPoll) -> Unit,
 ) {
-    var mobile by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
-    var countdown by rememberSaveable { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var accounts by remember {
@@ -172,8 +193,13 @@ private fun PhoneSmsLoginPage(
     LaunchedEffect(countdown) {
         if (countdown > 0) {
             delay(1_000)
-            countdown--
+            onCountdownChange(countdown - 1)
         }
+    }
+    // 批C 中11：多账号选择子态返回先回短信表单，不关登录
+    BackHandler(enabled = accounts.isNotEmpty()) {
+        accounts = emptyList()
+        error = null
     }
 
     fun doLogin(userid: String? = null) {
@@ -281,7 +307,9 @@ private fun PhoneSmsLoginPage(
             OutlinedTextField(
                 value = mobile,
                 onValueChange = {
-                    mobile = it.filter { c -> c.isDigit() }.take(11)
+                    onMobileChange(
+                        it.filter { c -> c.isDigit() }.take(11),
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -291,7 +319,7 @@ private fun PhoneSmsLoginPage(
                 prefix = { Text("+86") },
                 singleLine = true,
                 enabled = gateway != null && !busy,
-                shape = RoundedCornerShape(Contract.SHAPE_MEDIUM_DP.dp),
+                shape = RoundedCornerShape(Contract.SHAPE_LARGE_DP.dp),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Phone,
                 ),
@@ -303,7 +331,9 @@ private fun PhoneSmsLoginPage(
                 OutlinedTextField(
                     value = code,
                     onValueChange = {
-                        code = it.filter { c -> c.isDigit() }.take(8)
+                        onCodeChange(
+                            it.filter { c -> c.isDigit() }.take(8),
+                        )
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -330,7 +360,7 @@ private fun PhoneSmsLoginPage(
                         scope.launch {
                             runCatching {
                                 gateway.sendSmsCode(mobile.trim())
-                            }.onSuccess { countdown = 60 }
+                            }.onSuccess { onCountdownChange(60) }
                                 .onFailure {
                                     error = it.message ?: "发送验证码失败"
                                 }
@@ -610,7 +640,9 @@ private fun PhoneQrLoginPage(
             }
             Text(
                 "扫码登录",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = phonePageTitleFontSp().sp,
+                ),
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -624,7 +656,7 @@ private fun PhoneQrLoginPage(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = Contract.QR_CARD_DP.dp)
+                .widthIn(max = Contract.PHONE_QR_CARD_DP.dp)
                 .aspectRatio(1f)
                 .clickable(
                     enabled = gateway != null &&
