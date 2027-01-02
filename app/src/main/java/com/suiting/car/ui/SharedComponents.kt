@@ -253,6 +253,7 @@ internal class BlobCircleShape(
 }
 
 /** 启动页 logo 形（与桌面图标 B Cookie 形底同步，用户 2027-01-02 选 B）：官方 MaterialShapes.Cookie9Sided。 */
+@Composable
 internal fun splashLogoShape(): Shape = MaterialShapes.Cookie9Sided.toShape()
 
 /**
