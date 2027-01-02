@@ -767,6 +767,15 @@ else:
     # HeroBar Row 必须 requiredHeight(内容高)，否则 Box 28dp 约束压扁按钮（0.7.68）
     if "requiredHeight(contentHeightDp.dp)" not in shared_code:
         fail.append("HeroBar Row must requiredHeight(contentHeightDp.dp)")
+    # tonal/toolbtn disabled 容器恒全底色（默认 12% 压 hero 近透明跳灰 0.7.69）
+    if shared_code.count("disabledContainerColor") < 3:
+        fail.append("tonal buttons must set disabledContainerColor full")
+    # 多选不按数据禁用（加载期透明、到齐跳灰）
+    for f in kt_files:
+        fcode = strip_comments(f.read_text(encoding="utf-8"))
+        if "enabled = playablePool.isNotEmpty()" in fcode or \
+                "enabled = hotSongs.isNotEmpty()" in fcode:
+            fail.append(f"{f.name}: 多选不得按数据 enabled 门控")
     for token in (
         "surfaceContainerLow", "SHAPE_EXTRA_LARGE_DP",
         "SETTINGS_ROW_MIN_HEIGHT_DP", "ACCOUNT_AVATAR_DP",

@@ -1506,9 +1506,13 @@ private fun ArtistPage(
                             icon = Symbols.Material.Rounded.Filled
                                 .Checklist,
                             label = "多选",
-                            enabled = hotSongs.isNotEmpty(),
+                            // 不按数据禁用防入场透明跳灰（同 SongListScaffold）
                             onClick = {
-                                applySelection(selection.enter())
+                                if (hotSongs.isEmpty()) {
+                                    onNotice("暂无可多选歌曲")
+                                } else {
+                                    applySelection(selection.enter())
+                                }
                             },
                         )
                     }

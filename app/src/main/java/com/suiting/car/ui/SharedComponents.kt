@@ -653,6 +653,11 @@ fun ToolButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
+            // disabled 容器恒全底色：默认 onSurface 12% 压在
+            // hero 图上近透明，数据到齐 enabled 翻转时跳灰
+            // （0.7.69 多选入场透明实证）；只淡内容表禁用。
+            disabledContainerColor = containerColor,
+            disabledContentColor = contentColor.copy(alpha = 0.38f),
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
@@ -695,6 +700,12 @@ fun TonalLargeButton(
         shapes = ButtonDefaults.shapes(),
         onClick = onClick,
         enabled = enabled,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            disabledContainerColor = MaterialTheme.colorScheme
+                .secondaryContainer,
+            disabledContentColor = MaterialTheme.colorScheme
+                .onSecondaryContainer.copy(alpha = 0.38f),
+        ),
         modifier = modifier.height(Contract.TONAL_LARGE_BUTTON_HEIGHT_DP.dp),
     ) {
         if (icon != null) {
@@ -774,6 +785,12 @@ fun HeroTonalButton(
         shapes = ButtonDefaults.shapes(),
         onClick = onClick,
         enabled = enabled,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            disabledContainerColor = MaterialTheme.colorScheme
+                .secondaryContainer,
+            disabledContentColor = MaterialTheme.colorScheme
+                .onSecondaryContainer.copy(alpha = 0.38f),
+        ),
         modifier = Modifier.height(Contract.SPLIT_BUTTON_HEIGHT_DP.dp),
     ) {
         if (icon != null) {

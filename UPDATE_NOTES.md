@@ -1,2 +1,2 @@
-## 本版 0.7.69
-- 修复 herobar 按钮被压扁：HeroBar Box 布局高（内容高−28）约束 Row，split 56/toolbtn 48/收藏 56 圆形钮全被压到 28dp；Row 加 requiredHeight(内容高) 按合同高渲染，标题区 bottom28 与列表行 72/缩略图 48 本已合同值随之恢复比例。门禁锁定 requiredHeight 防再犯。
+## 本版 0.7.70
+- 修复详情页刚进入多选按钮透明、随后跳灰：根因加载期歌曲池为空，多选按数据禁用，disabled 默认容器色（onSurface 12%）压在 hero 图上近透明，数据到齐启用后跳成灰底，定位/排序不禁用所以一直全灰。多选三处（歌单类/云盘/艺人）不再按数据禁用，空时点击提示「暂无可多选歌曲」同播放全部口径；ToolButton/TonalLargeButton/HeroTonalButton 的 disabled 容器色锁定全底色、只淡内容，任何禁用态入场即完整底色不跳变。门禁新增断言锁两条防再犯。

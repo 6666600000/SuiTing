@@ -385,8 +385,16 @@ fun SongListScaffold(
                 ToolButton(
                     icon = Symbols.Material.Rounded.Filled.Checklist,
                     label = "多选",
-                    enabled = playablePool.isNotEmpty(),
-                    onClick = { applySelection(selection.enter()) },
+                    // 不按数据禁用：加载期 pool 空 disabled 底色
+                    // 近透明、到齐跳灰（0.7.69 实证）；空点提示
+                    // 同播放全部口径，入场即完整底色。
+                    onClick = {
+                        if (playablePool.isEmpty()) {
+                            onNotice("暂无可多选歌曲")
+                        } else {
+                            applySelection(selection.enter())
+                        }
+                    },
                 )
             }
         } else {
@@ -528,8 +536,16 @@ fun SongListScaffold(
                 ToolButton(
                     icon = Symbols.Material.Rounded.Filled.Checklist,
                     label = "多选",
-                    enabled = playablePool.isNotEmpty(),
-                    onClick = { applySelection(selection.enter()) },
+                    // 不按数据禁用：加载期 pool 空 disabled 底色
+                    // 近透明、到齐跳灰（0.7.69 实证）；空点提示
+                    // 同播放全部口径，入场即完整底色。
+                    onClick = {
+                        if (playablePool.isEmpty()) {
+                            onNotice("暂无可多选歌曲")
+                        } else {
+                            applySelection(selection.enter())
+                        }
+                    },
                 )
             }
         }
