@@ -168,6 +168,13 @@ def scan(root):
              "empty BackHandler"),
             (r"\bdetectTapGestures\s*(?:\([^()]*\))?\s*\{\s*\}",
              "empty detectTapGestures"),
+            (r"\bon[A-Z]\w*\s*=\s*\{\s*(?:Unit\s*)?;\s*\}",
+             "event lambda with only semicolon/Unit"),
+            (r"\benabled\s*=\s*false\s*\|\|\s*false\b",
+             "hardcoded enabled=false||false"),
+            (r"\bdetect(?:Horizontal|Vertical)?DragGestures"
+             r"\s*(?:\([^()]*\))?\s*\{\s*\}",
+             "empty drag gestures"),
             (r"\.alpha\(\s*0(?:\.0+)?f?\s*\)[^;{}]{0,240}?\.clickable\b",
              "invisible clickable (alpha 0)"),
             (r"\.clickable\b[^;{}]{0,240}?\.alpha\(\s*0(?:\.0+)?f?\s*\)",
@@ -263,6 +270,10 @@ SELF_TEST_CASES = {
     "alpha0 clickable": "Box(Modifier.alpha(0f).clickable { go() })",
     "chevron no click": "SettingsRow(title = \"x\", showChevron = true)",
     "lowercase todo": "// todo later\nText(\"x\")",
+    "semicolon lambda": "Button(onClick = { ; }) { Text(\"x\") }",
+    "unit semicolon lambda": "Button(onClick = { Unit; }) { Text(\"x\") }",
+    "enabled false or false": "Button(onClick = { go() }, enabled = false || false) { Text(\"x\") }",
+    "empty drag gestures": "Box(Modifier.pointerInput(Unit) { detectHorizontalDragGestures {} })",
     "dead branch placeholder": (
         "if (false) { Text(\"批9\") }\n"
         "// PLACEHOLDER(批9)\nButton(onClick = {}) { Text(\"x\") }"),

@@ -159,7 +159,7 @@ fun LoginScreen(
                     // M19 标题 26/800
                     style = MaterialTheme.typography
                         .headlineSmallEmphasized.copy(
-                            fontSize = 26.sp,
+                            fontSize = Contract.LOGIN_TITLE_FONT_SP.sp,
                             fontWeight = FontWeight.ExtraBold,
                         ),
                 )
@@ -167,7 +167,7 @@ fun LoginScreen(
                     "用酷狗音乐 App 扫码\n同步歌单、收藏与云盘\n游客模式可直接听推荐与歌单",
                     // M19 正文行高 1.7（14×1.7≈23.8sp）
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        lineHeight = 23.8.sp,
+                        lineHeight = Contract.LOGIN_BODY_LINE_HEIGHT_SP.sp,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -235,7 +235,7 @@ fun LoginScreen(
                     "二维码 30 秒未扫自动刷新 · 扫码后在手机确认",
                     // M19 脚注 13
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
+                        fontSize = Contract.LOGIN_FOOTNOTE_FONT_SP.sp,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

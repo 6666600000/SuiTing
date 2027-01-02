@@ -903,15 +903,17 @@ private fun SplashScreen() {
             Spacer(Modifier.height(20.dp))
             Text(
                 "随听",
-                style = MaterialTheme.typography.displaySmallEmphasized,
+                // A-20：品牌 36/800 显式 ExtraBold（sceneType）
+                style = MaterialTheme.typography.displaySmallEmphasized
+                    .copy(fontWeight = FontWeight.ExtraBold),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(12.dp))
             Text(
                 Contract.SLOGAN,
                 // L2：slogan 22/700（titleLarge 22/28 + Bold）
+                // titleLarge 本档即 22，不写字面量（A-20/A-21）
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = MaterialTheme.colorScheme.primary,

@@ -91,8 +91,10 @@ fun AddToPlaylistSheet(
                 Column(Modifier.weight(1f)) {
                     Text(
                         "加入歌单",
+                        // A-18：22sp 标题统一 +Bold700
                         style = MaterialTheme.typography
-                            .titleLargeEmphasized,
+                            .titleLargeEmphasized
+                            .copy(fontWeight = FontWeight.Bold),
                     )
                     Text(
                         if (songs.size == 1) {

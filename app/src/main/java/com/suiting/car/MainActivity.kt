@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
                             t1 = session.t1,
                         )
                         store.save(session)
+                        // C-M12：登录换号清旧取流缓存
+                        engine.clearResolveCaches()
                         // 登录响应带 nickname/pic，立即持久化，
                         // 首页/设置/资料库首帧即显真实头像
                         val prefs = com.suiting.car.data

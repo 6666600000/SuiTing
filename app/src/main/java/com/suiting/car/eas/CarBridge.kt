@@ -150,13 +150,20 @@ object CarBridge {
         val ctx = appCtx ?: return
         runCatching {
             val li = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-            EasNowPlaying.launchIntent = li?.let {
+            val launch = li?.let {
                 PendingIntent.getActivity(
                     ctx, 0, it,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
             }
-            EasNowPlaying.appIcon = "android.resource://${ctx.packageName}/${ctx.applicationInfo.icon}"
+            EasNowPlaying.update {
+                it.copy(
+                    launchIntent = launch,
+                    appIcon = "android.resource://" +
+                        "${ctx.packageName}/" +
+                        "${ctx.applicationInfo.icon}",
+                )
+            }
         }
     }
 
@@ -292,10 +299,11 @@ object CarBridge {
         }
     }
 
-    /** 媒体中心下发控制（Binder 线程）：外源焦点窗口内拒绝 next/previous。 */
+    /** 媒体中心下发控制（Binder 线程）：外源焦点窗口内拒绝一切
+     * 控制（C-M14/N6：play/pause 同守，不只 next/previous）。 */
     fun onControl(action: String): Boolean {
         if (!enabled) return false
-        if ((action == "next" || action == "previous") && foreignFocusRecently()) {
+        if (foreignFocusRecently()) {
             EasLog.log("[nmc][拦截] 焦点已切给别的音源，忽略 $action")
             return false
         }
@@ -313,6 +321,7 @@ object CarBridge {
     }
 
     fun onLoopModeChange(code: Int) {
+        if (!enabled || foreignFocusRecently()) return
         main.post { handler?.onEasLoopModeChange(code) }
     }
 
@@ -323,7 +332,7 @@ object CarBridge {
         lastFocusWho = who
         if (who == null || who != appPkg()) {
             lastForeignFocusAt = SystemClock.elapsedRealtime()
-            if (!EasNowPlaying.playing) stopTicker()
+            if (!EasNowPlaying.snapshot.playing) stopTicker()
             return
         }
         startTicker()
@@ -350,28 +359,33 @@ object CarBridge {
         lyricLine: String?,
     ) {
         val songChanged = easSongChanged(
-            EasNowPlaying.trackKey, trackKey,
-            EasNowPlaying.title, title,
-            EasNowPlaying.artist, artist,
+            EasNowPlaying.snapshot.trackKey, trackKey,
+            EasNowPlaying.snapshot.title, title,
+            EasNowPlaying.snapshot.artist, artist,
         )
-        val wasPlaying = EasNowPlaying.playing
+        val wasPlaying = EasNowPlaying.snapshot.playing
         if (songChanged || (!wasPlaying && playing)) forceLyricNextPush = true
         // 无歌词传 null 必须清旧歌词，不得残留上首整篇重推
         currentLyricHash = lyric?.let {
             (it.hashCode().toLong() shl 32) or it.length.toLong()
         }
-        EasNowPlaying.trackKey = trackKey
-        EasNowPlaying.title = title
-        EasNowPlaying.artist = artist
-        EasNowPlaying.album = album
-        EasNowPlaying.artwork = artwork
-        EasNowPlaying.durationMs = durationMs
-        EasNowPlaying.playing = playing
-        EasNowPlaying.lyric = lyric
-        EasNowPlaying.lyricLine = lyricLine
+        // C-M14：整表一次替换，Binder 不读撕裂快照
+        EasNowPlaying.update {
+            it.copy(
+                trackKey = trackKey,
+                title = title,
+                artist = artist,
+                album = album,
+                artwork = artwork,
+                durationMs = durationMs,
+                playing = playing,
+                lyric = lyric,
+                lyricLine = lyricLine,
+                positionMs = positionMs,
+            )
+        }
         posAnchorMs = positionMs
         posAnchorTs = SystemClock.elapsedRealtime()
-        EasNowPlaying.positionMs = positionMs
         if (playing) startTicker()
         pushState()
     }
@@ -422,7 +436,7 @@ object CarBridge {
         runCatching {
             svc?.updateMusicPlaybackState(tok, clientBinder!!.infoBinder())
             svc?.updateCurrentProgress(tok, currentProgressMs())
-            val lyric = EasNowPlaying.lyric
+            val lyric = EasNowPlaying.snapshot.lyric
             if (!lyric.isNullOrEmpty()) {
                 val now = SystemClock.elapsedRealtime()
                 val hash = currentLyricHash
@@ -450,12 +464,12 @@ object CarBridge {
 
     fun currentProgressMs(): Long {
         var pos = posAnchorMs
-        if (EasNowPlaying.playing) {
+        if (EasNowPlaying.snapshot.playing) {
             pos += SystemClock.elapsedRealtime() - posAnchorTs
         }
-        val duration = EasNowPlaying.durationMs
+        val duration = EasNowPlaying.snapshot.durationMs
         if (duration > 0 && pos > duration) pos = duration
-        EasNowPlaying.positionMs = pos
+        EasNowPlaying.update { it.copy(positionMs = pos) }
         return pos
     }
 
@@ -468,7 +482,7 @@ object CarBridge {
                 if (!tickerRunning) return
                 runCatching {
                     val focusWho = lastFocusWho
-                    if (!EasNowPlaying.playing && !focusWho.isNullOrEmpty() &&
+                    if (!EasNowPlaying.snapshot.playing && !focusWho.isNullOrEmpty() &&
                         focusWho != appPkg()
                     ) {
                         stopTicker()

@@ -154,6 +154,12 @@ class PlayerEngine(
     private var lastHandledEntryId: Long? = null
     private var lastMetadataKey: String? = null
     private var lyricJobHash: String? = null
+    private var lyricJob: kotlinx.coroutines.Job? = null
+    private var equalizerSessionId: Int = 0
+    /** 模式历史（C-M15）：退出随机回进入前模式，不丢列表循环。 */
+    private var modeBeforeShuffle: PlayMode = PlayMode.Sequence
+    /** 同 hash 取流互斥（C-M11）：预加载与播放并发不重复逐档请求。 */
+    private val resolveLocks = ConcurrentHashMap<String, Any>()
 
     val player: ExoPlayer
     val session: MediaSession
@@ -220,7 +226,10 @@ class PlayerEngine(
                 player.seekToNextMediaItem()
                 player.prepare()
                 // 保留 playWhenReady 意向，不无条件抢播
-                if (player.playWhenReady) player.play()
+                if (player.playWhenReady) {
+                    player.play()
+                    ensureServiceStarted()
+                }
             } else {
                 player.pause()
                 _state.update { it.copy(error = message, isPlaying = false) }
@@ -256,6 +265,25 @@ class PlayerEngine(
     private fun evictUrlCache(hash: String) {
         urlCache.keys.removeAll { it.startsWith("$hash|") }
         resolvedQualityByHash.remove(hash)
+    }
+
+    /** 注册表/取流缓存上限（C-M10）：超限清非当前队列条目。 */
+    private fun pruneRegistry() {
+        if (registry.size <= 2000 && urlCache.size <= 500) return
+        val keep = _state.value.queue.map { it.hash }.toSet()
+        registry.keys.removeAll { it !in keep }
+        urlCache.keys.removeAll { key ->
+            key.substringBefore('|') !in keep
+        }
+        resolvedQualityByHash.keys.removeAll { it !in keep }
+    }
+
+    /** 登录态变化清取流缓存（C-M12）：旧账号 VIP 链不串新账号。 */
+    fun clearResolveCaches() {
+        urlCache.clear()
+        resolvedQualityByHash.clear()
+        lastResolveError = null
+        _state.update { it.copy(actualQuality = null) }
     }
 
 
@@ -312,24 +340,33 @@ class PlayerEngine(
         positionMs: Long,
         startPlaying: Boolean,
     ) {
-        if (songs.isEmpty()) return
-        songs.forEach { registry[it.hash] = it }
-        val items = songs.map { mediaItemOf(it) }
+        // C-M10：空 hash 曲目不可取流，装队即滤（同 playNext 口径），
+        // 起始下标按过滤后位置重映射，不指向错曲
+        val playable = songs.filter { it.hash.isNotEmpty() }
+        if (playable.isEmpty()) return
+        val startSong = songs.getOrNull(startIndex)
+        val remappedStart = playable.indexOfFirst {
+            it === startSong || (startSong != null &&
+                it.hash == startSong.hash && it.id == startSong.id)
+        }.takeIf { it >= 0 } ?: 0
+        playable.forEach { registry[it.hash] = it }
+        pruneRegistry()
+        val items = playable.map { mediaItemOf(it) }
         consecutiveErrors = 0
         playingSinceMs = 0L
         lastMetadataKey = null
-        val index = startIndex.coerceIn(0, songs.lastIndex)
-        val entryIds = newQueueEntryIds(songs.size)
+        val index = remappedStart.coerceIn(0, playable.lastIndex)
+        val entryIds = newQueueEntryIds(playable.size)
         // 状态先行+进度/时长重置：transition 回调读到新队列，
         // 不显旧曲进度（ticker 纠正前 ≤250ms 错位消除）
         _state.update {
             it.copy(
-                queue = songs,
+                queue = playable,
                 queueEntryIds = entryIds,
                 currentIndex = index, error = null,
                 positionMs = positionMs.coerceAtLeast(0L),
-                durationMs = songs[index].duration * 1000,
-                actualQuality = resolvedQualityByHash[songs[index].hash],
+                durationMs = playable[index].duration * 1000,
+                actualQuality = resolvedQualityByHash[playable[index].hash],
                 isPlaying = startPlaying,
                 isBuffering = false,
                 lyricLines = emptyList(), lyricStatus = LyricStatus.Idle,
@@ -369,6 +406,7 @@ class PlayerEngine(
             return playable.size
         }
         playable.forEach { registry[it.hash] = it }
+        pruneRegistry()
         val insertAt = (player.currentMediaItemIndex + 1)
             .coerceIn(0, player.mediaItemCount)
         player.addMediaItems(insertAt, playable.map { mediaItemOf(it) })
@@ -499,12 +537,19 @@ class PlayerEngine(
     fun pause() {
         player.pause()
         refreshPlayIntent()
+        // C-M13：暂停即存快照，冷启恢复到暂停点
+        saveQueueSnapshot()
     }
 
     fun next(): Boolean {
         if (!player.hasNextMediaItem()) return false
+        // C-M06：切歌保留播放意向，暂停态切歌不强制开播
+        val wasPlaying = player.playWhenReady
         player.seekToNextMediaItem()
-        player.play()
+        if (wasPlaying) {
+            player.play()
+            ensureServiceStarted()
+        }
         refreshPlayIntent()
         return true
     }
@@ -521,17 +566,26 @@ class PlayerEngine(
     /** 封面滑动上一首专用：强制真换曲，不走 >3s 回开头（封面已轮转）。 */
     fun previousTrack(): Boolean {
         if (!player.hasPreviousMediaItem()) return false
+        val wasPlaying = player.playWhenReady
         player.seekToPreviousMediaItem()
-        player.play()
+        if (wasPlaying) {
+            player.play()
+            ensureServiceStarted()
+        }
         refreshPlayIntent()
         return true
     }
 
     fun seekTo(positionMs: Long) {
         if (player.mediaItemCount == 0) return
-        val target = positionMs.coerceAtLeast(0)
+        // C-M07：钳到时长前 500ms，拖末端不触发自动下一首
+        val duration = player.duration
+            .takeIf { it != C.TIME_UNSET && it > 0 }
+            ?: _state.value.durationMs
+        val target = seekTargetClamp(positionMs, duration)
         player.seekTo(target)
         _state.update { it.copy(positionMs = target) }
+        saveQueueSnapshot(target)
         syncMetadata(force = true)
         pushEasState()
     }
@@ -544,6 +598,37 @@ class PlayerEngine(
     }
 
     fun cycleMode() = setMode(_state.value.mode.next())
+
+    /** 随机钮（C-M15）：进入记前模式，退出恢复不回顺序丢循环。 */
+    fun toggleShuffle() {
+        val current = _state.value.mode
+        if (current == PlayMode.Shuffle) {
+            setMode(modeBeforeShuffle)
+        } else {
+            modeBeforeShuffle = current
+            setMode(PlayMode.Shuffle)
+        }
+    }
+
+    /** 循环钮（C-M15）：顺序→列表→单曲→顺序；随机态进列表循环
+     * 并记随机为前模式，单曲后恢复随机不丢。 */
+    fun toggleRepeat() {
+        when (_state.value.mode) {
+            PlayMode.Sequence -> setMode(PlayMode.RepeatAll)
+            PlayMode.RepeatAll -> setMode(PlayMode.RepeatOne)
+            PlayMode.RepeatOne -> setMode(
+                if (modeBeforeShuffle == PlayMode.Shuffle) {
+                    PlayMode.Shuffle
+                } else {
+                    PlayMode.Sequence
+                },
+            )
+            PlayMode.Shuffle -> {
+                modeBeforeShuffle = PlayMode.Shuffle
+                setMode(PlayMode.RepeatAll)
+            }
+        }
+    }
 
     fun setMode(mode: PlayMode) {
         prefs.playMode = mode
@@ -676,8 +761,16 @@ class PlayerEngine(
                     EqApplyResult.Applied
                 }
             }
+            // C-M16：session 变化旧 Equalizer 绑死旧会话，释放重建
+            if (equalizer != null && equalizerSessionId != sessionId) {
+                runCatching { equalizer?.release() }
+                equalizer = null
+            }
             val eq = equalizer ?: android.media.audiofx.Equalizer(0, sessionId)
-                .also { equalizer = it }
+                .also {
+                    equalizer = it
+                    equalizerSessionId = sessionId
+                }
             eq.enabled = prefs.eqEnabled
             if (!prefs.eqEnabled) return@runCatching EqApplyResult.Applied
             val range = eq.bandLevelRange
@@ -701,6 +794,16 @@ class PlayerEngine(
 
     /** 加载线程同步取流：逐档降级，成功缓存 5 分钟。 */
     private fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+        // C-M11：同 hash 并发 resolve 串行，后到者命中 5 分钟缓存
+        val hash = dataSpec.uri.lastPathSegment
+        if (dataSpec.uri.scheme != "suiting" || hash == null) {
+            return resolveDataSpecLocked(dataSpec)
+        }
+        val lock = resolveLocks.computeIfAbsent(hash) { Any() }
+        return synchronized(lock) { resolveDataSpecLocked(dataSpec) }
+    }
+
+    private fun resolveDataSpecLocked(dataSpec: DataSpec): DataSpec {
         val uri = dataSpec.uri
         if (uri.scheme != "suiting") return dataSpec
         val hash = uri.lastPathSegment ?: throw IOException("无效曲目地址")
@@ -828,7 +931,8 @@ class PlayerEngine(
                 lyricStatus = LyricStatus.Loading, lyricError = null,
             )
         }
-        libraryStore.recordPlayed(song)
+        // C-M13：预载/暂停装队不记最近播放，真开播才记
+        if (player.playWhenReady) libraryStore.recordPlayed(song)
         if (snapshotPositionMs != null) {
             saveQueueSnapshot(snapshotPositionMs)
         } else {
@@ -852,7 +956,9 @@ class PlayerEngine(
 
     private fun fetchLyric(song: SongInfo) {
         lyricJobHash = song.hash
-        scope.launch(Dispatchers.IO) {
+        // C-M08：新拉取取消旧 Job，不堆积不重复拉
+        lyricJob?.cancel()
+        lyricJob = scope.launch(Dispatchers.IO) {
             val result = runCatching { SongApi.fetchLyricText(kgClientRef, song) }
             val lines = result.getOrNull()?.let { LyricParser.parse(it) } ?: emptyList()
             val failure = result.exceptionOrNull()
@@ -880,9 +986,11 @@ class PlayerEngine(
 
     /** 蓝牙/通知歌词标题同步到 MediaSession 元数据（行变化才 replace）。 */
     private fun syncMetadata(force: Boolean = false) {
-        val song = _state.value.current ?: return
         val index = player.currentMediaItemIndex
         if (index !in 0 until player.mediaItemCount) return
+        // C-M09：曲与索引同源（都取 player 索引），暂停脱节不串元数据
+        val song = _state.value.queue.getOrNull(index)
+            ?: _state.value.current ?: return
         val composed = LyricMetadataMatrix.compose(
             songTitle = song.name,
             singer = song.singer,
@@ -989,6 +1097,13 @@ class PlayerEngine(
     }
 
     override fun easLoopModeCode(): Int = _state.value.mode.ordinal
+}
+
+/** seek 目标钳制（单测覆盖）：不超时长前 500ms，拖末端不跳歌。 */
+internal fun seekTargetClamp(positionMs: Long, durationMs: Long): Long {
+    val target = positionMs.coerceAtLeast(0L)
+    if (durationMs <= 0L) return target
+    return target.coerceAtMost((durationMs - 500L).coerceAtLeast(0L))
 }
 
 /** 音质取流起始档：自动档从无损逐档降，手动档从所选档降（单测覆盖）。 */

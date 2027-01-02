@@ -107,8 +107,12 @@ contract_kt = root / "app/src/main/java/com/suiting/car/ui/Contract.kt"
 
 # --- 常量定义：恰一处、数值相等、双向覆盖 ---
 defined = {}
-for m in re.finditer(r"\bconst val ([A-Z][A-Z0-9_]*)\s*=\s*(\d+)\b", code[contract_kt]):
-    name, value = m.group(1), int(m.group(2))
+for m in re.finditer(
+        r"\bconst val ([A-Z][A-Z0-9_]*)\s*=\s*(\d+(?:\.\d+)?)f?\b",
+        code[contract_kt]):
+    name = m.group(1)
+    value = float(m.group(2))
+    value = int(value) if value == int(value) else value
     if name in defined:
         fail.append(f"duplicate constant definition {name} in Contract.kt")
     defined[name] = value
@@ -146,8 +150,51 @@ def _strip_dead_blocks(text):
     return "".join(out)
 
 
-all_code = _strip_dead_blocks(
-    "\n".join(code[f] for f in kt_files if f != contract_kt))
+def _strip_dead_private_funs(text):
+    """剔除本文件内从未被引用的 private fun 体（批5 N9 守使用）：
+    常量只在死函数里引用不算使用。近似：private fun 名在定义外
+    零引用即整段剔除（平衡大括号）。"""
+    out = text
+    for m in list(re.finditer(
+            r"\bprivate\s+(?:suspend\s+)?fun\s+(?:[\w<>?, ]+\.)?(\w+)\s*\(",
+            text)):
+        name = m.group(1)
+        refs = len(re.findall(rf"\b{name}\b", text))
+        if refs > 1:
+            continue
+        # 表达式体 private fun f() = ...：整行剔除
+        line_end = text.find("\n", m.end())
+        seg = text[m.end():line_end if line_end >= 0 else len(text)]
+        if "=" in seg and "{" not in seg.split("=", 1)[0]:
+            out = out.replace(
+                text[m.start():line_end],
+                " " * (line_end - m.start()), 1)
+            continue
+        brace = text.find("{", m.end())
+        if brace < 0:
+            continue
+        depth, j = 1, brace + 1
+        while j < len(text) and depth:
+            if text[j] == "{":
+                depth += 1
+            elif text[j] == "}":
+                depth -= 1
+            j += 1
+        out = out.replace(text[m.start():j], " " * (j - m.start()), 1)
+    return out
+
+
+def _live_code(f):
+    # import 行不算使用；死分支/死 private fun 不算使用；
+    # 丢弃引用 val _ = X 不算使用
+    text = re.sub(r"(?m)^import\s+[^\n]*$", "", code[f])
+    text = _strip_dead_blocks(text)
+    text = _strip_dead_private_funs(text)
+    text = re.sub(r"\bval\s+_\s*=\s*[\w.]+", "val _ = 0", text)
+    return text
+
+
+all_code = "\n".join(_live_code(f) for f in kt_files if f != contract_kt)
 for name in contract["constants"]:
     refs = len(re.findall(rf"\b{name}\b", all_code))
     if refs:
@@ -199,11 +246,21 @@ for f in kt_files:
             found[(rel[f], value)] += 1
     # 两档相加凑大尺寸（16.dp + 16.dp）绕白名单：直接红，用常量
     for m in re.finditer(
-            r"(\d+(?:\.\d+)?)\.dp\s*[+-]\s*(\d+(?:\.\d+)?)\.dp",
+            r"(\d+(?:\.\d+)?)\.dp\s*[+\-*/]\s*(\d+(?:\.\d+)?)(?:\.dp)?\b",
             code[f]):
         fail.append(
             f"{rel[f]}: dp arithmetic {m.group(0)!r} bypasses whitelist; "
             "use a Contract constant")
+    # 括号表达式凑尺寸 (40-8).dp / (32).dp 同样绕白名单
+    for m in re.finditer(r"\(\s*\d[\d\s+\-*/.]*\)\s*\.dp\b", code[f]):
+        fail.append(
+            f"{rel[f]}: parenthesized dp {m.group(0)!r} bypasses "
+            "whitelist; use a Contract constant")
+    # 数字 .sp 字面量全禁（A-21）：字号走 Contract 常量 .sp 引用
+    for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?)f?\.sp\b", code[f]):
+        fail.append(
+            f"{rel[f]}: numeric {m.group(1)}.sp literal; "
+            "use a Contract *_SP constant")
 for key, count in sorted(found.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
     if key not in expected:
         fail.append(
@@ -259,6 +316,14 @@ for f in kt_files:
             fail.append(
                 f"{rel[f]}: RoundedCornerShape(percent={pct.group(1)}) "
                 "bypasses shape ladder (only percent=50 full)")
+
+for f in kt_files:
+    for m in re.finditer(r"\bCornerSize\(([^()]*)\)", code[f]):
+        for lit in re.finditer(r"(\d+(?:\.\d+)?)f?\.dp\b", m.group(1)):
+            if float(lit.group(1)) not in (ladder or []):
+                fail.append(
+                    f"{rel[f]}: CornerSize({lit.group(1)}.dp) "
+                    "not in shapeLadderDp")
 
 # --- 种子色 / Fidelity / SPEC_2021 精确赋值 ---
 seed = contract["seedColor"].lstrip("#").upper()
@@ -379,7 +444,11 @@ for f in kt_files:
             fail.append(
                 f"{rel[f]}: EqBars tween/infiniteRepeatable sites "
                 f"{tween_sites}/{repeat_sites} != registered 1/1")
-    elif tween_sites or repeat_sites:
+    if re.search(r"\bkeyframes\s*\{", code[f]):
+        fail.append(
+            f"{rel[f]}: self-made keyframes animation; "
+            "take specs from MaterialTheme.motionScheme")
+    if f.name != "Shell.kt" and (tween_sites or repeat_sites):
         fail.append(
             f"{rel[f]}: self-made tween/infiniteRepeatable animation; "
             "take specs from MaterialTheme.motionScheme")
@@ -1159,7 +1228,7 @@ _batch4c_expect = {
     "SharedComponents.kt": ("fun SplitScanButton(", "QrCode2"),
     "SettingsPage.kt": ("对比度", "width(320.dp)", "保存为自定义",
                         "contrastLevel"),
-    "LoginScreen.kt": ("26.sp", "23.8.sp", "padding(24.dp)"),
+    "LoginScreen.kt": ("LOGIN_TITLE_FONT_SP", "LOGIN_BODY_LINE_HEIGHT_SP", "padding(24.dp)"),
     "LyricPage.kt": ("回到当前行", "AnimatedVisibility("),
     "SearchPage.kt": ("animatedItemModifier()",),
 }
@@ -1449,6 +1518,88 @@ if "PLAYER_PANE_WIDTH_DP) / 2).dp" not in _shell:
     fail.append("A-13 Snackbar must anchor content pane centre (offset 232)")
 
 
+# 批5 中低+门禁扩断言：UI低14/动画遗漏/播放中低/守使用。
+# 任一回退即红；登记保留项须在 batch5Registrations 明说。
+_b5 = contract.get("batch5Registrations", {})
+for _key in ("A04_discoverHead", "A14_lyricOffsetBar",
+             "A15_playerSubtitle", "A16_minHeights",
+             "A17_secondaryHeadGap", "A18_titleWeight22",
+             "A20_splashType", "A21_spConstants",
+             "A22_selectionToolbar", "A23_stateScaffold",
+             "A24_heroLineHeight", "R25_eqSheetTitle",
+             "R26_discoverTagGroups", "R27_settingsStyleSpec",
+             "animN1N6", "playbackRetained"):
+    if not _b5.get(_key):
+        fail.append(f"batch5 registration missing {_key}")
+if not motion.get("internalComponents"):
+    fail.append("motion.internalComponents missing (动画遗漏N5登记)")
+_pp5 = _code("PlayerPane.kt")
+_hd5 = _code("HomeDiscover.kt")
+_lp5 = _code("LyricPage.kt")
+_sh5 = _code("SharedComponents.kt")
+_cc5 = _code("ContentCommon.kt")
+if "PANE_HEAD_MIN_HEIGHT_DP" not in _hd5:
+    fail.append("A-04 discover header min56 regressed")
+if "width(88.dp)" not in _lp5 or "width(96.dp)" in _lp5:
+    fail.append("A-14 lyric offset bar width88 regressed")
+if "joinToString" not in _pp5 or '"${it.singer}' in _src("PlayerPane.kt"):
+    fail.append("A-15 player subtitle filter-empty regressed")
+if "heightIn(min = Contract.SONG_ROW_MIN_HEIGHT_DP.dp)" not in _sh5:
+    fail.append("A-16 QuickEntryCard min72 regressed")
+if "heightIn(min = Contract.LIBRARY_TILE_MIN_HEIGHT_DP.dp)" \
+        not in _code("LibraryPage.kt"):
+    fail.append("A-16 LibraryTile min140 regressed")
+# A-18: titleLargeEmphasized 须 +Bold/ExtraBold，登记例外仅名次数字一处
+_bare_title = 0
+for _f in kt_files:
+    for _m in re.finditer(r"titleLargeEmphasized", code[_f]):
+        _ctx = code[_f][_m.end():_m.end() + 160]
+        if "FontWeight.Bold" not in _ctx and \
+                "FontWeight.ExtraBold" not in _ctx:
+            _bare_title += 1
+if _bare_title != 1:
+    fail.append(
+        f"A-18 bare titleLargeEmphasized x{_bare_title} != 1 "
+        "(only SongRow rank number registered exception)")
+if all_code.count("SelectionToolbarContent(") < 4:
+    fail.append("A-22 SelectionToolbarContent must serve 3 sites + def")
+if "icon: ImageVector" not in _cc5 or \
+        "STATE_PADDING_VERTICAL_DP" not in _cc5:
+    fail.append("A-23 EmptyState icon param / state padding regressed")
+if "HERO_TITLE_LINE_HEIGHT_SP" not in _sh5 or \
+        "CAROUSEL_TITLE_LINE_HEIGHT_SP" not in _hd5:
+    fail.append("A-24 hero/carousel line height regressed")
+# 播放中低形态 token（引擎/EAS/封面/存储）
+_engine = code[root / "app/src/main/java/com/suiting/car/player/PlayerEngine.kt"]
+for _tok in ("toggleShuffle", "toggleRepeat", "seekTargetClamp",
+             "clearResolveCaches", "resolveLocks", "lyricJob?.cancel()",
+             "equalizerSessionId", "pruneRegistry"):
+    if _tok not in _engine:
+        fail.append(f"batch5 playback PlayerEngine missing {_tok}")
+_bridge5 = code[root / "app/src/main/java/com/suiting/car/eas/CarBridge.kt"]
+_binder5 = code[root / "app/src/main/java/com/suiting/car/eas/MusicClientBinder.kt"]
+if "data class EasSnapshot" not in _binder5 or \
+        "EasNowPlaying.snapshot" not in _bridge5:
+    fail.append("C-M14 EAS atomic snapshot regressed")
+if "selectedEntryIds" not in _pp5 or "selectedIndices" in _pp5:
+    fail.append("C-M18 queue selection entryId identity regressed")
+_cover5 = _code("CoverImage.kt")
+if "generation++" not in _cover5 or "deferred.isCompleted" not in _cover5:
+    fail.append("C-M03 cover generation/dedup guard regressed")
+_store5 = code[root / "app/src/main/java/com/suiting/car/data/LibraryStore.kt"]
+if "queueSnapshotWindow" not in _store5 or "submitIo" not in _store5:
+    fail.append("C-M13/L07 snapshot window/async encode regressed")
+# contentDescription=null 计数锁（D-L1）：装饰图标 39 处，
+# 新增须逐处核语义并改计数，不许悄悄扩
+_null_desc = sum(
+    len(re.findall(r"contentDescription\s*=\s*null", code[_f]))
+    for _f in kt_files)
+if _null_desc != 39:
+    fail.append(
+        f"contentDescription=null x{_null_desc} != registered 39 "
+        "(新增装饰图标须核语义改登记)")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -1460,6 +1611,6 @@ print(
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
     "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
-    "batch1/2/3 assertions + batch4 registrations/shared-unique/"
+    "batch1/2/3 assertions + batch5 mid-low/gate-use + batch4 registrations/shared-unique/"
     "bare-scroll/leadingIcon/key/dp-px/form gates + batch4C/D + batch4-UI"
 )

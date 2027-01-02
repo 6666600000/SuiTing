@@ -11,33 +11,48 @@ import android.os.IBinder
 import android.os.Parcel
 import android.os.Parcelable
 
-/** 正在播放快照（Binder 线程读、主线程写，volatile 整体近似一致即可）。 */
-internal object EasNowPlaying {
-    @Volatile var trackKey: String = ""
-    @Volatile var title: String = ""
-    @Volatile var artist: String = ""
-    @Volatile var album: String = ""
-    @Volatile var durationMs: Long = 0L
-    @Volatile var positionMs: Long = 0L
-    @Volatile var playing: Boolean = false
-    @Volatile var artwork: String? = null
-    @Volatile var lyric: String? = null
-    @Volatile var lyricLine: String? = null
-    @Volatile var appIcon: String? = null
-    @Volatile var launchIntent: PendingIntent? = null
-
+/**
+ * 正在播放快照（C-M14）：单 volatile data class 整表替换，
+ * Binder 线程读到的字段同属一首歌，不撕裂（旧版逐字段 volatile
+ * 切歌瞬间 title 新/lyric 旧可并存）。
+ */
+internal data class EasSnapshot(
+    val trackKey: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val durationMs: Long = 0L,
+    val positionMs: Long = 0L,
+    val playing: Boolean = false,
+    val artwork: String? = null,
+    val lyric: String? = null,
+    val lyricLine: String? = null,
+    val appIcon: String? = null,
+    val launchIntent: PendingIntent? = null,
+) {
     /** 切歌必须变、同曲必须稳定（否则卡片每秒重载）。 */
     fun uuid(): String {
-        val t = title
-        if (t.isEmpty()) return "suiting-empty"
+        if (title.isEmpty()) return "suiting-empty"
         // trackKey（hash）入 uuid：同名同歌手不同版本也变
         return Integer.toHexString(
-            (trackKey + '|' + t + '|' + artist + '|' + album).hashCode(),
+            (trackKey + '|' + title + '|' + artist + '|' + album)
+                .hashCode(),
         )
     }
 
     fun artworkUri(): Uri? = artwork?.takeIf { it.isNotEmpty() }
         ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+}
+
+internal object EasNowPlaying {
+    @Volatile
+    var snapshot: EasSnapshot = EasSnapshot()
+        private set
+
+    @Synchronized
+    fun update(transform: (EasSnapshot) -> EasSnapshot) {
+        snapshot = transform(snapshot)
+    }
 }
 
 internal class MusicClientBinder(
@@ -79,29 +94,29 @@ internal class MusicClientBinder(
             when (code) {
                 1, 33 -> { // getLaunchIntent / getPlayerIntent
                     reply.writeNoException()
-                    writePendingIntent(reply, EasNowPlaying.launchIntent)
+                    writePendingIntent(reply, EasNowPlaying.snapshot.launchIntent)
                 }
-                2 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.title) }
-                3 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.artist) }
-                4 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.album) }
+                2 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.title) }
+                3 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.artist) }
+                4 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.album) }
                 5, 6 -> { reply.writeNoException(); reply.writeString("") }
-                7 -> { reply.writeNoException(); reply.writeLong(EasNowPlaying.durationMs) }
+                7 -> { reply.writeNoException(); reply.writeLong(EasNowPlaying.snapshot.durationMs) }
                 8, 19, 31, 32 -> { reply.writeNoException(); reply.writeInt(0) }
                 9 -> { reply.writeNoException(); reply.writeInt(CarBridge.SOURCE_ONLINE) }
                 10, 13, 15, 17 -> { reply.writeNoException(); reply.writeInt(0) }
                 11 -> { // getPlaybackStatus：PAUSED=0 / PLAYING=1
                     reply.writeNoException()
-                    reply.writeInt(if (EasNowPlaying.playing) 1 else 0)
+                    reply.writeInt(if (EasNowPlaying.snapshot.playing) 1 else 0)
                 }
-                12 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.lyric ?: "") }
-                14 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.lyricLine ?: "") }
-                16 -> { reply.writeNoException(); writeUri(reply, EasNowPlaying.artworkUri()) }
+                12 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.lyric ?: "") }
+                14 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.lyricLine ?: "") }
+                16 -> { reply.writeNoException(); writeUri(reply, EasNowPlaying.snapshot.artworkUri()) }
                 18 -> { reply.writeNoException(); reply.writeInt(bridge.loopModeCode()) }
                 20, 21, 22, 23, 29 -> { reply.writeNoException(); reply.writeInt(0) }
                 28 -> { reply.writeNoException(); reply.writeInt(1) } // 支持循环模式切换
-                24 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.uuid()) }
+                24 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.uuid()) }
                 25 -> { reply.writeNoException(); reply.writeString(CarBridge.APP_NAME) }
-                26 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.appIcon ?: "") }
+                26 -> { reply.writeNoException(); reply.writeString(EasNowPlaying.snapshot.appIcon ?: "") }
                 27 -> { reply.writeNoException(); reply.writeString(bridge.appPkg()) }
                 30 -> { reply.writeNoException(); reply.writeString("") }
                 else -> {

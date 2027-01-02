@@ -29,7 +29,6 @@ import androidx.compose.material3.WavyProgressIndicatorDefaults
 
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
-import io.github.hlcaptain.symbols.material.rounded.vectors.MusicNote
 import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
 import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
 import io.github.hlcaptain.symbols.material.rounded.vectors.Checklist
@@ -239,6 +238,11 @@ fun PlayerPane(
                     .getOrNull(state.nextIndex)?.cover().orEmpty(),
                 centerEntryId = state.queueEntryIds
                     .getOrNull(state.currentIndex),
+                // C-M05：预加载扩到 ±2，连滑不冷下载
+                preloadUrls = (-2..2).mapNotNull { offset ->
+                    state.queue.getOrNull(state.currentIndex + offset)
+                        ?.cover()?.takeIf { it.isNotEmpty() }
+                },
                 hasPrevious = state.previousIndex >= 0,
                 hasNext = state.nextIndex >= 0,
                 isPlaying = state.isPlaying,
@@ -274,7 +278,9 @@ fun PlayerPane(
                 // 标题切歌同帧直换（2027-01-01 用户：Crossfade
                 // 新旧重影即「闪一下」，切歌路径禁淡入淡出）
                 val (title, subtitle) = song?.let {
-                    it.name to "${it.singer} · ${it.albumName}"
+                    it.name to listOf(it.singer, it.albumName)
+                        .filter { part -> part.isNotEmpty() }
+                        .joinToString(" · ")
                 } ?: ("随听" to Contract.SLOGAN)
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -307,9 +313,16 @@ fun PlayerPane(
                                     val message = account
                                         ?.toggleFavorite(current)
                                         ?: "登录后才能收藏，点右上账号扫码登录"
-                                    isFavorite = account?.likedSongs
-                                        ?.any { it.hash == current.hash }
-                                        ?: isFavorite
+                                    // C-L06：回写前核当前曲未变，
+                                    // 旧结果不串新歌心形
+                                    if (engine.state.value.current
+                                            ?.hash == current.hash
+                                    ) {
+                                        isFavorite = account?.likedSongs
+                                            ?.any {
+                                                it.hash == current.hash
+                                            } ?: isFavorite
+                                    }
                                     onNotice(message)
                                 } finally {
                                     favoriteBusy = false
@@ -388,14 +401,10 @@ fun PlayerPane(
                     label = PlayMode.Shuffle.label,
                     selected = state.mode == PlayMode.Shuffle,
                     onClick = {
-                        val next = if (state.mode == PlayMode.Shuffle) {
-                            PlayMode.Sequence
-                        } else {
-                            PlayMode.Shuffle
-                        }
-                        engine.setMode(next)
+                        // C-M15：退出随机恢复进入前模式
+                        engine.toggleShuffle()
                         keyHaptic(KeyHapticAction.Mode)
-                        onNotice(next.label)
+                        onNotice(engine.state.value.mode.label)
                     },
                 )
                 FilledTonalButton(
@@ -510,15 +519,10 @@ fun PlayerPane(
                     selected = state.mode == PlayMode.RepeatOne ||
                         state.mode == PlayMode.RepeatAll,
                     onClick = {
-                        // 顺序→列表循环→单曲循环→顺序
-                        val next = when (state.mode) {
-                            PlayMode.RepeatAll -> PlayMode.RepeatOne
-                            PlayMode.RepeatOne -> PlayMode.Sequence
-                            else -> PlayMode.RepeatAll
-                        }
-                        engine.setMode(next)
+                        // C-M15：循环钮不丢随机历史
+                        engine.toggleRepeat()
                         keyHaptic(KeyHapticAction.Mode)
-                        onNotice(next.label)
+                        onNotice(engine.state.value.mode.label)
                     },
                 )
             }
@@ -861,6 +865,7 @@ private fun CoverWithSwipe(
     previousCoverUrl: String,
     nextCoverUrl: String,
     centerEntryId: Long?,
+    preloadUrls: List<String> = emptyList(),
     hasPrevious: Boolean,
     hasNext: Boolean,
     isPlaying: Boolean,
@@ -919,9 +924,10 @@ private fun CoverWithSwipe(
     }
     // 邻位预加载：上下首并行进统一缓存（旧版串行+独立缓存，
     // 下一首被上一首堵住、列表已加载图也复用不到）
-    LaunchedEffect(previousCoverUrl, nextCoverUrl) {
-        listOf(previousCoverUrl, nextCoverUrl)
+    LaunchedEffect(previousCoverUrl, nextCoverUrl, preloadUrls) {
+        (listOf(previousCoverUrl, nextCoverUrl) + preloadUrls)
             .filter { it.isNotEmpty() }
+            .distinct()
             .forEach { url -> launch { CoverLoader.load(url) } }
     }
     val arts = listOf(
@@ -1080,18 +1086,32 @@ private fun CoverWithSwipe(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else if (page != 0) {
-                                // 邻位加载中占位：音符不空白
+                                // C-M05/L08：邻位占位同中心品牌面
+                                // （无 EqBars 防双动画），滑入不换形
                                 Box(
                                     Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        Symbols.Material.Rounded.Filled.MusicNote,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(Contract.STATE_ICON_BOX_DP.dp),
-                                        tint = MaterialTheme.colorScheme
-                                            .onSurfaceVariant,
-                                    )
+                                    Column(
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            "随听",
+                                            style = MaterialTheme.typography
+                                                .headlineLargeEmphasized,
+                                            color = MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            Contract.SLOGAN,
+                                            style = MaterialTheme.typography
+                                                .bodyMedium,
+                                            color = MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        )
+                                    }
                                 }
                             } else if (page == 0) {
                                 Box(
@@ -1175,6 +1195,8 @@ private fun WavySeekBar(
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
+    // C-M07：松手保持目标位至引擎位置跟上，不回跳旧插值一帧
+    var seekHoldFraction by remember { mutableStateOf<Float?>(null) }
     // 本地插值：播放中按墙钟补齐 ticker 间隔，暂停/跳转以引擎位置为准
     var interpolatedMs by remember { mutableLongStateOf(positionMs) }
     // B29：帧同步插值（withFrameNanos），不再 50ms 阶梯 20fps
@@ -1195,7 +1217,15 @@ private fun WavySeekBar(
     val enabledNow by rememberUpdatedState(enabled)
     val durationNow by rememberUpdatedState(durationMs)
     val onSeekNow by rememberUpdatedState(onSeek)
-    val fraction = dragFraction
+    LaunchedEffect(positionMs, durationMs) {
+        val hold = seekHoldFraction
+        if (hold != null && durationMs > 0 &&
+            kotlin.math.abs(positionMs - hold * durationMs) < 750L
+        ) {
+            seekHoldFraction = null
+        }
+    }
+    val fraction = dragFraction ?: seekHoldFraction
         ?: if (durationMs > 0) {
             (interpolatedMs.toFloat() / durationMs).coerceIn(0f, 1f)
         } else {
@@ -1260,6 +1290,9 @@ private fun WavySeekBar(
                                 } else {
                                     down.position.x
                                 }
+                                seekHoldFraction =
+                                    (targetX / widthPx)
+                                        .coerceIn(0f, 1f)
                                 onSeekNow(
                                     (targetX / widthPx * durationNow)
                                         .toLong()
@@ -1388,7 +1421,10 @@ private fun QueueSheet(
     val listState = rememberLazyListState()
     val motion = MaterialTheme.motionScheme
     var selecting by remember { mutableStateOf(false) }
-    var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    // C-M18：多选以 entryId 为身份，自动切歌/重排后不串位
+    var selectedEntryIds by remember {
+        mutableStateOf<Set<Long>>(emptySet())
+    }
     // B06 整行拖拽：被拖 entry/起始下标/位移上提到列表层，
     // 邻行按目标位让位、整行跟手+抬升
     var draggingEntryId by remember { mutableStateOf<Long?>(null) }
@@ -1412,7 +1448,9 @@ private fun QueueSheet(
             ) {
                 Text(
                     "播放队列",
-                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    // A-18：22sp 标题统一 +Bold700
+                    style = MaterialTheme.typography.titleLargeEmphasized
+                        .copy(fontWeight = FontWeight.Bold),
                 )
                 Text(
                     if (state.queue.isEmpty()) {
@@ -1420,7 +1458,7 @@ private fun QueueSheet(
                     } else {
                         "${state.queue.size} 首 · ${state.mode.label}" +
                             if (selecting) {
-                                " · 已选 ${selectedIndices.size} 首"
+                                " · 已选 ${selectedEntryIds.size} 首"
                             } else {
                                 ""
                             }
@@ -1437,7 +1475,7 @@ private fun QueueSheet(
                         selected = selecting,
                         onClick = {
                             selecting = !selecting
-                            selectedIndices = emptySet()
+                            selectedEntryIds = emptySet()
                         },
                     )
                 }
@@ -1448,7 +1486,7 @@ private fun QueueSheet(
                 state = if (state.queue.isEmpty()) "empty" else "content",
             ) { queueState ->
             if (queueState == "empty") {
-                EmptyState(text = "队列是空的", subtitle = "点任意歌曲开始播放")
+                EmptyState(text = "队列是空的", subtitle = "点任意歌曲开始播放", icon = Symbols.Material.Rounded.Filled.QueueMusic)
             } else {
                 LazyColumn(
                     state = listState,
@@ -1467,9 +1505,9 @@ private fun QueueSheet(
                         },
                     ) { index, song ->
                         val current = index == state.currentIndex
-                        val selected = index in selectedIndices
                         val entryId = state.queueEntryIds
                             .getOrElse(index) { -(index + 1).toLong() }
+                        val selected = entryId in selectedEntryIds
                         var dragOffsetY by remember(entryId) {
                             mutableFloatStateOf(0f)
                         }
@@ -1532,11 +1570,14 @@ private fun QueueSheet(
                                         if (current) {
                                             onNotice("当前曲不可选")
                                         } else {
-                                            selectedIndices = if (selected) {
-                                                selectedIndices - index
-                                            } else {
-                                                selectedIndices + index
-                                            }
+                                            selectedEntryIds =
+                                                if (selected) {
+                                                    selectedEntryIds -
+                                                        entryId
+                                                } else {
+                                                    selectedEntryIds +
+                                                        entryId
+                                                }
                                         }
                                     } else {
                                         // 点曲播放不关抽屉（KuPlay 口径）
@@ -1651,13 +1692,13 @@ private fun QueueSheet(
                                                                 "当前曲不可选",
                                                             )
                                                         } else {
-                                                            selectedIndices =
+                                                            selectedEntryIds =
                                                                 if (selected) {
-                                                                    selectedIndices -
-                                                                        index
+                                                                    selectedEntryIds -
+                                                                        entryId
                                                                 } else {
-                                                                    selectedIndices +
-                                                                        index
+                                                                    selectedEntryIds +
+                                                                        entryId
                                                                 }
                                                         }
                                                     },
@@ -1670,7 +1711,9 @@ private fun QueueSheet(
                                         }
                                         // qrow thumb48 leading
                                         CoverImage(
-                                            url = song.image
+                                            // C-M04：队列封面同 cover()
+                                            // 400 口径，不用原始 image
+                                            url = song.cover()
                                                 .takeIf { it.isNotEmpty() },
                                             contentDescription = null,
                                             modifier = Modifier
@@ -1856,7 +1899,12 @@ private fun QueueSheet(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = {
                                     val moved =
-                                        engine.moveQueueToNext(selectedIndices)
+                                        engine.moveQueueToNext(
+                                            selectedQueueIndices(
+                                                state.queueEntryIds,
+                                                selectedEntryIds,
+                                            ),
+                                        )
                                     onNotice(
                                         if (moved > 0) {
                                             "已移到下一首 $moved 首"
@@ -1864,10 +1912,10 @@ private fun QueueSheet(
                                             "所选歌曲无法移动"
                                         },
                                     )
-                                    selectedIndices = emptySet()
+                                    selectedEntryIds = emptySet()
                                     selecting = false
                                 },
-                                enabled = selectedIndices.isNotEmpty(),
+                                enabled = selectedEntryIds.isNotEmpty(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(Contract.TOUCH_TARGET_MIN_DP.dp),
@@ -1882,12 +1930,17 @@ private fun QueueSheet(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = {
                                     val removed = engine
-                                        .removeQueueIndices(selectedIndices)
+                                        .removeQueueIndices(
+                                            selectedQueueIndices(
+                                                state.queueEntryIds,
+                                                selectedEntryIds,
+                                            ),
+                                        )
                                     onNotice("已从队列移除 $removed 首")
-                                    selectedIndices = emptySet()
+                                    selectedEntryIds = emptySet()
                                     selecting = false
                                 },
-                                enabled = selectedIndices.isNotEmpty(),
+                                enabled = selectedEntryIds.isNotEmpty(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(Contract.TOUCH_TARGET_MIN_DP.dp),
@@ -1906,9 +1959,24 @@ private fun QueueSheet(
     }
 }
 
+/** 多选 entryId 集映射当前下标（单测覆盖）：已消失条目自动剔除。 */
+internal fun selectedQueueIndices(
+    queueEntryIds: List<Long>,
+    selectedEntryIds: Set<Long>,
+): Set<Int> = queueEntryIds.indices
+    .filter { queueEntryIds[it] in selectedEntryIds }
+    .toSet()
+
 internal fun formatTime(totalSec: Int): String {
     val sec = totalSec.coerceAtLeast(0)
-    return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    // C-L03：满 1 小时进位 h:mm:ss，不显 75:00
+    return if (sec >= 3600) {
+        "${sec / 3600}:" +
+            "${((sec % 3600) / 60).toString().padStart(2, '0')}:" +
+            (sec % 60).toString().padStart(2, '0')
+    } else {
+        "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    }
 }
 
 /** 偏差保留：有机 blob 形状（contract.json deviations）。 */

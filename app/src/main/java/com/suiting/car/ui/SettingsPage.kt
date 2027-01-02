@@ -305,7 +305,7 @@ private fun SettingsMain(
                 animationSpec = chipMotion.fastEffectsSpec(),
             ),
         ) {
-            EmptyState("没有匹配「$query」的设置", subtitle = "换个关键词试试")
+            EmptyState("没有匹配「$query」的设置", subtitle = "换个关键词试试", icon = Symbols.Material.Rounded.Filled.Search)
         }
         // 账号行（SettingsRow 共享件，ic 图标盒补齐 Q3）
         if (matches("账号", "登录", "游客")) SettingsCard {
@@ -796,7 +796,11 @@ internal fun EqualizerPage(
             ) {
                 Text(
                     "均衡器",
-                    style = paneTitleStyle(),
+                    // R-25：抽屉标题 22/700 与队列/加入歌单同档，
+                    // 整页仍 32 paneTitleStyle
+                    style = MaterialTheme.typography
+                        .titleLargeEmphasized
+                        .copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )
                 Switch(
@@ -1104,7 +1108,7 @@ private fun EqVerticalSlider(
             label,
             // eqbar span 13/650 onSurfaceVariant
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 13.sp,
+                fontSize = Contract.EQ_BAND_LABEL_FONT_SP.sp,
                 fontWeight = androidx.compose.ui.text.font
                     .FontWeight.SemiBold,
             ),

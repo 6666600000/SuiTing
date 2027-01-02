@@ -39,9 +39,14 @@ import kotlinx.coroutines.withContext
  * 酷狗域尺寸段 800→400（上游 models.rs SongInfo::cover 即 400）。
  * 非酷狗域/无尺寸段原样。
  */
-internal fun coverRequestUrl(url: String): String =
-    Regex("""^(https?://[^/]*kugou\.com/(?:[^/]+/)?)800(/)""")
-        .replace(url) { m -> "${m.groupValues[1]}400${m.groupValues[2]}" }
+internal fun coverRequestUrl(url: String): String {
+    // C-M04：占位先归一、尺寸段多段路径也降档
+    val resolved = url.replace("{size}", "400").replace("{SIZE}", "400")
+    return Regex("""^(https?://[^/]*kugou\.com/(?:[^/]+/)*?)800(/)""")
+        .replace(resolved) { m ->
+            "${m.groupValues[1]}400${m.groupValues[2]}"
+        }
+}
 
 /**
  * 全站唯一封面加载器（2027-01-01 深查：旧版内容页与播放器各一份
@@ -59,6 +64,9 @@ object CoverLoader {
     private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
     private val cache = LinkedHashMap<String, ImageBitmap>(64, 0.75f, true)
     private var cacheBytes = 0L
+    /** 清缓存代次（C-M03）：在途下载完成后不回填已清缓存。 */
+    @Volatile
+    private var generation = 0
 
     @Synchronized
     private fun putCache(key: String, bitmap: ImageBitmap) {
@@ -99,6 +107,7 @@ object CoverLoader {
         val freed = cacheBytes
         cache.clear()
         cacheBytes = 0L
+        generation++
         return freed
     }
 
@@ -106,21 +115,27 @@ object CoverLoader {
         if (url.isEmpty()) return null
         val key = coverRequestUrl(url)
         peek(url)?.let { return it }
+        val gen = generation
         val deferred = synchronized(this) {
-            inFlight[key] ?: scope.async { fetch(key) }.also {
+            inFlight[key] ?: scope.async { fetch(key, gen) }.also {
                 inFlight[key] = it
             }
         }
         return try {
             deferred.await()
         } finally {
+            // C-M03：等待者取消不拆去重，fetch 完成才移除
             synchronized(this) {
-                if (inFlight[key] === deferred) inFlight.remove(key)
+                if (deferred.isCompleted &&
+                    inFlight[key] === deferred
+                ) {
+                    inFlight.remove(key)
+                }
             }
         }
     }
 
-    private suspend fun fetch(key: String): ImageBitmap? {
+    private suspend fun fetch(key: String, gen: Int): ImageBitmap? {
         repeat(2) { attempt ->
             val loaded = runCatching {
                 val connection =
@@ -159,7 +174,7 @@ object CoverLoader {
                 )?.asImageBitmap()
             }.getOrNull()
             if (loaded != null) {
-                putCache(key, loaded)
+                if (gen == generation) putCache(key, loaded)
                 return loaded
             }
             if (attempt == 0) delay(400)
@@ -218,6 +233,11 @@ fun rememberCoverBitmapCached(url: String?): ImageBitmap? {
     LaunchedEffect(url) {
         if (url.isNullOrEmpty() || bitmap != null) return@LaunchedEffect
         bitmap = CoverLoader.load(url)
+        // C-M03：失败不永久占位，3s 后重试一次
+        if (bitmap == null) {
+            delay(3000)
+            bitmap = CoverLoader.load(url)
+        }
     }
     return bitmap
 }

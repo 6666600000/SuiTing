@@ -103,7 +103,16 @@
     "COLLECTED_COVER_HEIGHT_DP": 150,
     "CLOUD_SEARCH_BAR_WIDTH_DP": 300,
     "SNACKBAR_MIN_WIDTH_DP": 288,
-    "SNACKBAR_MAX_WIDTH_DP": 568
+    "SNACKBAR_MAX_WIDTH_DP": 568,
+    "LOGIN_TITLE_FONT_SP": 26,
+    "LOGIN_BODY_LINE_HEIGHT_SP": 23.8,
+    "LOGIN_FOOTNOTE_FONT_SP": 13,
+    "EQ_BAND_LABEL_FONT_SP": 13,
+    "HERO_TITLE_LINE_HEIGHT_SP": 46,
+    "CAROUSEL_TITLE_LINE_HEIGHT_SP": 31.2,
+    "STATE_PADDING_VERTICAL_DP": 24,
+    "STATE_PADDING_HORIZONTAL_DP": 32,
+    "STATE_CONTENT_GAP_DP": 12
   },
   "shapeLadderDp": [
     4,
@@ -161,7 +170,8 @@
       }
     },
     "tracks": "spatial for position/size (may overshoot), effects for alpha/color (no overshoot); top-level page fade-through default/fastEffects, secondary lateral defaultSpatial enter/fastSpatial exit, discover tab lateral, lyric scroll+size defaultSpatial alpha defaultEffects, cover swipe defaultSpatial, carousel slowSpatial single/defaultSpatial multi-step, small expand/chip-check/Eq fastSpatial, dialog fade fastEffects, sheet slide defaultSpatial no fade; slowEffects registered unused (no forced use)",
-    "registeredParams": "批3动画登记参数（B26）：press shrink cap 6dp tiered 0.94@48dp..0.986@443dp fastSpatial; scrim 0.32 official; sheet handle 32x4 onSurfaceVariant in 48dp zone, close threshold 56dp/125dp/s official Compose 1.5.0, upward dampen 0.3; dialog fade fastEffects no scale; carousel title fade start 55%/subtitle 65% smoothstep (user B scheme), rise 10dp, fling 350dp/s, grab soft-clamp 1.15; cover decision 72dp (user feedback deviation from Pager 50%) / fling 350dp/s, no-neighbor dampen 0.35; queue row pitch 74dp half-row threshold; EqBars tween 520/700/880ms only when playing and not reduced-motion; auto-rotate 5000ms paused on overlay/reduced/drag; lyric alpha 1/0.75/0.5; splash 1200ms (0 reduced)"
+    "registeredParams": "批3动画登记参数（B26）：press shrink cap 6dp tiered 0.94@48dp..0.986@443dp fastSpatial; scrim 0.32 official; sheet handle 32x4 onSurfaceVariant in 48dp zone, close threshold 56dp/125dp/s official Compose 1.5.0, upward dampen 0.3; dialog fade fastEffects no scale; carousel title fade start 55%/subtitle 65% smoothstep (user B scheme), rise 10dp, fling 350dp/s, grab soft-clamp 1.15; cover decision 72dp (user feedback deviation from Pager 50%) / fling 350dp/s, no-neighbor dampen 0.35; queue row pitch 74dp half-row threshold; EqBars tween 520/700/880ms only when playing and not reduced-motion; auto-rotate 5000ms paused on overlay/reduced/drag; lyric alpha 1/0.75/0.5; splash 1200ms (0 reduced)",
+    "internalComponents": "批5动画遗漏N5登记：Switch/Checkbox/Slider/FilterChip/DropdownMenu/Snackbar/PullToRefreshBox/LoadingIndicator/LinearWavyProgressIndicator/ToggleButton/SplitButton/SegmentedListItem 内部动画不在显式取用计数内，MaterialExpressiveTheme 下继承 MotionScheme 不逐个改；装饰循环停表条件：EqBars 暂停/减少动效停、波浪暂停/减少动效振幅0、轮播减少动效不自动轮换、启动页减少动效不停留；LoadingIndicator 为加载语义非装饰，减少动效下由系统 animator scale 压时长登记保留"
   },
   "registeredGaps": [
     "artist follow/unfollow write API: original core has no implementation (api.json route catalogue only, no rust service), artist page shows real followed state from follow_list only, no fake button (audit B)",
@@ -338,9 +348,9 @@
     },
     {
       "file": "app/src/main/java/com/suiting/car/ui/LyricPage.kt",
-      "value": 96,
+      "value": 88,
       "count": 1,
-      "reason": "lyric offset value fixed width 96dp (batch4 N11)"
+      "reason": "lyric offset value fixed width 88dp (batch4 N11) (A-14 批5 文本宽96改88)"
     }
   ],
   "shapeFull": "full = CircleShape / RoundedCornerShape(percent=50), official full tier; code must use CircleShape or percent=50, no 999dp literal",
@@ -417,7 +427,10 @@
     "bottomSheet": {
       "widthDp": 680,
       "cornerDp": 28,
-      "dragHandleDp": [32, 4],
+      "dragHandleDp": [
+        32,
+        4
+      ],
       "scrimAlpha": 0.32
     },
     "icon": {
@@ -611,7 +624,19 @@
         32,
         800
       ],
-      "note": "裁决C7/C13 场景字阶登记，登记外禁用"
+      "note": "裁决C7/C13 场景字阶登记，登记外禁用",
+      "loginTitle": [
+        26,
+        800
+      ],
+      "loginFootnote": [
+        13,
+        400
+      ],
+      "eqBandLabel": [
+        13,
+        650
+      ]
     }
   },
   "spacing": {
@@ -707,5 +732,24 @@
     "A2_carouselDragFollow": "轮播拖拽跟手+单一进度（0.7.27）：dragXPx 映射 carouselDragProgress（满程 small 槽 pitch，钳±1）；全卡槽位由同一 progress（拖拽跟手/自动轮换/点小卡/松手落位共用 progressAnim）经 carouselDragSlot 插值导出，相邻 gap 恒12 不重叠（单测全程扫描 size3-6）；松手 48dp 阈值 carouselSwipeTarget 判定，过阈值进度 slowSpatial 弹簧到±1 后提交 mainIndex，未过回弹0；lerp 不钳0..1 弹簧过冲线性外推 gap恒12（单测扫±1.2），主卡443↔副卡144.5连续形变、圆角20→28/标题18→26随主卡进度插值；动画中途抓取瞬间落位；每卡独立 Animatable 已删门禁禁残留",
     "N3_carouselSubtitleResident": "轮播内跳变清：标签常驻定高16dp（labelMedium 行高）/副题常驻定高20dp（bodyMedium 行高）alpha=mainProgress 显隐不增删节点，标题/副题 maxLines 恒1（旧标题2↔1 在进度0.5跳变已删，small 卡标题单行省略登记取舍），播放钮常驻 alpha+disabled；alpha<=0.01 标签/副题/播放钮 clearAndSetSemantics，隐藏卡（offset>=visibleCount）整卡 clearAndSetSemantics 不进无障碍树",
     "L8_overlayPauseAutoRotate": "overlay 盖住暂停自动轮换：HomeCarousel 读 LocalCanvasOverlay 可见条目（sheet/dialog 任一 visible）+LocalReducedMotion+拖拽中+单卡，carouselAutoRotatePaused 任一成立取消 5s 计时，恢复后重新计 5s 不补轮；菜单 DropdownMenu 为 Popup 非 overlay 宿主不在暂停范围登记残留，纯函数单测 Batch4DTest"
+  },
+  "batch5Registrations": {
+    "source": "批5中低+门禁扩登记 2027-01-02：三轮报告剩余逐条清销/保留，门禁 check_contract.py 批5段核登记+代码形态",
+    "A04_discoverHead": "发现页头容器 min56（PANE_HEAD_MIN_HEIGHT_DP，标题垂直居中），页签起点与其它一级页齐；首页62副题构图/搜索无标题/资料库无页头登记不变",
+    "A14_lyricOffsetBar": "歌词偏移工具栏统一 spacedBy(8)（v15 .toolbar gap8），偏移文本宽88居中，左右组对称",
+    "A15_playerSubtitle": "播放器副题歌手/专辑滤空拼接（同 SongRow/歌词页口径），专辑空不尾随分隔符",
+    "A16_minHeights": "QuickEntryCard heightIn(min=SONG_ROW_MIN_HEIGHT_DP 72)、LibraryTile heightIn(min=LIBRARY_TILE_MIN_HEIGHT_DP 140)，min 语义与合同名一致不再固定高掩盖",
+    "A17_secondaryHeadGap": "排行榜/云盘页头返回-标题 gap16（PANE_GAP_DP），与 SecondaryHeader/登录页头同构",
+    "A18_titleWeight22": "22sp 标题统一 titleLargeEmphasized+Bold700（SectionTitle/队列/加入歌单/弹窗/搜索历史热门/账号名/状态标题/EQ抽屉）；登记例外：FeatCard 卡标题 ExtraBold800（Q2_featLabel 既有登记，卡面英雄标题）、SongRow 名次数字 titleLargeEmphasized 无 Bold（数字档，tertiary 强调色区分）",
+    "A20_splashType": "启动页品牌 displaySmallEmphasized+ExtraBold 显式保证 36/800（sceneType splashBrand），slogan 用 titleLarge 本档 22+Bold 不写字面量",
+    "A21_spConstants": "字号字面量清零：登录标题26/正文行高23.8/脚注13/EQ频段标签13 入 Contract 常量+sceneType 登记；门禁禁数字 .sp 字面量（常量 .sp 引用除外）",
+    "A22_selectionToolbar": "多选工具栏共享件 SelectionToolbarContent（三 tonal52 下一首/加入歌单/收藏 + 全选 ToolButton）唯一实现，SongListScaffold PaneHead/Hero 两态与艺人页三处共用，形态不变",
+    "A23_stateScaffold": "StateScaffold 内边距纵24/横32/gap12 入 Contract 常量登记；EmptyState 图标参数化分场景（收藏 Favorite/关注 Person/专辑 Album/云盘 Cloud/搜索 Search/队列 QueueMusic/歌词 Lyrics/设置 Settings/排行榜 Leaderboard），未传场景默认 MusicNote",
+    "A24_heroLineHeight": "Hero 标题行高46（40×1.15 v15 .hero .ht h3，HERO_TITLE_LINE_HEIGHT_SP），轮播标题行高31.2（26×1.2）",
+    "R25_eqSheetTitle": "EQ 抽屉（compact）标题改 22/700 与队列/加入歌单抽屉同档，整页标题仍32 paneTitleStyle（M14 整页/抽屉分档登记）",
+    "R26_discoverTagGroups": "发现标签组名行内直插登记：chip 行内组名 labelMedium+Bold、start padding8（如语种），单行横滑定位锚点，v15 chiprow 无此形态为真数据分组保留登记",
+    "R27_settingsStyleSpec": "设置配色风格/色彩规范两行登记：外观卡种子行同构（tonal48+expand_more 菜单、SPEC FilterChip 2021/2025），v15 设置屏只有深浅/动态/种子三行为功能扩展保留登记，形态不改",
+    "animN1N6": "动画遗漏N1-N6清销：N1 pointerInput 捕获全扫（批1/3）+门禁捕获扫描；N2 轮播动画中播放钮禁用（批3）；N3 Shell 同深度 fade 不冒充方向（批3）；N4 列表封面直显登记保留（L15/H10，用户重影禁令扩大适用，待拍板）；N5 官方组件内部动画登记 motion.internalComponents；N6 Snackbar 锚内容窗格且 overlay 之上（批3/4）",
+    "playbackRetained": "播放中低登记保留：C-L02 时长未知（元数据0且 player TIME_UNSET）进度条不可拖（无定位基准，时长到达自动可拖）；C-L05 内容列表同 hash 多行同标当前曲为歌曲身份口径（队列内按 index/entryId 唯一）；C-M15 EAS loop code 暂按 PlayMode 序号待实车校准；HUD 歌词开关只关当前行、整篇歌词推媒体中心（中心屏歌词页数据源，设置副题明示当前行口径）；C-M11 取流逐档降为原版口径保留（同 hash 在途去重已加锁）"
   }
 }

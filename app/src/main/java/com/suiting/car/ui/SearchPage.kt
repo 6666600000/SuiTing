@@ -427,6 +427,8 @@ fun SearchPage(
                                                 "没有找到「$searchedKeyword」",
                                                 modifier =
                                                     animatedItemModifier(),
+                                                icon = Symbols.Material
+                                                    .Rounded.Filled.Search,
                                             )
                                         }
                                     } else {
@@ -511,6 +513,8 @@ fun SearchPage(
                                                 "没有找到歌单「$searchedKeyword」",
                                                 modifier =
                                                     animatedItemModifier(),
+                                                icon = Symbols.Material
+                                                    .Rounded.Filled.Search,
                                             )
                                         }
                                     } else {
@@ -525,6 +529,8 @@ fun SearchPage(
                                             Column(
                                                 modifier =
                                                     animatedItemModifier(),
+                                                icon = Symbols.Material
+                                                    .Rounded.Filled.Search,
                                             ) {
                                             Spacer(Modifier.height(14.dp))
                                             Row(
@@ -572,6 +578,8 @@ fun SearchPage(
                                                 "没有找到专辑「$searchedKeyword」",
                                                 modifier =
                                                     animatedItemModifier(),
+                                                icon = Symbols.Material
+                                                    .Rounded.Filled.Search,
                                             )
                                         }
                                     } else {
@@ -589,6 +597,8 @@ fun SearchPage(
                                             Column(
                                                 modifier =
                                                     animatedItemModifier(),
+                                                icon = Symbols.Material
+                                                    .Rounded.Filled.Search,
                                             ) {
                                             Spacer(Modifier.height(14.dp))
                                             Row(
@@ -634,6 +644,8 @@ fun SearchPage(
                                                 "没有找到歌手「$searchedKeyword」",
                                                 modifier =
                                                     animatedItemModifier(),
+                                                icon = Symbols.Material
+                                                    .Rounded.Filled.Search,
                                             )
                                         }
                                     } else {
@@ -812,6 +824,8 @@ fun SearchPage(
                                 EmptyState(
                                     "输入关键词搜索酷狗曲库，或点语音说出歌名",
                                     modifier = animatedItemModifier(),
+                                    icon = Symbols.Material.Rounded
+                                        .Filled.Search,
                                 )
                             }
                         }

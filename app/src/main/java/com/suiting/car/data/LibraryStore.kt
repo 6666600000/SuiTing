@@ -97,26 +97,53 @@ class LibraryStore(context: Context) {
     private val prefs =
         context.getSharedPreferences("suiting_library", Context.MODE_PRIVATE)
 
+    // C-L07：编解码移单线程后台，切歌主线程不全量编码 500 条
+    private val io = java.util.concurrent.Executors
+        .newSingleThreadExecutor()
+    @Volatile
+    private var pending: java.util.concurrent.Future<*>? = null
+
+    private fun submitIo(block: () -> Unit) {
+        pending = io.submit(block)
+    }
+
+    private fun awaitIo() {
+        runCatching { pending?.get(2, java.util.concurrent.TimeUnit.SECONDS) }
+    }
+
     // ---------------------------------------------------------------- 最近播放
 
     /** playback_history_service.dart record：同 hash 去重插头，上限 500。 */
-    @Synchronized
     fun recordPlayed(song: SongInfo) {
         if (song.hash.isEmpty()) return
-        val list = SongCacheCodec.decodeList(prefs.getString(KEY_HISTORY, null))
-            .filter { it.hash != song.hash }
-            .toMutableList()
-        list.add(0, song)
-        prefs.edit()
-            .putString(KEY_HISTORY, SongCacheCodec.encodeList(list.take(MAX_RECORDS)))
-            .apply()
+        submitIo {
+            synchronized(this) {
+                val list = SongCacheCodec
+                    .decodeList(prefs.getString(KEY_HISTORY, null))
+                    .filter { it.hash != song.hash }
+                    .toMutableList()
+                list.add(0, song)
+                prefs.edit()
+                    .putString(
+                        KEY_HISTORY,
+                        SongCacheCodec.encodeList(list.take(MAX_RECORDS)),
+                    )
+                    .apply()
+            }
+        }
     }
 
-    fun recentPlayed(limit: Int = 100): List<SongInfo> =
-        SongCacheCodec.decodeList(prefs.getString(KEY_HISTORY, null)).take(limit)
+    fun recentPlayed(limit: Int = 100): List<SongInfo> {
+        awaitIo()
+        return SongCacheCodec
+            .decodeList(prefs.getString(KEY_HISTORY, null)).take(limit)
+    }
 
-    fun recentCount(): Int =
-        SongCacheCodec.decodeList(prefs.getString(KEY_HISTORY, null)).size
+    fun recentCount(): Int {
+        awaitIo()
+        return SongCacheCodec
+            .decodeList(prefs.getString(KEY_HISTORY, null)).size
+    }
 
     fun clearRecent() {
         prefs.edit().remove(KEY_HISTORY).apply()
@@ -129,16 +156,27 @@ class LibraryStore(context: Context) {
             prefs.edit().remove(KEY_QUEUE).apply()
             return
         }
-        val capped = songs.take(MAX_QUEUE)
-        val obj = JsonObject().apply {
-            add("songs", JsonParser.parseString(SongCacheCodec.encodeList(capped)))
-            addProperty("currentIndex", currentIndex.coerceIn(0, capped.lastIndex))
-            addProperty("positionMs", positionMs.coerceAtLeast(0L))
+        // C-M13：200 首窗口以当前曲为中心截取，当前曲不被钳到错位
+        val (capped, cappedIndex) = queueSnapshotWindow(
+            songs, currentIndex, MAX_QUEUE,
+        )
+        submitIo {
+            val obj = JsonObject().apply {
+                add(
+                    "songs",
+                    JsonParser.parseString(
+                        SongCacheCodec.encodeList(capped),
+                    ),
+                )
+                addProperty("currentIndex", cappedIndex)
+                addProperty("positionMs", positionMs.coerceAtLeast(0L))
+            }
+            prefs.edit().putString(KEY_QUEUE, obj.toString()).apply()
         }
-        prefs.edit().putString(KEY_QUEUE, obj.toString()).apply()
     }
 
     fun loadQueue(): QueueSnapshot? {
+        awaitIo()
         val raw = prefs.getString(KEY_QUEUE, null) ?: return null
         val parsed = runCatching { JsonParser.parseString(raw) }.getOrNull()
             ?: return null
@@ -163,4 +201,19 @@ class LibraryStore(context: Context) {
         const val MAX_RECORDS = 500
         const val MAX_QUEUE = 200
     }
+}
+
+/** 快照窗口（单测覆盖）：超上限时以当前曲为中心取窗，索引随窗平移。 */
+internal fun <T> queueSnapshotWindow(
+    songs: List<T>,
+    currentIndex: Int,
+    maxQueue: Int,
+): Pair<List<T>, Int> {
+    if (songs.size <= maxQueue) {
+        return songs to currentIndex.coerceIn(0, songs.lastIndex)
+    }
+    val current = currentIndex.coerceIn(0, songs.lastIndex)
+    val start = (current - maxQueue / 2)
+        .coerceIn(0, songs.size - maxQueue)
+    return songs.subList(start, start + maxQueue) to (current - start)
 }

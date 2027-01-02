@@ -24,6 +24,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.FormatSize
 import io.github.hlcaptain.symbols.material.rounded.vectors.Add
 import io.github.hlcaptain.symbols.material.rounded.vectors.Remove
 import io.github.hlcaptain.symbols.material.rounded.vectors.RestartAlt
+import io.github.hlcaptain.symbols.material.rounded.vectors.Lyrics
 import io.github.hlcaptain.symbols.material.rounded.vectors.Translate
 import io.github.hlcaptain.symbols.material.rounded.vectors.Tune
 import androidx.compose.animation.AnimatedVisibility
@@ -262,6 +263,7 @@ fun LyricPage(
             when (lyricState) {
                 "noSong" -> EmptyState(
                     text = "还没有播放歌曲",
+                    icon = Symbols.Material.Rounded.Filled.Lyrics,
                     subtitle = "在首页或搜索选一首歌，这里显示歌词",
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -276,6 +278,7 @@ fun LyricPage(
                     )
                 "empty" -> EmptyState(
                     text = "纯音乐，请欣赏",
+                    icon = Symbols.Material.Rounded.Filled.Lyrics,
                     subtitle = "这首歌没有歌词",
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -375,7 +378,11 @@ fun LyricPage(
         Row(
             Modifier.fillMaxWidth()
                 .heightIn(min = Contract.TOOLBAR_MIN_HEIGHT_DP.dp),
-            horizontalArrangement = Arrangement.Center,
+            // A-14：统一 gap8（v15 .toolbar），左右组对称
+            horizontalArrangement = Arrangement.spacedBy(
+                8.dp,
+                Alignment.CenterHorizontally,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // N11：首钮固定文案 -0.5s（旧版带当前偏移值、宽度
@@ -401,7 +408,7 @@ fun LyricPage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.width(96.dp),
+                modifier = Modifier.width(88.dp),
             )
             ToolButton(
                 icon = Symbols.Material.Rounded.Filled.RestartAlt,
@@ -411,7 +418,6 @@ fun LyricPage(
                     onNotice("歌词偏移已重置")
                 },
             )
-            Spacer(Modifier.width(8.dp))
             ToolButton(
                 icon = Symbols.Material.Rounded.Filled.Add,
                 label = "+0.5s",

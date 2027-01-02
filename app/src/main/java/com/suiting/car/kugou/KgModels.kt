@@ -6,7 +6,9 @@ package com.suiting.car.kugou
 import com.google.gson.JsonElement
 
 /** models.rs resolve_size_placeholder：{size} 替换为给定尺寸。 */
-fun resolveSizePlaceholder(url: String, size: String): String = url.replace("{size}", size)
+fun resolveSizePlaceholder(url: String, size: String): String =
+    // C-M04：{SIZE} 大写占位同口径替换
+    url.replace("{size}", size).replace("{SIZE}", size)
 
 internal fun JsonElement?.asStringOr(default: String = ""): String = when {
     this == null || isJsonNull -> default
@@ -60,8 +62,13 @@ data class SongInfo(
     /** 添加时间（毫秒，自查 C 段排序「按添加时间」）；接口未给为 null。 */
     val addedAtMs: Long? = null,
 ) {
-    /** models.rs SongInfo::cover：Image 的 {size} 替换为 400。 */
-    fun cover(): String = resolveSizePlaceholder(image, "400")
+    /** models.rs SongInfo::cover：{size}→400；解析层已升 800 的
+     * 尺寸段同降 400（C-L04 通知/HUD 不拉 800 大图）。 */
+    fun cover(): String = Regex(
+        """^(https?://[^/]*kugou\.com/(?:[^/]+/)*?)800(/)""",
+    ).replace(resolveSizePlaceholder(image, "400")) { m ->
+        "${m.groupValues[1]}400${m.groupValues[2]}"
+    }
 
     companion object {
         fun fromJson(json: JsonElement?): SongInfo = SongInfo(

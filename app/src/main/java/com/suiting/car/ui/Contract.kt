@@ -247,6 +247,24 @@ object Contract {
     /** 云盘 pane-head 内搜 searchbar 宽 300（v15 云盘屏 max300）。 */
     const val CLOUD_SEARCH_BAR_WIDTH_DP = 300
 
+    // 批5 中低清销数值（A-21/A-23/A-24，见 contract.json batch5Registrations）
+    /** 登录右列标题 26/800、正文行高 23.8（14×1.7）、脚注 13（M19）。 */
+    const val LOGIN_TITLE_FONT_SP = 26
+    const val LOGIN_BODY_LINE_HEIGHT_SP = 23.8f
+    const val LOGIN_FOOTNOTE_FONT_SP = 13
+
+    /** EQ 频段标签 13（M14 eqbar 标签档）。 */
+    const val EQ_BAND_LABEL_FONT_SP = 13
+
+    /** Hero 标题行高 46（40×1.15）、轮播标题行高 31.2（26×1.2）。 */
+    const val HERO_TITLE_LINE_HEIGHT_SP = 46
+    const val CAROUSEL_TITLE_LINE_HEIGHT_SP = 31.2f
+
+    /** 状态屏内边距纵24/横32、内容 gap12（A-23 登记）。 */
+    const val STATE_PADDING_VERTICAL_DP = 24
+    const val STATE_PADDING_HORIZONTAL_DP = 32
+    const val STATE_CONTENT_GAP_DP = 12
+
     /** 种子色 #0F6FD8，Fidelity + SPEC_2021（见 theme/Theme.kt）。 */
     const val SEED_COLOR_HEX = "#0F6FD8"
 

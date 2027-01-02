@@ -796,7 +796,9 @@ private fun RankListPage(
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(
+                Contract.PANE_GAP_DP.dp,
+            ),
         ) {
             BackButton(onClick = onBack)
             Text(
@@ -827,6 +829,7 @@ private fun RankListPage(
             "empty" -> EmptyState(
                 "暂无榜单",
                 modifier = Modifier.fillMaxSize(),
+                icon = Symbols.Material.Rounded.Filled.Leaderboard,
             )
             else -> Column(
                 Modifier.fillMaxSize(),
@@ -1384,11 +1387,10 @@ private fun ArtistPage(
                 HeroBar(
                     contentHeightDp = Contract.TONAL_LARGE_BUTTON_HEIGHT_DP,
                 ) {
-                    TonalLargeButton(
-                        label = "下一首播放",
-                        icon = Symbols.Material.Rounded.Filled.SkipNext,
-                        enabled = selectedSongs.isNotEmpty(),
-                        onClick = {
+                    SelectionToolbarContent(
+                        hasSelection = selectedSongs.isNotEmpty(),
+                        allSelected = selection.allSelected(hotSongs),
+                        onPlayNext = {
                             val added = engine.playNext(selectedSongs)
                             onNotice(
                                 if (added > 0) "已加入下一首 $added 首"
@@ -1396,18 +1398,10 @@ private fun ArtistPage(
                             )
                             applySelection(selection.exit())
                         },
-                    )
-                    TonalLargeButton(
-                        label = "加入歌单",
-                        icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
-                        enabled = selectedSongs.isNotEmpty(),
-                        onClick = { addToPlaylistOpen = true },
-                    )
-                    TonalLargeButton(
-                        label = "收藏",
-                        icon = Symbols.Material.Rounded.Filled.Favorite,
-                        enabled = selectedSongs.isNotEmpty(),
-                        onClick = {
+                        onAddToPlaylist = {
+                            addToPlaylistOpen = true
+                        },
+                        onFavorite = {
                             scope.launch {
                                 onNotice(
                                     account?.favoriteSongs(selectedSongs)
@@ -1416,18 +1410,7 @@ private fun ArtistPage(
                                 applySelection(selection.exit())
                             }
                         },
-                    )
-                    Spacer(Modifier.weight(1f))
-                    ToolButton(
-                        icon = Symbols.Material.Rounded.Filled.SelectAll,
-                    unselectedIcon = Symbols.Material.Rounded.SelectAll,
-                        label = if (selection.allSelected(hotSongs)) {
-                            "取消全选"
-                        } else {
-                            "全选"
-                        },
-                        selected = selection.allSelected(hotSongs),
-                        onClick = {
+                        onToggleSelectAll = {
                             applySelection(
                                 selection.toggleSelectAll(hotSongs),
                             )

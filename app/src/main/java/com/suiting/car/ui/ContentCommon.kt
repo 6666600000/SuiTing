@@ -34,6 +34,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
@@ -218,9 +219,14 @@ private fun StateScaffold(
         contentAlignment = Alignment.Center,
     ) {
     Column(
-        Modifier.padding(vertical = 24.dp, horizontal = 32.dp),
+        Modifier.padding(
+            vertical = Contract.STATE_PADDING_VERTICAL_DP.dp,
+            horizontal = Contract.STATE_PADDING_HORIZONTAL_DP.dp,
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(
+            Contract.STATE_CONTENT_GAP_DP.dp,
+        ),
     ) {
         icon()
         Text(
@@ -307,7 +313,13 @@ fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: () -> Un
 }
 
 @Composable
-fun EmptyState(text: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+fun EmptyState(
+    text: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    // A-23：图标分场景，未传默认 MusicNote
+    icon: ImageVector = Symbols.Material.Rounded.Filled.MusicNote,
+) {
     StateScaffold(
         modifier = modifier,
         title = text,
@@ -321,7 +333,7 @@ fun EmptyState(text: String, subtitle: String? = null, modifier: Modifier = Modi
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Symbols.Material.Rounded.Filled.MusicNote,
+                        icon,
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
                     )

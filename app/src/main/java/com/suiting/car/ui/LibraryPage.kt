@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -401,7 +402,7 @@ private fun LibraryTile(tile: TileSpec, modifier: Modifier = Modifier) {
     val (iconShape, container, onContainer) = quickShapeStyle(tile.shape)
     Surface(
         modifier = modifier
-            .height(Contract.LIBRARY_TILE_MIN_HEIGHT_DP.dp)
+            .heightIn(min = Contract.LIBRARY_TILE_MIN_HEIGHT_DP.dp)
             .pressClickable { tile.onClick() },
         shape = RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -568,7 +569,7 @@ private fun CollectedPlaylistsPage(
         ) { current ->
         when (current) {
             "guest" ->
-                EmptyState("登录后同步收藏歌单", modifier = Modifier.fillMaxSize())
+                EmptyState("登录后同步收藏歌单", modifier = Modifier.fillMaxSize(), icon = Symbols.Material.Rounded.Filled.Favorite)
             "loading" ->
                 LoadingState("正在同步歌单…", Modifier.fillMaxSize())
             "error" ->
@@ -582,7 +583,7 @@ private fun CollectedPlaylistsPage(
                     Modifier.fillMaxSize(),
                 )
             "empty" ->
-                EmptyState("暂无歌单，点右上新建", modifier = Modifier.fillMaxSize())
+                EmptyState("暂无歌单，点右上新建", modifier = Modifier.fillMaxSize(), icon = Symbols.Material.Rounded.Filled.QueueMusic)
             else -> {
                 // 单网格合并自建+收藏（批2 H9）：3 列封面150，
                 // 副标题区分自建/已收藏，删 secrow 两段。
@@ -970,7 +971,7 @@ private fun FollowsPage(
         ) { current ->
         when (current) {
             "guest" ->
-                EmptyState("登录后同步关注歌手", modifier = Modifier.fillMaxSize())
+                EmptyState("登录后同步关注歌手", modifier = Modifier.fillMaxSize(), icon = Symbols.Material.Rounded.Filled.Person)
             "loading" ->
                 LoadingState("正在同步…", Modifier.fillMaxSize())
             "error" ->
@@ -983,7 +984,7 @@ private fun FollowsPage(
                 Modifier.fillMaxSize(),
             )
             "empty" ->
-                EmptyState("暂无关注歌手", modifier = Modifier.fillMaxSize())
+                EmptyState("暂无关注歌手", modifier = Modifier.fillMaxSize(), icon = Symbols.Material.Rounded.Filled.Person)
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),

@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1204,6 +1205,10 @@ private fun HomeCarousel(
                                         // 不随形变插值
                                         fontSize = Contract
                                             .CAROUSEL_TITLE_FONT_SP.sp,
+                                        // A-24：行高 31.2=26x1.2
+                                        lineHeight = Contract
+                                            .CAROUSEL_TITLE_LINE_HEIGHT_SP
+                                            .sp,
                                         fontWeight = FontWeight.ExtraBold,
                                     ),
                                 color = coverTextColor(),
@@ -1563,11 +1568,19 @@ fun DiscoverPage(
                 Contract.PANE_GAP_DP.dp,
             ),
         ) {
-            // 页头只留标题（批2 H4：删排行榜钮，入口在首页快捷卡）
-            Text(
-                "发现",
-                style = paneTitleStyle(),
-            )
+            // 页头只留标题（批2 H4：删排行榜钮，入口在首页快捷卡）；
+            // A-04 容器 min56 与 pane-head 同档，页签起点齐平
+            Box(
+                Modifier.heightIn(
+                    min = Contract.PANE_HEAD_MIN_HEIGHT_DP.dp,
+                ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    "发现",
+                    style = paneTitleStyle(),
+                )
+            }
             // 官方 ButtonGroup 连接组四页签（S40 档）；全宽下置登记
             // contract.json registeredGaps（合同屏为标题同行）
             ConnectedTabGroup(

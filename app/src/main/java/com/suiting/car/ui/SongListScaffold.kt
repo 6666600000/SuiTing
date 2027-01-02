@@ -175,7 +175,9 @@ fun SongListScaffold(
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    Contract.PANE_GAP_DP.dp,
+                ),
             ) {
                 BackButton(
                     onClick = {
@@ -272,11 +274,11 @@ fun SongListScaffold(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TonalLargeButton(
-                    label = "下一首播放",
-                    icon = Symbols.Material.Rounded.Filled.SkipNext,
-                    enabled = selectedSongs.isNotEmpty(),
-                    onClick = {
+                val account = LocalAccount.current
+                SelectionToolbarContent(
+                    hasSelection = selectedSongs.isNotEmpty(),
+                    allSelected = selection.allSelected(playablePool),
+                    onPlayNext = {
                         val added = engine.playNext(selectedSongs)
                         onNotice(
                             if (added > 0) "已加入下一首 $added 首"
@@ -284,19 +286,8 @@ fun SongListScaffold(
                         )
                         applySelection(selection.exit())
                     },
-                )
-                TonalLargeButton(
-                    label = "加入歌单",
-                    icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
-                    enabled = selectedSongs.isNotEmpty(),
-                    onClick = { addToPlaylistOpen = true },
-                )
-                val account = LocalAccount.current
-                TonalLargeButton(
-                    label = "收藏",
-                    icon = Symbols.Material.Rounded.Filled.Favorite,
-                    enabled = selectedSongs.isNotEmpty(),
-                    onClick = {
+                    onAddToPlaylist = { addToPlaylistOpen = true },
+                    onFavorite = {
                         scope.launch {
                             onNotice(
                                 account?.favoriteSongs(selectedSongs)
@@ -305,19 +296,10 @@ fun SongListScaffold(
                             applySelection(selection.exit())
                         }
                     },
-                )
-                Spacer(Modifier.weight(1f))
-                ToolButton(
-                    icon = Symbols.Material.Rounded.Filled.SelectAll,
-                    unselectedIcon = Symbols.Material.Rounded.SelectAll,
-                    label = if (selection.allSelected(playablePool)) {
-                        "取消全选"
-                    } else {
-                        "全选"
-                    },
-                    selected = selection.allSelected(playablePool),
-                    onClick = {
-                        applySelection(selection.toggleSelectAll(playablePool))
+                    onToggleSelectAll = {
+                        applySelection(
+                            selection.toggleSelectAll(playablePool),
+                        )
                     },
                 )
             }
@@ -325,11 +307,11 @@ fun SongListScaffold(
             // 多选 herobar（M15）：三 btn-tonal52 + 全选 toolbtn，
             // 旧胶囊条 checkbox/完成 + 底部悬浮批量栏已删。
             HeroBar(contentHeightDp = Contract.TONAL_LARGE_BUTTON_HEIGHT_DP) {
-                TonalLargeButton(
-                    label = "下一首播放",
-                    icon = Symbols.Material.Rounded.Filled.SkipNext,
-                    enabled = selectedSongs.isNotEmpty(),
-                    onClick = {
+                val account = LocalAccount.current
+                SelectionToolbarContent(
+                    hasSelection = selectedSongs.isNotEmpty(),
+                    allSelected = selection.allSelected(playablePool),
+                    onPlayNext = {
                         val added = engine.playNext(selectedSongs)
                         onNotice(
                             if (added > 0) "已加入下一首 $added 首"
@@ -337,19 +319,8 @@ fun SongListScaffold(
                         )
                         applySelection(selection.exit())
                     },
-                )
-                TonalLargeButton(
-                    label = "加入歌单",
-                    icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
-                    enabled = selectedSongs.isNotEmpty(),
-                    onClick = { addToPlaylistOpen = true },
-                )
-                val account = LocalAccount.current
-                TonalLargeButton(
-                    label = "收藏",
-                    icon = Symbols.Material.Rounded.Filled.Favorite,
-                    enabled = selectedSongs.isNotEmpty(),
-                    onClick = {
+                    onAddToPlaylist = { addToPlaylistOpen = true },
+                    onFavorite = {
                         scope.launch {
                             onNotice(
                                 account?.favoriteSongs(selectedSongs)
@@ -358,19 +329,10 @@ fun SongListScaffold(
                             applySelection(selection.exit())
                         }
                     },
-                )
-                Spacer(Modifier.weight(1f))
-                ToolButton(
-                    icon = Symbols.Material.Rounded.Filled.SelectAll,
-                    unselectedIcon = Symbols.Material.Rounded.SelectAll,
-                    label = if (selection.allSelected(playablePool)) {
-                        "取消全选"
-                    } else {
-                        "全选"
-                    },
-                    selected = selection.allSelected(playablePool),
-                    onClick = {
-                        applySelection(selection.toggleSelectAll(playablePool))
+                    onToggleSelectAll = {
+                        applySelection(
+                            selection.toggleSelectAll(playablePool),
+                        )
                     },
                 )
             }

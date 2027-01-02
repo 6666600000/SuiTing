@@ -21,6 +21,10 @@ import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.ArrowBack
 import io.github.hlcaptain.symbols.material.rounded.vectors.AutoMode
 import io.github.hlcaptain.symbols.material.rounded.vectors.Check
+import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
+import io.github.hlcaptain.symbols.material.rounded.vectors.SelectAll
+import io.github.hlcaptain.symbols.material.rounded.vectors.PlaylistAdd
+import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
 import io.github.hlcaptain.symbols.material.rounded.vectors.GraphicEq
 import io.github.hlcaptain.symbols.material.rounded.vectors.HighQuality
@@ -708,6 +712,50 @@ fun TonalLargeButton(
     }
 }
 
+
+/**
+ * 多选工具栏共享件（A-22）：三 tonal52（下一首播放/加入歌单/收藏）
+ * + Spacer + 全选 ToolButton，唯一实现。SongListScaffold
+ * PaneHead/Hero 两态与艺人页三处共用，旧三份复制已删。
+ * 须在 Row/HeroBar 的 RowScope 内调用。
+ */
+@Composable
+fun RowScope.SelectionToolbarContent(
+    hasSelection: Boolean,
+    allSelected: Boolean,
+    onPlayNext: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onFavorite: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+) {
+    TonalLargeButton(
+        label = "下一首播放",
+        icon = Symbols.Material.Rounded.Filled.SkipNext,
+        enabled = hasSelection,
+        onClick = onPlayNext,
+    )
+    TonalLargeButton(
+        label = "加入歌单",
+        icon = Symbols.Material.Rounded.Filled.PlaylistAdd,
+        enabled = hasSelection,
+        onClick = onAddToPlaylist,
+    )
+    TonalLargeButton(
+        label = "收藏",
+        icon = Symbols.Material.Rounded.Filled.Favorite,
+        enabled = hasSelection,
+        onClick = onFavorite,
+    )
+    Spacer(Modifier.weight(1f))
+    ToolButton(
+        icon = Symbols.Material.Rounded.Filled.SelectAll,
+        unselectedIcon = Symbols.Material.Rounded.SelectAll,
+        label = if (allSelected) "取消全选" else "全选",
+        selected = allSelected,
+        onClick = onToggleSelectAll,
+    )
+}
+
 /**
  * herobar tonal 56 钮（.btn-tonal height:56px 屏面：艺人已关注、
  * 收藏/加载更多/换一批/清空等 extraAction 文字档）。
@@ -973,7 +1021,7 @@ fun QuickEntryCard(
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
-            .height(Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
+            .heightIn(min = Contract.SONG_ROW_MIN_HEIGHT_DP.dp)
             .pressScale(interactionSource)
             .clip(
                 RoundedCornerShape(Contract.SHAPE_LARGE_INCREASED_DP.dp),
@@ -1178,6 +1226,9 @@ fun HeroHeader(
                 style = MaterialTheme.typography.headlineLargeEmphasized
                     .copy(
                         fontSize = Contract.HERO_TITLE_FONT_SP.sp,
+                        // A-24：行高 46=40x1.15（v15 .hero .ht h3）
+                        lineHeight = Contract
+                            .HERO_TITLE_LINE_HEIGHT_SP.sp,
                         fontWeight = FontWeight.ExtraBold,
                     ),
                 color = coverTextColor(),
@@ -1401,7 +1452,9 @@ fun CanvasDialogScaffold(
             )
             Text(
                 title,
-                style = MaterialTheme.typography.titleLargeEmphasized,
+                // A-18：22sp 标题统一 +Bold700
+                style = MaterialTheme.typography.titleLargeEmphasized
+                    .copy(fontWeight = FontWeight.Bold),
             )
             content?.invoke()
             if (dismissLabel != null || confirmLabel != null) {

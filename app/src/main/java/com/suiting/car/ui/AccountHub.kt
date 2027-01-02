@@ -427,6 +427,8 @@ class AccountController(
     /** 登出回游客（session.logout + 落盘 + 清账号缓存，队列不动）。 */
     fun logout() {
         session.logout()
+        // C-M12：登出清取流缓存，旧账号链不串游客/新账号
+        engine.clearResolveCaches()
         sessionStore.save(session)
         prefs.accountNickname = null
         prefs.accountAvatarUrl = null
