@@ -694,12 +694,12 @@ for banned in ("carouselTargetWeight", "carouselSafeWeight",
     if banned in home_discover:
         fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
 player_pane = code_str[root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt"]
-if "coverPagerSettleDone" not in player_pane or "detectHorizontalDragGestures" not in player_pane:
-    fail.append("cover settle must finish on page crossing, slop counted in drag")
+if "detectHorizontalDragGestures" not in player_pane or "offsetX.snapTo(dragX)" not in player_pane:
+    fail.append("cover must keep 0.7.34 verified gesture (detectHorizontalDragGestures + snapTo follow)")
 if "value.coerceIn(" in player_pane and "pagePxNow" in player_pane.split("value.coerceIn(")[1][:80]:
     fail.append("cover settle clamp freeze must not return (batch3 jank)")
-if "coverPagerDragOffset" not in player_pane:
-    fail.append("cover switch must page (B 横向分页), no blank underlay")
+if "coverPagerDragAccumulate" not in player_pane or "val offsetX = remember { Animatable(0f) }" not in player_pane:
+    fail.append("cover switch must page (B 横向分页) on 0.7.34 Animatable offset")
 settings_page = code_str[root / "app/src/main/java/com/suiting/car/ui/SettingsPage.kt"]
 if "EQ_SHEET_TRACK_HEIGHT_DP" not in settings_page or "compact = true" not in settings_page:
     fail.append("equalizer sheet must use compact layout with EQ_SHEET_TRACK_HEIGHT_DP")
@@ -936,7 +936,7 @@ if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()")
 _batch3_expect = {
     "CanvasOverlay.kt": ("detectVerticalDragGestures", "paneTitle", "var visible by mutableStateOf"),
     "SharedComponents.kt": ("fun Modifier.pressScale", "fun Modifier.pressClickable(", "0.94f"),
-    "PlayerPane.kt": ("coverPagerDragOffset", "progressBarRangeInfo", "queueNeighborShiftPx"),
+    "PlayerPane.kt": ("coverPagerDragAccumulate", "progressBarRangeInfo", "queueNeighborShiftPx"),
     "LyricPage.kt": ("motion.defaultSpatialSpec()"),
     "ContentCommon.kt": ("fun LazyItemScope.animatedItemModifier", "animateColorAsState"),
     "CoverImage.kt": ("object CoverLoader",),
@@ -1320,15 +1320,15 @@ if _seg.index("BlobBackdrop") > _seg.index(".offset {"):
     fail.append("cover swipe: blob must be fixed before offset image")
 if '"NOW PLAYING"' in _seg:
     fail.append("cover swipe: NOW PLAYING pill removed by user, regressed")
-for _tok in ("coverPagerDecision", "coverPagerDragOffset",
+for _tok in ("coverPagerDecision", "coverPagerDragAccumulate",
              "coverPagerRotate", "displayUrls",
              "previousCoverUrl", "nextCoverUrl"):
     if _tok not in _seg:
         fail.append(f"cover pager B: missing {_tok}")
 if "color = MaterialTheme.colorScheme.primaryContainer" in _seg:
     fail.append("cover pager: gap background blue regressed")
-if "offsetPx = coverPagerDragOffset(" not in _seg or "snapTo(dragX)" in _seg:
-    fail.append("cover pager: direct follow-hand offset missing")
+if "offsetX.snapTo(dragX)" not in _seg or "offsetPx" in _seg:
+    fail.append("cover pager: 0.7.34 Animatable snapTo follow-hand missing / offsetPx deviation back")
 if "art.url == url" not in _pp:
     fail.append("cover art: stale bitmap ghost guard missing")
 if 'label = "playerTitle"' in _pp or "Crossfade(" in _src("CoverImage.kt"):
@@ -1356,11 +1356,11 @@ for _c in ("WAVE_THUMB_WIDTH_DP", "WAVE_THUMB_HEIGHT_DP"):
     if _c not in _player:
         fail.append(f"wave C: {_c} not used in PlayerPane")
 
-# 封面槽位 Modifier 顺序：offset 必须在 background/clip 之前，
-# 否则邻位灰底画中心盖住当前封面（整块灰空白回归）
-_slot = _player.split("arts.forEachIndexed", 1)[-1][:1200]
-if not (0 <= _slot.find(".offset") < _slot.find(".background")):
-    fail.append("cover pager: slot offset must precede background/clip")
+# 封面槽位 Modifier 顺序 = 0.7.34 定版 size->background->clip->offset
+# （2027-01-02 深查恢复定版；offset 在前为偏离期顺序，动画消失后回定版）
+_slot = _player.split("arts.forEachIndexed", 1)[-1][:1600]
+if not (0 <= _slot.find(".background") < _slot.find(".offset")):
+    fail.append("cover pager: slot order must be 0.7.34 size/background/clip/offset")
 if "WAVE_THUMB_PRESSED" in _player:
     fail.append("wave thumb: pressed-width narrowing regressed")
 
@@ -1461,7 +1461,7 @@ _anim_expect = {
                          "ExitTransition.None", "56f * density"),
     "HomeDiscover.kt": ("carouselGrabProgress", "carouselSettleDirection",
                         "dragBaseProgress"),
-    "PlayerPane.kt": ("queueDragTargetDelta", "coverPagerDragOffset",
+    "PlayerPane.kt": ("queueDragTargetDelta", "coverPagerDragAccumulate",
                       "setProgress"),
     "SharedComponents.kt": ("pressTargetScale", "ButtonDefaults.shapes()"),
     "ContentCommon.kt": ("fadeInSpec = null", "SizeTransform"),
@@ -1614,7 +1614,7 @@ if "fadeIn(" not in _dblock or "fadeOut(" not in _dblock:
 
 # 封面滑动跟手+落位动画防回归（动画被改没了实机反馈）
 _pp = _src("PlayerPane.kt")
-for _tok in ("detectHorizontalDragGestures(", "coverPagerDragOffset(",
+for _tok in ("detectHorizontalDragGestures(", "coverPagerDragAccumulate(",
              "slowSpatialSpec()", "prevIdx", "nextIdx"):
     if _tok not in _pp:
         fail.append(f"封面滑动动画缺 {_tok}（跟手/落位/邻位兜底）")

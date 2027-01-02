@@ -61,16 +61,15 @@ class AnimationBatch3Test {
     }
 
     @Test
-    fun coverDecisionVelocityPriorityAndResistance() {
+    fun coverDecisionVelocityPriorityAndDragAccumulate() {
         // 左拖 100dp 但右甩 400dp/s → 上一首（旧 OR 逻辑误切下一首）
         assertEquals(-1, coverPagerDecision(-100f, 400f))
         assertEquals(1, coverPagerDecision(100f, -400f))
         assertEquals(1, coverPagerDecision(-73f, 0f))
-        // 无下一首左拖阻力衰减
-        assertEquals(-35f, coverPagerDragOffset(-100f, 336f, false, true), 0.001f)
-        assertEquals(35f, coverPagerDragOffset(100f, 336f, true, false), 0.001f)
-        // 有邻位直跟钳一页
-        assertEquals(-336f, coverPagerDragOffset(-500f, 336f, true, true), 0.001f)
+        // 定版拖拽累积：直跟无阻力，钳 ±一页
+        assertEquals(-100f, coverPagerDragAccumulate(0f, -100f, 336f), 0.001f)
+        assertEquals(100f, coverPagerDragAccumulate(0f, 100f, 336f), 0.001f)
+        assertEquals(-336f, coverPagerDragAccumulate(-300f, -500f, 336f), 0.001f)
     }
 
     @Test
