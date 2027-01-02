@@ -638,18 +638,18 @@ internal fun PhoneSongListScaffold(
                     modifier = Modifier.fillMaxSize(),
                 )
                 "error" -> ErrorState(
-                    phoneLayout = true,
                     error ?: "加载失败",
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                     onRetry = onRetry,
                 )
                 "empty" -> EmptyState(
-                    phoneLayout = true,
                     if (filterQuery.isNotBlank()) {
                         "没有匹配「$filterQuery」的歌曲"
                     } else {
                         emptyText
                     },
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> LazyColumn(
@@ -2039,8 +2039,8 @@ private fun PhoneArtistPage(
                     modifier = Modifier.fillMaxSize(),
                 )
                 "error" -> ErrorState(
-                    phoneLayout = true,
                     error ?: "加载失败",
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                     onRetry = { reloadKey++ },
                 )
@@ -2051,8 +2051,8 @@ private fun PhoneArtistPage(
                     if (currentTab == 1 && !selecting) {
                         if (albums.isEmpty()) {
                             EmptyState(
-                                phoneLayout = true,
                                 "暂无专辑",
+                                phoneLayout = true,
                                 modifier = Modifier.fillMaxSize(),
                                 icon = Symbols.Material.Rounded.Filled
                                     .Album,
@@ -2209,8 +2209,8 @@ private fun PhoneArtistPage(
                             if (hotSongs.isEmpty()) {
                                 item(key = "artist-hot-empty") {
                                     EmptyState(
-                                        phoneLayout = true,
                                         "暂无热门歌曲",
+                                        phoneLayout = true,
                                         modifier = animatedItemModifier(),
                                     )
                                 }
@@ -2470,13 +2470,13 @@ private fun PhoneRankListPage(
                     modifier = Modifier.fillMaxSize(),
                 )
                 "error" -> ErrorState(
-                    phoneLayout = true,
                     error ?: "加载失败",
                     Modifier.fillMaxSize(),
+                    phoneLayout = true,
                 ) { reloadKey++ }
                 "empty" -> EmptyState(
-                    phoneLayout = true,
                     "暂无榜单",
+                    phoneLayout = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> Column(
@@ -2530,13 +2530,13 @@ private fun PhoneRankListPage(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             "error" -> ErrorState(
-                                phoneLayout = true,
                                 songsError ?: "加载失败",
                                 Modifier.fillMaxSize(),
+                                phoneLayout = true,
                             ) { reloadKey++ }
                             "empty" -> EmptyState(
-                                phoneLayout = true,
                                 "暂无歌曲",
+                                phoneLayout = true,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             else -> {
@@ -2699,8 +2699,8 @@ private fun PhoneRankMorePage(
             }
             categories.isEmpty() -> item(key = "rankmore-empty") {
                 EmptyState(
-                    phoneLayout = true,
                     "暂无榜单",
+                    phoneLayout = true,
                     modifier = animatedItemModifier(),
                 )
             }

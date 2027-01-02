@@ -168,20 +168,20 @@ private fun PhoneLibraryStateContent(
                 Modifier.fillMaxSize(),
             )
             "error" -> ErrorState(
-                phoneLayout = true,
                 errorText ?: "同步失败",
                 Modifier.fillMaxSize(),
+                phoneLayout = true,
                 onRetry = onRetry,
             )
             "syncOff" -> EmptyState(
-                phoneLayout = true,
                 "自动同步已关闭",
                 "开启「同步歌单与收藏」或在账号管理点立即同步",
                 Modifier.fillMaxSize(),
+                phoneLayout = true,
             )
             "empty" -> EmptyState(
-                phoneLayout = true,
                 emptyText,
+                phoneLayout = true,
                 modifier = Modifier.fillMaxSize(),
             )
             else -> content()
@@ -202,8 +202,8 @@ internal fun PhoneGuestState(
     val openLogin = LocalOpenLogin.current
     Box(Modifier.fillMaxSize()) {
         EmptyState(
-            phoneLayout = true,
             text,
+            phoneLayout = true,
             subtitle = "登录后同步歌单、收藏与云盘",
             modifier = Modifier.fillMaxSize(),
             icon = icon,
@@ -368,13 +368,13 @@ private fun PhoneCollectedPlaylistsPage(
             ) {
                 if (shown.isEmpty()) {
                     EmptyState(
-                        phoneLayout = true,
                         when (tab) {
                             PhoneCollectedTab.Created -> "暂无自建歌单"
                             PhoneCollectedTab.Collected ->
                                 "暂无收藏歌单"
                             PhoneCollectedTab.All -> "暂无歌单"
                         },
+                        phoneLayout = true,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {

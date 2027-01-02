@@ -327,8 +327,8 @@ private fun PhoneSettingsMain(
             )
         ) {
             EmptyState(
-                phoneLayout = true,
                 "没有匹配「$query」的设置",
+                phoneLayout = true,
                 subtitle = "换个关键词试试",
                 icon = Symbols.Material.Rounded.Filled.Search,
             )

@@ -418,9 +418,9 @@ internal fun PhoneLibraryPage(
                         item(key = "phone-guest-empty") {
                             // 错误/离线态可重试真实（批5 29 屏）
                             ErrorState(
-                                phoneLayout = true,
                                 "暂无推荐歌单，" + networkHintText(),
                                 animatedItemModifier(),
+                                phoneLayout = true,
                             ) { guestReloadKey++ }
                         }
                     else -> items(

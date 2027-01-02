@@ -513,8 +513,8 @@ private fun PhoneDiscoverPlaylistsTab(
                 }
                 playlists.isEmpty() -> item(key = "phone-discover-empty") {
                     EmptyState(
-                        phoneLayout = true,
                         "「$selectedTagName」暂无歌单",
+                        phoneLayout = true,
                         modifier = animatedItemModifier(),
                     )
                 }
@@ -682,8 +682,8 @@ private fun PhoneDiscoverAlbumsTab(
                 }
                 albums.isEmpty() -> item(key = "phone-albums-empty") {
                     EmptyState(
-                        phoneLayout = true,
                         "暂无新碟",
+                        phoneLayout = true,
                         modifier = animatedItemModifier(),
                     )
                 }
@@ -1089,8 +1089,8 @@ private fun PhoneRadioTab(
                 if (recommended.isEmpty() && groups.isEmpty()) {
                     item(key = "phone-radio-empty") {
                         EmptyState(
-                            phoneLayout = true,
                             "暂无电台",
+                            phoneLayout = true,
                             modifier = animatedItemModifier(),
                         )
                     }

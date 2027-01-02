@@ -521,7 +521,7 @@ object ContentApi {
     /** playlistsByTag 的 URL（排序固定 t=5 推荐）。 */
     fun playlistsByTagUrl(tagId: String, page: Long = 1): String =
         "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial" +
-            "?is_ajax=1&cdn=cdn&t=5&c=${URLEncoder.encode(tagId, "UTF-8")}&p=$page"
+            "?is_ajax=1&cdn=cdn&t=5&c=${java.net.URLEncoder.encode(tagId, "UTF-8")}&p=$page"
 
     /** _getKugouSpecialJson：直连公开接口、不带登录态、15 秒超时、非 200 抛错。 */
     private suspend fun getKugouSpecialJson(

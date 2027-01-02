@@ -430,11 +430,11 @@ internal fun PhoneSearchPage(
                     .fillMaxWidth(),
             )
             "error" -> ErrorState(
-                phoneLayout = true,
                 searchError ?: "搜索失败",
                 Modifier
                     .weight(1f)
                     .fillMaxWidth(),
+                phoneLayout = true,
             ) {
                 doSearch(searchedKeyword, tab)
             }
@@ -552,8 +552,8 @@ private fun PhoneSearchInitial(
         if (history.isEmpty() && hotKeywords.isEmpty()) {
             item(key = "phone-search-initial-empty") {
                 EmptyState(
-                    phoneLayout = true,
                     "输入关键词搜索酷狗曲库，或点语音说出歌名",
+                    phoneLayout = true,
                     modifier = animatedItemModifier(),
                     icon = Symbols.Material.Rounded.Filled.Search,
                 )
@@ -591,8 +591,8 @@ private fun PhoneSearchResults(
                     if (songs.isEmpty()) {
                         item(key = "phone-search-songs-empty") {
                             EmptyState(
-                                phoneLayout = true,
                                 "没有找到「$keyword」",
+                                phoneLayout = true,
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
                                     .Filled.Search,
@@ -653,8 +653,8 @@ private fun PhoneSearchResults(
                     if (playlists.isEmpty()) {
                         item(key = "phone-search-playlists-empty") {
                             EmptyState(
-                                phoneLayout = true,
                                 "没有找到歌单「$keyword」",
+                                phoneLayout = true,
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
                                     .Filled.Search,
@@ -705,8 +705,8 @@ private fun PhoneSearchResults(
                     if (albums.isEmpty()) {
                         item(key = "phone-search-albums-empty") {
                             EmptyState(
-                                phoneLayout = true,
                                 "没有找到专辑「$keyword」",
+                                phoneLayout = true,
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
                                     .Filled.Search,
@@ -750,8 +750,8 @@ private fun PhoneSearchResults(
                     if (artists.isEmpty()) {
                         item(key = "phone-search-artists-empty") {
                             EmptyState(
-                                phoneLayout = true,
                                 "没有找到歌手「$keyword」",
+                                phoneLayout = true,
                                 modifier = animatedItemModifier(),
                                 icon = Symbols.Material.Rounded
                                     .Filled.Search,
