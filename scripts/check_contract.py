@@ -1446,6 +1446,18 @@ for _tok in ("SyncState", "syncOutcome", "syncFailedParts",
         fail.append(f"batch2 AccountHub missing {_tok}")
 if "lastSyncMs = System.currentTimeMillis()" in _fun_body(hub_code, "refreshPlaylists"):
     fail.append("refreshPlaylists must not stamp lastSyncMs (单路不假报全量同步)")
+# VIP 徽章 A 短版：tertiary tonal + badgeLabel，日期进副标题
+_lib_vip = _src("LibraryPage.kt")
+_shared_vip = _src("SharedComponents.kt")
+if "badgeLabel" not in _lib_vip or "expiryDate" not in _lib_vip:
+    fail.append("VIP badge must use badgeLabel + expiryDate in subtitle")
+if "vip?.displayLabel" in _lib_vip:
+    fail.append("VIP badge must not use displayLabel (date in badge)")
+_acct = _shared_vip.split("fun AccountCard")[1].split("fun ")[0] if "fun AccountCard" in _shared_vip else ""
+if "tertiaryContainer" not in _acct or "onTertiaryContainer" not in _acct:
+    fail.append("VIP badge must be tertiary tonal")
+if "outlineVariant" in _acct:
+    fail.append("VIP badge grey outline must not return")
 # VIP 同步中只许 loading 时出现（同行守卫）
 for f in kt_files:
     for _line in code_str[f].splitlines():

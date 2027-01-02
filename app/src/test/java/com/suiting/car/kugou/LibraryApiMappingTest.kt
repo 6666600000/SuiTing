@@ -89,6 +89,8 @@ class LibraryApiMappingTest {
         )
         assertTrue(svip.hasVip)
         assertEquals("概念版VIP · 至 2027-01-31", svip.displayLabel)
+        assertEquals("概念版VIP", svip.badgeLabel)
+        assertEquals("2027-01-31", svip.expiryDate)
 
         val tvip = LibraryApi.parseUserVip(
             json(

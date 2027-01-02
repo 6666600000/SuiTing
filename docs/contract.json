@@ -136,7 +136,8 @@
     "button 52dp tonal large tier (裁决C9登记: 新建/多选/登录/重试)",
     "html mockup covers are real album art placeholders, song/lyric text is placeholder (html偏差合并)",
     "html color swatches/CSS vars are approximations only, seed algorithm output is authoritative (裁决C10)",
-    "html motion is CSS approximation, Compose MotionScheme.expressive() is authoritative (html偏差合并)"
+    "html motion is CSS approximation, Compose MotionScheme.expressive() is authoritative (html偏差合并)",
+    "VIP badge A short tertiary tonal (user 2027-01-02): tertiaryContainer/onTertiaryContainer, badge type only, expiry in subtitle; v15 grey outline chip superseded"
   ],
   "motion": {
     "scheme": "expressive",

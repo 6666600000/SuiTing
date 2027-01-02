@@ -42,7 +42,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -471,7 +470,7 @@ fun SettingsNavRow(
 
 /**
  * 账号卡（v15 .acct：surfaceContainerLow、圆角 28、padding 20/24、
- * ava 64 tertiaryContainer 首字 24/800、名 22/700 + vip 描边 chip
+ * ava 64 tertiaryContainer 首字 24/800、名 22/700 + vip tertiary tonal 短徽章（A 短版登记偏差）
  * 高 32 圆角 8 图标 16、副 14、尾 btn-out 48）。有真实头像 URL 时
  * 头像图替首字（同 64 正圆）；资料库/账号管理共用（M11），
  * 旧两处自绘账号卡已删。
@@ -537,9 +536,9 @@ fun AccountCard(
                             shape = RoundedCornerShape(
                                 Contract.SHAPE_SMALL_DP.dp,
                             ),
-                            color = scheme.surface,
-                            border = BorderStroke(1.dp, scheme.outlineVariant),
-                            contentColor = scheme.onSurfaceVariant,
+                            // A 短版：tertiary 橙 tonal（同热搜色系），灰描边已删
+                            color = scheme.tertiaryContainer,
+                            contentColor = scheme.onTertiaryContainer,
                         ) {
                             Row(
                                 Modifier

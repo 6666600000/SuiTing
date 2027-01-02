@@ -83,19 +83,27 @@ data class UserVipInfo(
         get() = isVip == 1L || isSuperVip == true || isConceptVip == true ||
             activeVip != null
 
-    /** 资料库/账号管理 VIP 文案：类型 + 到期（vip_end_time 原样日期段）。 */
-    val displayLabel: String
+    /** 徽章短标签（A 短版）：只类型，日期不进徽章。 */
+    val badgeLabel: String
         get() {
             if (!hasVip) return "普通账号"
-            val vip = activeVip
-            val label = vip?.typeLabel ?: when {
+            return activeVip?.typeLabel ?: when {
                 isConceptVip == true -> "概念版VIP"
                 isSuperVip == true -> "豪华VIP"
                 else -> "VIP"
             }
-            val end = vip?.vipEndTime?.takeIf { it.isNotEmpty() }
-                ?.substringBefore(" ")?.substringBefore("T")
-            return if (end != null) "$label · 至 $end" else label
+        }
+
+    /** 到期日期段（vip_end_time 原样），移副标题显示。 */
+    val expiryDate: String?
+        get() = activeVip?.vipEndTime?.takeIf { it.isNotEmpty() }
+            ?.substringBefore(" ")?.substringBefore("T")
+
+    /** 设置页等长文案：类型 + 到期。 */
+    val displayLabel: String
+        get() {
+            val end = expiryDate
+            return if (hasVip && end != null) "$badgeLabel · 至 $end" else badgeLabel
         }
 
     companion object {

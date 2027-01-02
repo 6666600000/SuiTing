@@ -144,7 +144,7 @@ fun LibraryPage(
     ) {
         // N9：资料库无 pane-head，首元素即 acct（合同资料库/
         // 游客屏）；同步钮移账号管理页「立即同步」
-        // 账号卡共享件（M11：acct c-low/28/ava64/vip描边chip/btn-out48）
+        // 账号卡共享件（M11：acct c-low/28/ava64/vip tertiary tonal短徽章/btn-out48）
         AccountCard(
             name = account?.displayName ?: "游客模式",
             subtitle = when {
@@ -157,10 +157,10 @@ fun LibraryPage(
                 account.syncState == SyncState.Failed ->
                     account.error ?: "同步失败，检查网络后重试"
                 else -> "尚未同步，进入资料库时同步"
-            },
+            } + (account?.vip?.expiryDate?.let { " · VIP至$it" } ?: ""),
             avatarUrl = account?.avatarUrl,
             vipLabel = if (account != null && account.isLoggedIn) {
-                account.vip?.displayLabel ?: if (account.loading) "VIP 状态同步中" else "VIP 状态未同步"
+                account.vip?.badgeLabel ?: if (account.loading) "VIP 状态同步中" else "VIP 状态未同步"
             } else {
                 null
             },
@@ -1080,14 +1080,14 @@ private fun AccountPage(
         // acct + 独立 set-card 两段构图（M11，旧合并单卡已删）
         AccountCard(
             name = account?.displayName ?: "游客模式",
-            subtitle = if (account != null && account.isLoggedIn) {
+            subtitle = (if (account != null && account.isLoggedIn) {
                 "酷狗账号已登录"
             } else {
                 "游客模式，推荐与歌单可直接听"
-            },
+            }) + (account?.vip?.expiryDate?.let { " · VIP至$it" } ?: ""),
             avatarUrl = account?.avatarUrl,
             vipLabel = if (account != null && account.isLoggedIn) {
-                account.vip?.displayLabel ?: if (account.loading) "VIP 状态同步中" else "VIP 状态未同步"
+                account.vip?.badgeLabel ?: if (account.loading) "VIP 状态同步中" else "VIP 状态未同步"
             } else {
                 null
             },
