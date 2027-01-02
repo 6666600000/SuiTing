@@ -1469,6 +1469,8 @@ if "tertiaryContainer" not in _acct or "onTertiaryContainer" not in _acct:
     fail.append("VIP badge must be tertiary tonal")
 if "BorderStroke" not in _acct or "scheme.tertiary," not in _acct:
     fail.append("VIP badge B hollow: tertiary orange border required")
+if "contentColor = scheme.tertiary," not in _acct or "alpha = 0.18f" not in _acct or "1.5.dp" not in _acct:
+    fail.append("VIP badge text/icon must be tertiary deep orange on alpha0.18 bg, 1.5dp border (onTertiaryContainer washed grey)")
 if "outlineVariant" in _acct:
     fail.append("VIP badge grey outline must not return")
 # split 官方间隙 2dp + EQ 默认关

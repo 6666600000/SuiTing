@@ -137,7 +137,7 @@
     "html mockup covers are real album art placeholders, song/lyric text is placeholder (html偏差合并)",
     "html color swatches/CSS vars are approximations only, seed algorithm output is authoritative (裁决C10)",
     "html motion is CSS approximation, Compose MotionScheme.expressive() is authoritative (html偏差合并)",
-    "VIP badge A short tertiary tonal (user 2027-01-02): tertiaryContainer/onTertiaryContainer, badge type only, expiry in subtitle; v15 grey outline chip superseded",
+    "VIP badge B hollow (user 2027-01-02): tertiaryContainer alpha0.18 pale bg + tertiary 1.5dp border + tertiary bold text/icon (NOT onTertiaryContainer, washed grey on alpha bg, fixed 0.7.83), h24, badge type only, expiry in subtitle; v15 grey outline chip superseded",
     "play button continuous MaterialShapes morph loop while playing (user 2027-01-02 option A): 9-shape Circle-Cookie9Sided-Square-Flower-Clover4Leaf-PuffyDiamond-Cookie4Sided-Sunny-Gem, dwell 900ms/segment slow (user: too fast too few), paused static Circle, reduced-motion static"
   ],
   "motion": {
@@ -353,6 +353,12 @@
       "value": 88,
       "count": 1,
       "reason": "lyric offset value fixed width 88dp (batch4 N11) (A-14 批5 文本宽96改88)"
+    },
+    {
+      "file": "app/src/main/java/com/suiting/car/ui/SharedComponents.kt",
+      "value": 1.5,
+      "count": 1,
+      "reason": "VIP badge B hollow border width"
     }
   ],
   "shapeFull": "full = CircleShape / RoundedCornerShape(percent=50), official full tier; code must use CircleShape or percent=50, no 999dp literal",

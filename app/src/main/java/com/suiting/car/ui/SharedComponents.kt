@@ -614,12 +614,15 @@ fun AccountCard(
                                 Contract.SHAPE_SMALL_DP.dp,
                             ),
                             // B 镂空：浅橙底 + tertiary 橙描边橙字
-                            // （同热搜色系，跟随种子色）
+                            // （同热搜色系，跟随种子色）。字/图标必须用
+                            // tertiary 深橙：onTertiaryContainer 是配饱和
+                            // 容器底的浅色，叠 alpha 浅底会洗成灰 tan
+                            // （0.7.79 实机与 B 图不符根因）。
                             color = scheme.tertiaryContainer
-                                .copy(alpha = 0.35f),
-                            contentColor = scheme.onTertiaryContainer,
+                                .copy(alpha = 0.18f),
+                            contentColor = scheme.tertiary,
                             border = BorderStroke(
-                                1.dp,
+                                1.5.dp,
                                 scheme.tertiary,
                             ),
                         ) {
@@ -641,7 +644,7 @@ fun AccountCard(
                                     vipLabel,
                                     style = MaterialTheme.typography
                                         .labelMedium
-                                        .copy(fontWeight = FontWeight.SemiBold),
+                                        .copy(fontWeight = FontWeight.Bold),
                                     maxLines = 1,
                                 )
                             }
