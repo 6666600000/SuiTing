@@ -346,8 +346,9 @@ internal fun PhonePlayerPage(
                             // 邻页缩放 0.90/透明 0.55（定稿
                             // .cov-neighbor），跟手连续插值
                             val offset = abs(
-                                pagerState
-                                    .getOffsetFractionForPage(page),
+                                (pagerState.currentPage - page) +
+                                    pagerState
+                                        .currentPageOffsetFraction,
                             ).coerceIn(0f, 1f)
                             val scale = 1f - 0.10f * offset
                             scaleX = scale

@@ -1771,7 +1771,7 @@ for _const in (
         fail.append(f"phone batch3 constant {_const} not used in ui/phone")
 for _tok in (
     "HorizontalPager(", "PageSize.Fixed(",
-    "beyondViewportPageCount = 1", "getOffsetFractionForPage(",
+    "beyondViewportPageCount = 1", "currentPageOffsetFraction",
     "phoneCoverPagerDecision(", "settledPage",
     "PhoneLyricPage(", "showOffsetToolbar = false",
     "lineSeekEnabled = false", "phoneLayout = true",
