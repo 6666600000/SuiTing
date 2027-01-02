@@ -1728,6 +1728,35 @@ if not any(d.startswith("D-P1") for d in _phone_dev) or not any(
 ):
     fail.append("phoneDeviations must register D-P1 and D-P11")
 
+# 手机版批2 内容页门禁：四页做实（无占位页残留）、批2 尺寸走合同
+# 常量、tab 转场 slide+fade、音质副标题禁 Wi-Fi 假口径（D4）、
+# 首页共享 loader 双端共用（车机/手机各一份即红）
+for _const in (
+    "PHONE_FEATURE_CARD_HEIGHT_DP", "PHONE_PLAYLIST_COVER_DP",
+    "PHONE_GRID_GAP_DP", "PHONE_CARD_PLAY_BUTTON_DP",
+    "PHONE_LIBRARY_TILE_MIN_HEIGHT_DP", "PHONE_ARTIST_AVATAR_DP",
+    "PHONE_EQ_TRACK_HEIGHT_DP",
+):
+    if f"Contract.{_const}" not in _phone_code:
+        fail.append(f"phone batch2 constant {_const} not used in ui/phone")
+if "PhonePlaceholderPage" in _phone_code:
+    fail.append("phone placeholder page remains (batch2 must be real)")
+for _tok in ("PrimaryTabRow(", "slideInHorizontally(", "fadeIn(",
+             "fadeOut(", "FlowRow("):
+    if _tok not in _phone_code:
+        fail.append(f"phone batch2 missing {_tok} (tab/flow layout)")
+_phone_raw = "\n".join(
+    f.read_text() for f in sorted(_phone_dir.glob("*.kt"))
+)
+if "优先 Wi-Fi" in _phone_raw or "优先Wi-Fi" in _phone_raw:
+    fail.append("phone quality subtitle Wi-Fi fake claim (audit D4)")
+_home_discover_code = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/ui/HomeDiscover.kt")
+    .read_text(), blank_strings=True)
+if "loadHomeContent(" not in _home_discover_code or \
+        "loadHomeContent(" not in _phone_code:
+    fail.append("home loader not shared by car+phone (HomeLoader)")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:

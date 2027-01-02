@@ -125,7 +125,14 @@
     "PHONE_CAROUSEL_HEIGHT_DP": 240,
     "PHONE_CAROUSEL_PEEK_DP": 40,
     "PHONE_PLAYER_COVER_DP": 312,
-    "PHONE_CAROUSEL_DOT_DP": 7
+    "PHONE_CAROUSEL_DOT_DP": 7,
+    "PHONE_FEATURE_CARD_HEIGHT_DP": 196,
+    "PHONE_PLAYLIST_COVER_DP": 178,
+    "PHONE_GRID_GAP_DP": 12,
+    "PHONE_CARD_PLAY_BUTTON_DP": 44,
+    "PHONE_LIBRARY_TILE_MIN_HEIGHT_DP": 96,
+    "PHONE_ARTIST_AVATAR_DP": 56,
+    "PHONE_EQ_TRACK_HEIGHT_DP": 230
   },
   "shapeLadderDp": [
     4,
@@ -779,6 +786,13 @@
     "D-P3 player cover 312 (three-cover paging batch3)",
     "D-P11 home recommended songs single-column on phone (car double-column 6 not copied: 176dp columns truncate + lose more-menu; pending user final ruling, audit 2027-01-02 D1)",
     "phone shell width<600dp, >=600dp car shell (phone landscape falls to car shell, registered)",
-    "phone batch1 startup: queue restored paused, no auto-play/confirm yet (D3 continue-play trigger undefined, pending ruling)"
+    "phone batch1 startup: queue restored paused, no auto-play/confirm yet (D3 continue-play trigger undefined, pending ruling)",
+    "D-P4/D-P10 batch2: feature card 368x196, playlist square cover 178 at 400 design width (2-col equal split keeps square), card play button 44, library tile min-height 96, EQ track 230",
+    "D-P6/D-P8 batch2 settings: EAS/HUD rows hidden on phone, car-lyrics page renamed lyric-and-notification (bluetooth/notification switches only)",
+    "D-P7 batch2 settings: startup safety-confirm row hidden on phone, only auto-play switch (continue-play dialog trigger still pending ruling D3)",
+    "phone settings rows reuse car SettingsRow min-height 64 (design dense 57 not copied, shared component)",
+    "phone dialogs centered contract-derived form width min(440, screen-32) via own Dialog host (car CanvasOverlay host absent on phone)",
+    "phone batch2 secondary destinations (playlist/album/artist detail, collected/cloud/follows/recent, account, login) labeled batch4/batch5 on tap, no fake navigation; direct-play paths real",
+    "phone discover/search tabs PrimaryTabRow official (design spec) with slide+fade transition same as car discover (audit D5 registered)"
   ]
 }

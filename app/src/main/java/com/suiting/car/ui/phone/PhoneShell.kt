@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suiting.car.data.LibraryStore
+import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.player.PlayerUiState
 import com.suiting.car.ui.AccountController
@@ -49,6 +50,7 @@ import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.Destination
 import com.suiting.car.ui.LocalAccount
 import com.suiting.car.ui.LocalNotice
+import com.suiting.car.ui.ThemeSettings
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
@@ -67,7 +69,7 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.SkipNext
  * 选中实心/未选描边同车机口径）；迷你条浮动卡为自创形态
  * （偏差 D-P1：高 64/边距 12/间隙 8/封面 48/底进度 3）。
  * 主题与车机同一 SuiTingTheme（种子/深色选择共用 prefs），
- * 手机深色跟随系统为设置默认值口径（批2 设置页落地）。
+ * 手机深色跟随系统为设置默认值口径（批2 设置页已落地）。
  */
 internal fun isPhoneWidth(widthDp: Float): Boolean =
     widthDp < Contract.PHONE_BREAKPOINT_DP
@@ -84,6 +86,9 @@ internal fun miniProgressFraction(positionMs: Long, durationMs: Long): Float =
 fun PhoneShell(
     engine: PlayerEngine,
     account: AccountController,
+    prefs: PlayerPrefs,
+    theme: ThemeSettings,
+    onThemeChange: (ThemeSettings) -> Unit,
 ) {
     val context = LocalContext.current
     var destinationName by rememberSaveable {
@@ -160,9 +165,27 @@ fun PhoneShell(
                                         destinationName = it.name
                                     },
                                 )
-                                // PLACEHOLDER(批2)：发现/搜索/资料库/设置
-                                // 批2 施工，批1 诚实标注占位，不画假控件。
-                                else -> PhonePlaceholderPage(destination)
+                                Destination.Discover -> PhoneDiscoverPage(
+                                    engine = engine,
+                                    onNotice = { notice = it },
+                                )
+                                Destination.Search -> PhoneSearchPage(
+                                    engine = engine,
+                                    onNotice = { notice = it },
+                                )
+                                Destination.Library -> PhoneLibraryPage(
+                                    engine = engine,
+                                    account = account,
+                                    onNotice = { notice = it },
+                                )
+                                Destination.Settings -> PhoneSettingsPage(
+                                    engine = engine,
+                                    prefs = prefs,
+                                    account = account,
+                                    theme = theme,
+                                    onThemeChange = onThemeChange,
+                                    onNotice = { notice = it },
+                                )
                             }
                         }
                     }
@@ -218,27 +241,6 @@ fun PhoneShell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp),
-            )
-        }
-    }
-}
-
-/** 批2 占位页：明示施工批次，无假控件（门禁②口径）。 */
-@Composable
-private fun PhonePlaceholderPage(destination: Destination) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                destination.label,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(8.dp))
-            // PLACEHOLDER(批2) 界面明示文案与上方标注同批次号
-            Text(
-                "${destination.label}页批2施工中",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -95,7 +95,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.kugou.ArtistAlbum
-import com.suiting.car.kugou.DailyRecommend
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.kugou.PlaylistTag
 import com.suiting.car.kugou.PlaylistTagGroup
@@ -105,8 +104,6 @@ import com.suiting.car.kugou.SongInfo
 import com.suiting.car.kugou.api.ContentApi
 import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -164,13 +161,8 @@ private object DiscoverPageCache {
     var singersLoaded: Boolean = false
 }
 
-private data class HomeData(
-    val daily: DailyRecommend? = null,
-    val playlists: List<PlaylistSummary> = emptyList(),
-    val topSongs: List<SongInfo> = emptyList(),
-    val cards: List<RecommendedSongCard> = emptyList(),
-    val error: String? = null,
-)
+// 首页数据形态与四路加载走共享 HomeLoader（手机版批2 抽取，双端共用）
+private typealias HomeData = HomeLoadResult
 
 @Composable
 fun HomePage(
@@ -204,41 +196,10 @@ fun HomePage(
             return@LaunchedEffect
         }
         if (HomePageCache.data == null) loading = true else refreshing = true
-        val client = engine.kgClientRef
-        val loaded = coroutineScope {
-            val dailyDeferred = async {
-                runCatching { ContentApi.dailyRecommend(client) }.getOrNull()
-            }
-            val playlistsDeferred = async {
-                runCatching { ContentApi.recommendedPlaylists(client) }.getOrNull()
-            }
-            val topSongsDeferred = async {
-                runCatching { ContentApi.topSongs(client) }.getOrNull()
-            }
-            val cardsDeferred = async {
-                runCatching { ContentApi.recommendedSongCards(client) }
-                    .getOrDefault(emptyList())
-            }
-            val daily = (dailyDeferred.await() as? KgApiResult.Success)?.value
-            val playlists = (playlistsDeferred.await() as? KgApiResult.Success)?.value
-                ?: emptyList()
-            val topSongs = (topSongsDeferred.await() as? KgApiResult.Success)?.value
-                ?: emptyList()
-            val cards = cardsDeferred.await()
-            val allEmpty = daily == null && playlists.isEmpty() &&
-                topSongs.isEmpty() && cards.isEmpty()
-            HomeData(
-                daily = daily,
-                playlists = playlists,
-                topSongs = topSongs,
-                cards = cards,
-                error = if (allEmpty) "首页加载失败，检查网络后重试" else null,
-            )
-        }
+        val loaded = loadHomeContent(engine.kgClientRef)
         // 刷新失败保留旧数据：全空结果不覆盖已有内容（旧实现整表替换，
         // 一次网络抖动首页就被刷没）；首屏无数据时才进错误态。
-        val hasContent = data.daily != null || data.playlists.isNotEmpty() ||
-            data.topSongs.isNotEmpty() || data.cards.isNotEmpty()
+        val hasContent = data.hasContent
         if (loaded.error != null && hasContent) {
             onNotice("刷新失败，已保留当前内容")
             HomePageCache.loadedRefreshKey = key
@@ -389,11 +350,8 @@ fun HomePage(
                     // 数据：推荐歌曲卡曲目展平去重，空则新歌速递兜底；
                     // 换一批 refreshKey++ 真刷新。推荐歌单网格在发现页
                     // 「编辑精选」（合同发现屏），首页不重复。
-                    val recommendedSongs = data.cards
-                        .flatMap { it.songs }
-                        .distinctBy { it.hash.ifEmpty { it.name } }
-                        .ifEmpty { data.topSongs }
-                        .take(6)
+                    val recommendedSongs =
+                        recommendedSongsOf(data.cards, data.topSongs)
                     if (recommendedSongs.isNotEmpty()) {
                         item {
                             SectionTitle(

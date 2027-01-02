@@ -301,6 +301,27 @@ object Contract {
     /** 轮播指示点 7 / 选中 20（定稿规格节）。 */
     const val PHONE_CAROUSEL_DOT_DP = 7
 
+    // 手机版批2 内容页（定稿 v3 规格节 02–08/23–27 屏）
+    /** 发现精选宽卡高 196（368×196 全宽，D-P10）。 */
+    const val PHONE_FEATURE_CARD_HEIGHT_DP = 196
+
+    /** 歌单网格 2 列方形封面设计宽 178（400 设计宽：边距16×2+列隙12，
+     * (400-44)/2=178；实际按容器宽等分保持方形，D-P10）。 */
+    const val PHONE_PLAYLIST_COVER_DP = 178
+    const val PHONE_GRID_GAP_DP = 12
+
+    /** 歌单卡直达播放键 44（车机 48 手机适配，D-P4）。 */
+    const val PHONE_CARD_PLAY_BUTTON_DP = 44
+
+    /** 资料库磁贴最小高 96（车机 140 适配，D-P4），图标盒沿用 44。 */
+    const val PHONE_LIBRARY_TILE_MIN_HEIGHT_DP = 96
+
+    /** 歌手行头像 56（搜索歌手结果/关注行，定稿 05 屏）。 */
+    const val PHONE_ARTIST_AVATAR_DP = 56
+
+    /** 均衡器五段竖滑杆轨高 230（车机整页 300/抽屉 240 手机适配登记）。 */
+    const val PHONE_EQ_TRACK_HEIGHT_DP = 230
+
     /** 五目的地，顺序与设计稿一致。 */
     val DESTINATIONS = listOf("首页", "发现", "搜索", "资料库", "设置")
 }

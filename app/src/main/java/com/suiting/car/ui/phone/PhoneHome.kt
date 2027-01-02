@@ -47,17 +47,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.suiting.car.kugou.DailyRecommend
 import com.suiting.car.kugou.PlaylistSummary
-import com.suiting.car.kugou.SongInfo
-import com.suiting.car.kugou.api.ContentApi
-import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.AccountController
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.Destination
 import com.suiting.car.ui.HeroScrim
+import com.suiting.car.ui.HomeLoadResult
+import com.suiting.car.ui.loadHomeContent
+import com.suiting.car.ui.recommendedSongsOf
 import com.suiting.car.ui.SongRow
 import com.suiting.car.ui.directPlayPlaylist
 import io.github.hlcaptain.symbols.Symbols
@@ -70,28 +69,18 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.History
 import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
 import io.github.hlcaptain.symbols.material.rounded.vectors.Radio
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
  * 手机首页最小真实版（批1，定稿 01 屏）：问候+轮播 A 案
  * 316×240 露邻卡+工具行+推荐歌曲单列。数据走现有 ContentApi
- * （与车机 HomePage 同四路：每日/推荐歌单/新歌/推荐卡，
- * 单组失败不拖垮首屏）；加载逻辑批1 与车机各一份，批2 内容页
- * 施工时评估抽共享 loader（登记，不假装已共享）。
+ * （与车机 HomePage 共用 HomeLoader 四路：每日/推荐歌单/新歌/
+ * 推荐卡，单组失败不拖垮首屏，批2 已抽共享）。
  * 推荐保持单列 = 偏差 D-P11（车机双列 6 首不照搬：手机双列
  * 每列约 176 歌名截断且丢 ⋮，自查 D1 评估，待用户终裁）。
  * 工具行去向（私人 FM/排行榜/最近页）批4 落地，批1 点击
  * 明示批次不画假页；我喜欢直达播放真实可用。
  */
-private data class PhoneHomeData(
-    val daily: DailyRecommend? = null,
-    val playlists: List<PlaylistSummary> = emptyList(),
-    val recommended: List<SongInfo> = emptyList(),
-    val error: String? = null,
-)
-
 @Composable
 internal fun PhoneHomePage(
     engine: PlayerEngine,
@@ -100,64 +89,16 @@ internal fun PhoneHomePage(
     onOpenDestination: (Destination) -> Unit,
 ) {
     var refreshKey by rememberSaveable { mutableIntStateOf(0) }
-    var data by remember { mutableStateOf(PhoneHomeData()) }
+    var data by remember { mutableStateOf(HomeLoadResult()) }
     var loading by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(refreshKey) {
-        if (data.daily == null && data.playlists.isEmpty()) {
-            loading = true
-        }
-        val client = engine.kgClientRef
-        val loaded = coroutineScope {
-            val dailyDeferred = async {
-                runCatching { ContentApi.dailyRecommend(client) }
-                    .getOrNull()
-            }
-            val playlistsDeferred = async {
-                runCatching {
-                    ContentApi.recommendedPlaylists(client)
-                }.getOrNull()
-            }
-            val topSongsDeferred = async {
-                runCatching { ContentApi.topSongs(client) }.getOrNull()
-            }
-            val cardsDeferred = async {
-                runCatching { ContentApi.recommendedSongCards(client) }
-                    .getOrDefault(emptyList())
-            }
-            val daily =
-                (dailyDeferred.await() as? KgApiResult.Success)?.value
-            val playlists =
-                (playlistsDeferred.await() as? KgApiResult.Success)
-                    ?.value ?: emptyList()
-            val topSongs =
-                (topSongsDeferred.await() as? KgApiResult.Success)
-                    ?.value ?: emptyList()
-            val cards = cardsDeferred.await()
-            val recommended = cards
-                .flatMap { it.songs }
-                .distinctBy { it.hash.ifEmpty { it.name } }
-                .ifEmpty { topSongs }
-                .take(6)
-            val allEmpty = daily == null && playlists.isEmpty() &&
-                recommended.isEmpty()
-            PhoneHomeData(
-                daily = daily,
-                playlists = playlists,
-                recommended = recommended,
-                error = if (allEmpty) {
-                    "首页加载失败，检查网络后重试"
-                } else {
-                    null
-                },
-            )
-        }
-        val hasContent = data.daily != null ||
-            data.playlists.isNotEmpty() || data.recommended.isNotEmpty()
-        if (loaded.error != null && hasContent) {
+        if (!data.hasContent) loading = true
+        val loaded = loadHomeContent(engine.kgClientRef)
+        if (loaded.error != null && data.hasContent) {
             onNotice("刷新失败，已保留当前内容")
         } else {
             data = loaded
@@ -295,7 +236,9 @@ internal fun PhoneHomePage(
                         onNotice = onNotice,
                     )
                 }
-                if (data.recommended.isNotEmpty()) {
+                val recommendedSongs =
+                    recommendedSongsOf(data.cards, data.topSongs)
+                if (recommendedSongs.isNotEmpty()) {
                     item {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -318,7 +261,7 @@ internal fun PhoneHomePage(
                             verticalArrangement = Arrangement
                                 .spacedBy(2.dp),
                         ) {
-                            data.recommended.forEachIndexed { index, song ->
+                            recommendedSongs.forEachIndexed { index, song ->
                                 SongRow(
                                     song = song,
                                     isCurrent = song.hash.isNotEmpty() &&
@@ -326,10 +269,10 @@ internal fun PhoneHomePage(
                                         playerState.current?.hash,
                                     isPlaying = playerState.isPlaying,
                                     groupIndex = index,
-                                    groupCount = data.recommended.size,
+                                    groupCount = recommendedSongs.size,
                                     onClick = {
                                         engine.playQueue(
-                                            data.recommended,
+                                            recommendedSongs,
                                             index,
                                         )
                                         onNotice(
@@ -382,7 +325,7 @@ private data class PhoneCarouselItem(
  */
 @Composable
 private fun PhoneHomeCarousel(
-    data: PhoneHomeData,
+    data: HomeLoadResult,
     onPlayDaily: () -> Unit,
     onPlayPlaylist: (PlaylistSummary) -> Unit,
 ) {

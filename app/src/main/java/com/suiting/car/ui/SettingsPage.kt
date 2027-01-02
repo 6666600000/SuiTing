@@ -143,7 +143,7 @@ data class ThemeSettings(
 
 private enum class SettingsSub { Main, Equalizer, CarLyrics, Lyric, Cache, About }
 
-private val SEED_OPTIONS: List<Pair<String, Long>> = listOf(
+internal val SEED_OPTIONS: List<Pair<String, Long>> = listOf(
     "海蓝" to 0xFF0F6FD8L,
     "湖绿" to 0xFF0E7C66L,
     "青柠" to 0xFF5B8C00L,
@@ -756,6 +756,7 @@ internal fun EqualizerPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
     compact: Boolean = false,
+    compactTrackHeightDp: Int = Contract.EQ_SHEET_TRACK_HEIGHT_DP,
 ) {
     val chipMotion = MaterialTheme.motionScheme
     var enabled by remember { mutableStateOf(prefs.eqEnabled) }
@@ -915,7 +916,7 @@ internal fun EqualizerPage(
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
                     trackHeightDp = if (compact) {
-                        Contract.EQ_SHEET_TRACK_HEIGHT_DP
+                        compactTrackHeightDp
                     } else {
                         Contract.EQ_TRACK_HEIGHT_DP
                     },
@@ -1264,14 +1265,14 @@ private fun LyricSettingsPage(
 // 缓存（CoverLoader 字节 LRU，上限 32MB 自动淘汰）+ 应用临时文件
 // （cacheDir/externalCacheDir 实测）；清理按实际释放/失败数报。
 
-private fun dirSize(file: File?): Long {
+internal fun dirSize(file: File?): Long {
     if (file == null || !file.exists()) return 0L
     if (file.isFile) return file.length()
     return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
 }
 
 /** 清目录并回报（释放字节, 失败项数），不假报全清。 */
-private fun clearDir(file: File?): Pair<Long, Int> {
+internal fun clearDir(file: File?): Pair<Long, Int> {
     if (file == null || !file.exists()) return 0L to 0
     var freed = 0L
     var failed = 0

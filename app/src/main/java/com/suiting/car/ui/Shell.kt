@@ -192,6 +192,17 @@ fun SuiTingShell(
                 com.suiting.car.ui.phone.PhoneShell(
                     engine = engine,
                     account = account,
+                    prefs = prefs,
+                    theme = theme,
+                    onThemeChange = { next ->
+                        theme = next
+                        prefs.themeMode = next.mode
+                        prefs.dynamicColor = next.dynamicColor
+                        prefs.seedColorArgb = next.seedColorArgb
+                        prefs.paletteStyle = next.paletteStyle
+                        prefs.colorSpec = next.colorSpec
+                        prefs.contrastLevel = next.contrastLevel
+                    },
                 )
             } else {
         CarCanvas {
