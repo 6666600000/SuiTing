@@ -12,6 +12,7 @@
 // fastSpatial，本文件内部件已接入，全站自绘面后续同法接入。
 package com.suiting.car.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.IconButtonDefaults
 
 import io.github.hlcaptain.symbols.Symbols
@@ -544,7 +545,7 @@ fun SettingsNavRow(
 /**
  * 账号卡（v15 .acct：surfaceContainerLow、圆角 28、padding 20/24、
  * ava 64 tertiaryContainer 首字 24/800、名 22/700 + vip tertiary tonal 短徽章（A 短版登记偏差）
- * 高 32 圆角 8 图标 16、副 14、尾 btn-out 48）。有真实头像 URL 时
+ * 高 24 圆角 8 图标 14（不超昵称行高 28）、副 14、尾 btn-out 48）。有真实头像 URL 时
  * 头像图替首字（同 64 正圆）；资料库/账号管理共用（M11），
  * 旧两处自绘账号卡已删。
  */
@@ -609,28 +610,34 @@ fun AccountCard(
                             shape = RoundedCornerShape(
                                 Contract.SHAPE_SMALL_DP.dp,
                             ),
-                            // A 短版：tertiary 橙 tonal（同热搜色系），灰描边已删
-                            color = scheme.tertiaryContainer,
+                            // B 镂空：浅橙底 + tertiary 橙描边橙字
+                            // （同热搜色系，跟随种子色）
+                            color = scheme.tertiaryContainer
+                                .copy(alpha = 0.35f),
                             contentColor = scheme.onTertiaryContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                scheme.tertiary,
+                            ),
                         ) {
                             Row(
                                 Modifier
-                                    .height(32.dp)
-                                    .padding(horizontal = 14.dp),
+                                    .height(24.dp)
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement =
-                                    Arrangement.spacedBy(6.dp),
+                                    Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
                                     Symbols.Material.Rounded.Filled
                                         .WorkspacePremium,
                                     contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     vipLabel,
                                     style = MaterialTheme.typography
-                                        .bodyMedium
+                                        .labelMedium
                                         .copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                 )

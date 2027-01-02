@@ -1455,8 +1455,12 @@ if "badgeLabel" not in _lib_vip or "expiryDate" not in _lib_vip:
 if "vip?.displayLabel" in _lib_vip:
     fail.append("VIP badge must not use displayLabel (date in badge)")
 _acct = _shared_vip.split("fun AccountCard")[1].split("fun ")[0] if "fun AccountCard" in _shared_vip else ""
+if ".height(24.dp)" not in _acct or ".height(32.dp)" in _acct:
+    fail.append("VIP badge height must be 24dp (below nickname line height 28)")
 if "tertiaryContainer" not in _acct or "onTertiaryContainer" not in _acct:
     fail.append("VIP badge must be tertiary tonal")
+if "BorderStroke" not in _acct or "scheme.tertiary," not in _acct:
+    fail.append("VIP badge B hollow: tertiary orange border required")
 if "outlineVariant" in _acct:
     fail.append("VIP badge grey outline must not return")
 # split 官方间隙 2dp + EQ 默认关
