@@ -945,14 +945,14 @@ if _v31.exists():
 _shell = code_str[shell_kt]
 if "private fun SplashOverlay()" not in _shell or _shell.count("SplashScreen()") != 2:
     fail.append("splash jump: SplashScreen must be called once from SplashOverlay only")
-# 桌面图标 B Cookie形底（用户 2027-01-02 选 B）
+# 桌面图标 G A线性版 Hugeicons music-note-01 圆角矩形底（用户 2027-01-02 选 A）
 _fg = (root / "app/src/main/res/drawable/ic_launcher_foreground.xml").read_text(encoding="utf-8") if (root / "app/src/main/res/drawable/ic_launcher_foreground.xml").exists() else ""
-for _tok in ("Cookie9Sided", "music_note", "#0F6FD8"):
+for _tok in ("Hugeicons", "music-note-01", "strokeColor", "#FFFFFF"):
     if _tok not in _fg:
-        fail.append(f"launcher icon B: foreground missing {_tok}")
+        fail.append(f"launcher icon G: foreground missing {_tok}")
 _bg = (root / "app/src/main/res/drawable/ic_launcher_background.xml").read_text(encoding="utf-8")
-if "#DCE9FB" not in _bg:
-    fail.append("launcher icon B: background must be light #DCE9FB to show cookie shape")
+if "#0F6FD8" not in _bg:
+    fail.append("launcher icon G: background must be seed blue #0F6FD8 rounded-rect base")
 
 # 批3 动画地基断言：overlay退场/柄拖拽/按压/封面直跟/波浪语义/
 # 歌词规格/animateItem/Crossfade/颜色effects轨，删任一即红
@@ -1180,7 +1180,7 @@ _batch4b_expect = {
                       "label = \"playPauseIcon\""),
     "LyricPage.kt": ('label = "-0.5s"', "!isCurrent",
                      "LYRIC_LINE_GAP_DP", "pressClickable"),
-    "SharedComponents.kt": ("class BlobCircleShape", "class PlayMorphShape", "splashLogoShape", "Cookie9Sided.toShape()",
+    "SharedComponents.kt": ("class BlobCircleShape", "class PlayMorphShape", "splashLogoShape", "RoundedCornerShape(28.dp)",
                             "MaterialShapes.Flower", "unselectedIcon",
                             "stateDescription = value"),
     "HomeDiscover.kt": ("recentCount()", "likedCount",

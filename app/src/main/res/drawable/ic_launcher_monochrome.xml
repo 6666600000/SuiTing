@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 单色图标：music_note 真字形（系统主题色染色，cookie 底在单色下省略避免糊成一团）。 -->
+<!-- 单色图标：Hugeicons music-note-01 线性真字形（系统主题色染色）。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="2.3" android:scaleY="2.3" android:translateX="26.4" android:translateY="26.4">
-        <path android:fillColor="#000000" android:pathData="M10,21q-1.65,0 -2.825,-1.175T6,17t1.175,-2.825T10,13q0.575,0 1.063,0.138t0.937,0.412V4q0,-0.425 0.288,-0.712T13,3h4q0.425,0 0.713,0.288T18,4v2q0,0.425 -0.288,0.713T17,7h-3v10q0,1.65 -1.175,2.825T10,21Z" />
+    <group android:scaleX="2.6" android:scaleY="2.6" android:translateX="22.8" android:translateY="22.8">
+        <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,9.5C7,10.8807 5.88071,12 4.5,12C3.11929,12 2,10.8807 2,9.5C2,8.11929 3.11929,7 4.5,7C5.88071,7 7,8.11929 7,9.5ZM7,9.5V2C7.33333,2.5 7.6,4.6 10,5" />
+        <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13,19.5C13,20.8807 11.8807,22 10.5,22C9.11929,22 8,20.8807 8,19.5C8,18.1193 9.11929,17 10.5,17C11.8807,17 13,18.1193 13,19.5Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M22,18C22,19.1046 21.1046,20 20,20C18.8954,20 18,19.1046 18,18C18,16.8954 18.8954,16 20,16C21.1046,16 22,16.8954 22,18Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13,19.5L13,11C13,10.09 13,9.63502 13.2466,9.35248C13.4932,9.06993 13.9938,9.00163 14.9949,8.86504C18.0085,8.45385 20.2013,7.19797 21.3696,6.42937C21.6498,6.24509 21.7898,6.15295 21.8949,6.20961C22,6.26627 22,6.43179 22,6.76283V17.9259" />
+        <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13,13C17.8,13 21,10.6667 22,10" />
     </group>
 </vector>

@@ -26,6 +26,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -33,6 +34,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.suiting.car.R
 import com.suiting.car.ui.theme.LocalReducedMotion
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
@@ -886,14 +889,14 @@ private fun SplashScreen() {
         ) {
             Surface(
                 modifier = Modifier.size(Contract.SPLASH_BLOB_DP.dp),
-                // L2：Cookie9Sided 形（与桌面图标 B 同步），primary 底白音符
+                // L2：圆角矩形（与桌面图标 G A线性版同步），primary 底白线性双音符
                 shape = splashLogoShape(),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Symbols.Material.Rounded.Filled.MusicNote,
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
                         contentDescription = null,
                         modifier = Modifier.size(Contract.SPLASH_ICON_DP.dp),
                     )

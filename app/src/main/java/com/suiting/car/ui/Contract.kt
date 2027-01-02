@@ -155,7 +155,7 @@ object Contract {
 
     /** 启动页 blob 120 / 图标 64（v14 启动页屏）。 */
     const val SPLASH_BLOB_DP = 120
-    const val SPLASH_ICON_DP = 64
+    const val SPLASH_ICON_DP = 96
 
     /** 播放器内边距（v14 .player padding:28px 4px 24px 24px）。 */
     const val PLAYER_PADDING_TOP_DP = 28

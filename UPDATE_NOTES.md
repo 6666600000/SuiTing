@@ -1,2 +1,2 @@
-## 本版 0.7.81
-- 桌面图标改 B Cookie 形底：前景 Cookie9 形（官方参数生成）+ Material Symbols music_note 真字形白音符，背景浅蓝衬托波浪边，单色图标只保留音符；启动页 logo 同步 Cookie 形 primary 底白音符。桌面 mask 裁切下形底打折为已知取舍。
+## 本版 0.7.82
+- 桌面图标改 G A线性版：圆角矩形种子蓝底 + Hugeicons music-note-01 线性双音符白描边（免费真字形），单色图标同字形；启动页 logo 同步圆角矩形 + 同一线性双音符。
