@@ -1635,6 +1635,16 @@ for _tok in ("detectHorizontalDragGestures(", "coverPagerDragOffset(",
         fail.append(f"封面滑动动画缺 {_tok}（跟手/落位/邻位兜底）")
 
 
+# 多选进入完成列表延迟上跳（spacedBy 间距随搜索栏节点移除瞬消）：
+# 搜索栏间距必须在 AnimatedVisibility 内容 padding 内随 shrink 收，
+# 纵向 bottom / 横向 start 两处缺一即红（2027-01-02 视频逐帧量测）
+_scaf_ms = _src("SongListScaffold.kt")
+for _tok in ("padding(bottom = Contract.PANE_GAP_DP.dp)",
+             "padding(start = Contract.PANE_GAP_DP.dp)"):
+    if _tok not in _scaf_ms:
+        fail.append(f"多选搜索栏间距未内含 {_tok}（节点移除间距瞬消列表顿跳）")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:

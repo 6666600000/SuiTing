@@ -206,6 +206,13 @@ fun SongListScaffold(
                         "返回"
                     },
                 )
+                // 标题与内搜同属一个 Row 子项，理由同下方搜索栏：
+                // spacedBy 间距不随 AnimatedVisibility 节点移除
+                // 瞬消，间距放内搜内容 start padding 随 shrink 收。
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Text(
                     if (selecting) {
                         "已选 ${selection.count(playablePool)} 首"
@@ -238,10 +245,13 @@ fun SongListScaffold(
                         onValueChange = { filterQuery = it },
                         onSearch = { filterQuery = it },
                         placeholder = filterPlaceholder,
-                        modifier = Modifier.width(
-                            Contract.CLOUD_SEARCH_BAR_WIDTH_DP.dp,
-                        ),
+                        modifier = Modifier
+                            .padding(start = Contract.PANE_GAP_DP.dp)
+                            .width(
+                                Contract.CLOUD_SEARCH_BAR_WIDTH_DP.dp,
+                            ),
                     )
+                }
                 }
             }
         } else {
@@ -550,6 +560,13 @@ fun SongListScaffold(
             }
         }
 
+        // 搜索栏与内容同属一个 Column 子项：外层 spacedBy 的
+        // 间距不随搜索栏 AnimatedVisibility 节点移除而消失。
+        // 旧结构搜索栏是独立子项，退场动画停稳、节点移除那帧
+        // 一份 16dp 间距瞬消，列表延迟上跳一截（2027-01-02
+        // 视频逐帧：进入后约 0.55s 整表上跳 24px≈16dp）。
+        // 间距改放搜索栏内容底部 padding，随 shrink 一起收。
+        Column(Modifier.weight(1f)) {
         if (showFilter && headerMode == SongListHeaderMode.Hero) {
             // 详情内搜官方 SearchBar；多选态隐藏（N15 登记），
             // B1 纵向展开/收起动画
@@ -571,7 +588,9 @@ fun SongListScaffold(
                     onValueChange = { filterQuery = it },
                     onSearch = { filterQuery = it },
                     placeholder = filterPlaceholder,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = Contract.PANE_GAP_DP.dp),
                 )
             }
         }
@@ -679,6 +698,7 @@ fun SongListScaffold(
                     }
                 }
             }
+        }
         }
     }
     if (addToPlaylistOpen) {
