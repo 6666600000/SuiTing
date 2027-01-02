@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 单色图标：music_note 真字形（系统主题色染色，cookie 底在单色下省略避免糊成一团）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="2.3" android:scaleY="2.3" android:translateX="26.4" android:translateY="26.4">
+        <path android:fillColor="#000000" android:pathData="M10,21q-1.65,0 -2.825,-1.175T6,17t1.175,-2.825T10,13q0.575,0 1.063,0.138t0.937,0.412V4q0,-0.425 0.288,-0.712T13,3h4q0.425,0 0.713,0.288T18,4v2q0,0.425 -0.288,0.713T17,7h-3v10q0,1.65 -1.175,2.825T10,21Z" />
+    </group>
+</vector>

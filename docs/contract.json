@@ -701,7 +701,7 @@
     "A8_statusIconAnim": "状态图标动画：八处 Crossfade fastEffectsSpec(rail/收藏/播放暂停/mode/toolTile/toolButton/菜单行/翻译)，tint animateColorAsState fastEffects，ModeButton圆点4dp AnimatedVisibility scaleIn/Out fastSpatial+fade fastEffects",
     "H5_pressResidual": "按压残留清：轮播卡 pressScale+clip28+clickable同源，轮播/歌单卡/推荐卡/电台行播放钮 clip CircleShape 后 pressClickable，歌词行 clip16+pressClickable，rail pressScale+selectable同源；自绘面0.94 fastSpatial",
     "L1_snackbarShape": "Snackbar圆角 extraSmall 4dp(SHAPE_EXTRA_SMALL_DP)，锚内容窗格底部居中（批4 UI A-13：offset右移(rail80+player384)/2=232对齐内容中心872，568宽x588-1156不压播放器工具行），padding横16/纵24，action知道了 Short",
-    "L2_splash": "启动页 blob120 BlobCircleShape(0)有机形 primaryContainer，图标64，gap20，标题displaySmallEmphasized，slogan22sp/700 primary，副文bodyMedium，整屏独立层1.2s淡出",
+    "L2_splash": "启动页 Cookie9Sided 形 logo120（与桌面图标 B Cookie形底同步，用户2027-01-02选B，知mask裁切打折）primary底白music_note图标64，gap20，标题displaySmallEmphasized，slogan22sp/700 primary，副文bodyMedium，整屏独立层1.2s淡出；桌面图标 adaptive 前景Cookie9官方参数star(9,inner0.8)路径+music_note真字形，背景浅蓝衬托，单色层只音符",
     "L3_eqBars": "EqBars三柱宽3.5/2.5/2dp 间距2 高16，播放高度5+11*fraction(520/700/880ms reverse)，暂停playFraction animateFloatAsState defaultEffects过渡到静止6dp，圆角extraSmall4 primary",
     "A5_noticeSeq": "Snackbar同文案重触发：notice=Notice(text,seq) seq每postNotice自增1，LaunchedEffect(notice)以seq区分同文案连续触发重弹，action知道了 Short时长，dismiss仅清同seq不误清新消息；全站onNotice/LocalNotice/登录游客提示经postNotice单一入口",
     "L5_quickCounts": "快捷卡真实计数：我喜欢 likedPlaylist.songCount首(未加载回退likedSongs缓存数，未登录副标题登录后同步)，最近播放 LibraryStore.recentCount()本机历史首数+继续上次，私人FM/排行榜无计数数据源副标题保持无限播放/飙升榜更新功能描述不编造数字，卡min72 ic48",

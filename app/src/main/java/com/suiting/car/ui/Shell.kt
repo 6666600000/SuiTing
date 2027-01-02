@@ -886,11 +886,10 @@ private fun SplashScreen() {
         ) {
             Surface(
                 modifier = Modifier.size(Contract.SPLASH_BLOB_DP.dp),
-                // L2：有机 blob 形（与播放键 morph 同一 BlobCircleShape
-                // 0 档），非正圆
-                shape = BlobCircleShape(circleProgress = 0f),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                // L2：Cookie9Sided 形（与桌面图标 B 同步），primary 底白音符
+                shape = splashLogoShape(),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(

@@ -252,6 +252,9 @@ internal class BlobCircleShape(
     override fun hashCode(): Int = circleProgress.hashCode()
 }
 
+/** 启动页 logo 形（与桌面图标 B Cookie 形底同步，用户 2027-01-02 选 B）：官方 MaterialShapes.Cookie9Sided。 */
+internal fun splashLogoShape(): Shape = MaterialShapes.Cookie9Sided.toShape()
+
 /**
  * 播放键持续形变（用户 2027-01-02 选 A，偏差登记）：官方
  * MaterialShapes 序列 9 形 Circle→Cookie9Sided→Square→Flower→Clover4Leaf→PuffyDiamond→Cookie4Sided→Sunny→Gem→Circle，每段 slowSpatial + 停留 900ms（2027-01-02 用户：太快形状太少）

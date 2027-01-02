@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 随听图标前景（S-27）：几何音符，72dp 可见区内构图（108dp 全幅坐标）。 -->
+<!-- 随听图标前景 B Cookie形底（用户 2027-01-02 选 B，知桌面 mask 裁切打折）：
+     Cookie9Sided 官方参数 star(9, innerRadius=0.8, cornerRound50) 参数生成并平滑近似圆角路径，72dp 可见区内（108 坐标 18..90）；
+     音符为 Material Symbols Rounded Filled music_note 真字形（24 网格，group 缩放 2.3 居中），非手绘。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M66,30 L66,64.5 a10,8 0 1,1 -4,-6.9 L62,36 L42,40 L42,70.5 a10,8 0 1,1 -4,-6.9 L38,34 Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0F6FD8" android:pathData="M54.00,18.00 C56.54,18.00 61.81,23.90 64.59,24.91 C67.37,25.92 75.19,24.79 77.14,26.42 C79.09,28.06 79.33,35.96 80.81,38.52 C82.29,41.08 89.01,45.25 89.45,47.75 C89.89,50.25 85.00,56.47 84.49,59.38 C83.98,62.29 86.45,69.80 85.18,72.00 C83.91,74.20 76.16,75.82 73.90,77.72 C71.64,79.62 68.70,86.96 66.31,87.83 C63.92,88.70 56.96,84.96 54.00,84.96 C51.04,84.96 44.08,88.70 41.69,87.83 C39.30,86.96 36.36,79.62 34.10,77.72 C31.84,75.82 24.09,74.20 22.82,72.00 C21.55,69.80 24.02,62.29 23.51,59.38 C23.00,56.47 18.11,50.25 18.55,47.75 C18.99,45.25 25.71,41.08 27.19,38.52 C28.67,35.96 28.91,28.06 30.86,26.42 C32.81,24.79 40.63,25.92 43.41,24.91 C46.19,23.90 51.46,18.00 54.00,18.00 Z" />
+    <group android:scaleX="2.3" android:scaleY="2.3" android:translateX="26.4" android:translateY="26.4">
+        <path android:fillColor="#FFFFFF" android:pathData="M10,21q-1.65,0 -2.825,-1.175T6,17t1.175,-2.825T10,13q0.575,0 1.063,0.138t0.937,0.412V4q0,-0.425 0.288,-0.712T13,3h4q0.425,0 0.713,0.288T18,4v2q0,0.425 -0.288,0.713T17,7h-3v10q0,1.65 -1.175,2.825T10,21Z" />
+    </group>
 </vector>
