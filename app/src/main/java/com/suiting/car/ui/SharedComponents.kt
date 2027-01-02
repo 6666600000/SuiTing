@@ -88,6 +88,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -1256,9 +1257,9 @@ fun HeroHeader(
 
 /**
  * herobar（v15 .herobar：无底、margin-top:-28、padding 0/24、gap 12）。
- * pane gap 16 与 -28 叠加净重叠 Hero 底 12；布局高 = 内容高−44，
- * 视觉上移 28，pane gap16 抵消后列表紧接按钮行底
- * （2027-01-02 对比图③删按钮行下空白）。须紧跟 [HeroHeader] 之后、
+ * pane gap 16 与 -28 叠加净重叠 Hero 底 12；布局高 = 内容高−28，
+ * 视觉上移 28，按钮底距列表 pane gap16 紧接。布局高再减会让
+ * 按钮下半截溢出 item 被列表底盖住（0.7.67 −44 实机裁切）。须紧跟 [HeroHeader] 之后、
  * 父级间距为 [Contract.PANE_GAP_DP]。
  */
 @Composable
@@ -1269,7 +1270,8 @@ fun HeroBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .height((contentHeightDp - 44).dp),
+            .height((contentHeightDp - 28).dp)
+            .zIndex(1f),
     ) {
         Row(
             Modifier

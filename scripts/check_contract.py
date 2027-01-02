@@ -761,6 +761,9 @@ else:
                 f"shared component {fn} must be defined once in "
                 f"SharedComponents.kt, found {defs}"
             )
+    # herobar 布局高必须 = 内容高−28（0.7.67 −44 按钮被列表盖住裁切）
+    if "(contentHeightDp - 28).dp" not in shared_code or "(contentHeightDp - 44)" in shared_code:
+        fail.append("HeroBar layout height must be contentHeightDp-28")
     for token in (
         "surfaceContainerLow", "SHAPE_EXTRA_LARGE_DP",
         "SETTINGS_ROW_MIN_HEIGHT_DP", "ACCOUNT_AVATAR_DP",
