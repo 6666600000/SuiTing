@@ -163,9 +163,9 @@ private fun PhoneLibraryStateContent(
                 icon = guestIcon,
             )
             "loading" -> LoadingState(
-                phoneLayout = true,
                 "正在同步…",
                 Modifier.fillMaxSize(),
+                phoneLayout = true,
             )
             "error" -> ErrorState(
                 errorText ?: "同步失败",

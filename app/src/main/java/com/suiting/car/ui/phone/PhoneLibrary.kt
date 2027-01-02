@@ -64,6 +64,7 @@ import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.SyncState
 import com.suiting.car.ui.animatedItemModifier
 import com.suiting.car.ui.directPlayPlaylist
+import com.suiting.car.ui.formatBytes
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
@@ -409,8 +410,8 @@ internal fun PhoneLibraryPage(
                 when {
                     guestLoading -> item(key = "phone-guest-loading") {
                         LoadingState(
-                            phoneLayout = true,
                             "正在准备推荐歌单…",
+                            phoneLayout = true,
                             modifier = animatedItemModifier(),
                         )
                     }

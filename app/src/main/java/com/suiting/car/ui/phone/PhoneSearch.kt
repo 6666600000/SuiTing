@@ -423,11 +423,11 @@ internal fun PhoneSearchPage(
                 }
             }
             "searching" -> LoadingState(
-                phoneLayout = true,
                 "正在搜索…",
                 Modifier
                     .weight(1f)
                     .fillMaxWidth(),
+                phoneLayout = true,
             )
             "error" -> ErrorState(
                 searchError ?: "搜索失败",

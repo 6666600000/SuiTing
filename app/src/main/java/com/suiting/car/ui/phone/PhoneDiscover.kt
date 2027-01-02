@@ -672,8 +672,8 @@ private fun PhoneDiscoverAlbumsTab(
             when {
                 loading -> item(key = "phone-albums-loading") {
                     LoadingState(
-                        phoneLayout = true,
                         "正在加载专辑…",
+                        phoneLayout = true,
                         modifier = animatedItemModifier(),
                     )
                 }
@@ -789,8 +789,8 @@ private fun PhoneDiscoverSingersTab(
         when {
             loading -> item(key = "phone-singers-loading") {
                 LoadingState(
-                    phoneLayout = true,
                     "正在加载歌手…",
+                    phoneLayout = true,
                     modifier = animatedItemModifier(),
                 )
             }

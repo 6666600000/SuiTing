@@ -40,6 +40,33 @@ import sys
 import tempfile
 
 
+def _blank_keep_templates(seg):
+    # 字符串置空但保留模板引用 ${...}/$name（真实代码引用，0.7.96 误报修复）
+    out = []
+    i, n = 0, len(seg)
+    while i < n:
+        if seg.startswith("${", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if seg[j] == "{":
+                    depth += 1
+                elif seg[j] == "}":
+                    depth -= 1
+                j += 1
+            out.append(seg[i:j])
+            i = j
+        elif seg[i] == "$" and i + 1 < n and (seg[i + 1].isalpha() or seg[i + 1] == "_"):
+            j = i + 1
+            while j < n and (seg[j].isalnum() or seg[j] == "_"):
+                j += 1
+            out.append(seg[i:j])
+            i = j
+        else:
+            out.append("\n" if seg[i] == "\n" else " ")
+            i += 1
+    return "".join(out)
+
+
 def strip_comments(text, blank_strings=False):
     out = []
     i, n = 0, len(text)
@@ -66,9 +93,7 @@ def strip_comments(text, blank_strings=False):
             j = text.find('"""', i + 3)
             j = n if j < 0 else j + 3
             seg = text[i:j]
-            out.append(
-                "".join(c if c == "\n" else " " for c in seg)
-                if blank_strings else seg)
+            out.append(_blank_keep_templates(seg) if blank_strings else seg)
             i = j
         elif text[i] == '"':
             j = i + 1
@@ -83,7 +108,7 @@ def strip_comments(text, blank_strings=False):
                 else:
                     j += 1
             seg = text[i:j]
-            out.append(" " * len(seg) if blank_strings else seg)
+            out.append(_blank_keep_templates(seg) if blank_strings else seg)
             i = j
         elif text[i] == "'":
             j = i + 1

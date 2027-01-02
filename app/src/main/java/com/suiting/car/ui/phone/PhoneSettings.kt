@@ -68,6 +68,7 @@ import com.suiting.car.ui.CanvasSearchBar
 import com.suiting.car.ui.ChipCheckIcon
 import com.suiting.car.ui.ContentRoute
 import com.suiting.car.ui.RouteKind
+import com.suiting.car.ui.COVER_CACHE_LIMIT_BYTES
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.EmptyState
 import com.suiting.car.ui.LocalOpenLogin
