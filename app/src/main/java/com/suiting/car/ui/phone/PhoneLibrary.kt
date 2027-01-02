@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,8 @@ import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.EmptyState
+import com.suiting.car.ui.ErrorState
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.SyncState
 import com.suiting.car.ui.animatedItemModifier
@@ -74,10 +77,10 @@ import kotlinx.coroutines.launch
 /**
  * 手机资料库（批2，定稿 06/07 屏）：账号行、我喜欢/收藏歌单/
  * 收藏专辑/最近播放磁贴（真实计数，磁贴最小高 96 D-P4）、
- * 云盘行、关注歌手行。游客态：登录钮（登录页批5 标注）、
- * 磁贴登录后可用、游客也能听推荐歌单（真实数据直达播放）。
+ * 云盘行、关注歌手行。游客态：登录钮/我喜欢直达登录页
+ * （批5，定稿 07）、游客也能听推荐歌单（真实数据直达播放）。
  * 批4：磁贴/行/账号/游客卡全部接二级页路由（游客进页内
- * guest 态明示批5）；我喜欢点进歌单详情（播放全部在详情）。
+ * guest 态带登录钮）；我喜欢点进歌单详情（播放全部在详情）。
  */
 internal fun phoneLibraryTileSubtitle(
     isGuest: Boolean,
@@ -96,6 +99,7 @@ internal fun PhoneLibraryPage(
     var recentCount by remember { mutableIntStateOf(store.recentCount()) }
     val isGuest = !account.isLoggedIn
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
 
     LaunchedEffect(account.isLoggedIn) {
         recentCount = store.recentCount()
@@ -113,7 +117,8 @@ internal fun PhoneLibraryPage(
         mutableStateOf<List<PlaylistSummary>>(emptyList())
     }
     var guestLoading by remember { mutableStateOf(false) }
-    LaunchedEffect(isGuest) {
+    var guestReloadKey by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(isGuest, guestReloadKey) {
         if (isGuest && guestPlaylists.isEmpty()) {
             guestLoading = true
             val r = runCatching {
@@ -232,7 +237,7 @@ internal fun PhoneLibraryPage(
                             Button(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = {
-                                    onNotice(batch5LoginNotice("登录"))
+                                    openLogin()
                                 },
                                 modifier = Modifier.height(
                                     Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
@@ -277,9 +282,7 @@ internal fun PhoneLibraryPage(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             when {
-                                isGuest -> onNotice(
-                                    batch5LoginNotice("我喜欢"),
-                                )
+                                isGuest -> openLogin()
                                 liked == null -> onNotice(
                                     "我喜欢歌单同步中，稍后再试",
                                 )
@@ -380,11 +383,11 @@ internal fun PhoneLibraryPage(
                     }
                     guestPlaylists.isEmpty() ->
                         item(key = "phone-guest-empty") {
-                            EmptyState(
-                                "暂无推荐歌单",
-                                subtitle = "检查网络后重试",
-                                modifier = animatedItemModifier(),
-                            )
+                            // 错误/离线态可重试真实（批5 29 屏）
+                            ErrorState(
+                                "暂无推荐歌单，检查网络后重试",
+                                animatedItemModifier(),
+                            ) { guestReloadKey++ }
                         }
                     else -> items(
                         guestPlaylists.take(6).chunked(2),

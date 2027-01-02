@@ -309,7 +309,7 @@ fun SongListScaffold(
                         scope.launch {
                             onNotice(
                                 account?.favoriteSongs(selectedSongs)
-                                    ?: "登录后才能收藏，点右上账号扫码登录",
+                                    ?: "登录后才能收藏",
                             )
                             applySelection(selection.exit())
                         }
@@ -342,7 +342,7 @@ fun SongListScaffold(
                         scope.launch {
                             onNotice(
                                 account?.favoriteSongs(selectedSongs)
-                                    ?: "登录后才能收藏，点右上账号扫码登录",
+                                    ?: "登录后才能收藏",
                             )
                             applySelection(selection.exit())
                         }
@@ -440,7 +440,7 @@ fun SongListScaffold(
                                 scope.launch {
                                     onNotice(
                                         account?.favoriteSongs(playablePool)
-                                            ?: "登录后才能收藏，点右上账号扫码登录",
+                                            ?: "登录后才能收藏",
                                     )
                                 }
                             }

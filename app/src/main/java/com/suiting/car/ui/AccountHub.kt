@@ -277,7 +277,7 @@ class AccountController(
      * 返回提示文案；游客返回引导登录文案（调用方 toast）。
      */
     suspend fun toggleFavorite(song: SongInfo): String {
-        if (!isLoggedIn) return "登录后才能收藏，点右上账号扫码登录"
+        if (!isLoggedIn) return "登录后才能收藏"
         if (song.hash.isEmpty()) return "这首歌暂不可收藏"
         val liked = likedPlaylist ?: run {
             refreshPlaylists(manual = true)
@@ -317,7 +317,7 @@ class AccountController(
 
     /** 批量收藏（多选栏）：逐首加入我喜欢，已在其中的跳过。 */
     suspend fun favoriteSongs(songs: List<SongInfo>): String {
-        if (!isLoggedIn) return "登录后才能收藏，点右上账号扫码登录"
+        if (!isLoggedIn) return "登录后才能收藏"
         val liked = likedPlaylist ?: run {
             refreshPlaylists(manual = true)
             likedPlaylist
@@ -345,7 +345,7 @@ class AccountController(
         playlist: PlaylistSummary,
         songs: List<SongInfo>,
     ): String {
-        if (!isLoggedIn) return "登录后才能加入歌单，点右上账号扫码登录"
+        if (!isLoggedIn) return "登录后才能加入歌单"
         val listId = playlist.listId ?: return "该歌单缺少 listid，同步后重试"
         val playable = songs.filter { it.hash.isNotEmpty() }
         if (playable.isEmpty()) return "没有可加入的歌曲"
@@ -381,7 +381,7 @@ class AccountController(
     }
 
     suspend fun collectPlaylist(name: String, gid: String): String {
-        if (!isLoggedIn) return "登录后才能收藏歌单，点右上账号扫码登录"
+        if (!isLoggedIn) return "登录后才能收藏歌单"
         if (gid.isEmpty()) return "该歌单缺少全局 id，无法收藏"
         return when (val r = runCatchingCancellable {
             LibraryApi.collectPlaylist(client, name, gid)
@@ -396,7 +396,7 @@ class AccountController(
     }
 
     suspend fun collectAlbum(name: String, albumId: String, singerId: String): String {
-        if (!isLoggedIn) return "登录后才能收藏专辑，点右上账号扫码登录"
+        if (!isLoggedIn) return "登录后才能收藏专辑"
         return when (val r = runCatchingCancellable {
             LibraryApi.collectAlbum(client, name, albumId, singerId)
         }.getOrNull()) {

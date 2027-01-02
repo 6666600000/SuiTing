@@ -516,7 +516,7 @@ private fun QrWhiteCard(state: LoginState, gatewayMissing: Boolean) {
 }
 
 @Composable
-private fun QrImage(imageUrl: String, dimmed: Boolean) {
+internal fun QrImage(imageUrl: String, dimmed: Boolean) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, imageUrl) {
         value = withContext(Dispatchers.IO) { decodeQrImage(imageUrl) }
     }

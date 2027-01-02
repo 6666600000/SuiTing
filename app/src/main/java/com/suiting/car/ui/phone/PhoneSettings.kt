@@ -41,10 +41,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +72,7 @@ import com.suiting.car.ui.ContentRoute
 import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.EmptyState
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.EqualizerPage
 import com.suiting.car.ui.QualityMenuItems
 import com.suiting.car.ui.SEED_OPTIONS
@@ -271,6 +274,7 @@ private fun PhoneSettingsMain(
     openSub: (PhoneSettingsSub) -> Unit,
 ) {
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
     val playerState by engine.state.collectAsState()
     var autoPlay by remember { mutableStateOf(prefs.autoPlayOnStartup) }
     var keepScreen by remember { mutableStateOf(prefs.keepScreenOn) }
@@ -354,7 +358,7 @@ private fun PhoneSettingsMain(
                             Button(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = {
-                                    onNotice(batch5LoginNotice("登录"))
+                                    openLogin()
                                 },
                                 modifier = Modifier.height(
                                     Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,
@@ -444,7 +448,7 @@ private fun PhoneSettingsMain(
                 SettingsSwitchRow(
                     icon = Symbols.Material.Rounded.Filled.PlayCircle,
                     title = "启动自动播放",
-                    subtitle = "打开 App 继续上次队列",
+                    subtitle = "开：打开直接续播；关：弹窗确认后继续",
                     checked = autoPlay,
                     onCheckedChange = {
                         autoPlay = it
@@ -971,7 +975,59 @@ private fun PhoneLyricNotifyPage(
     onBack: () -> Unit,
 ) {
     val state by engine.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // 通知权限态（批5 I1）：首次播放时请求，拒绝后此处引导；
+    // 回到本页时重查（resume 计数触发重组）
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner =
+        androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver {
+                _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    val notificationGranted = remember(resumeTick) {
+        android.os.Build.VERSION.SDK_INT < 33 ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
     PhoneSettingsSubScaffold(title = "歌词与通知", onBack = onBack) {
+        if (!notificationGranted) {
+            SettingsCard(title = "通知权限") {
+                SettingsNavRow(
+                    icon = Symbols.Material.Rounded.Filled
+                        .Notifications,
+                    title = "通知权限未开启",
+                    subtitle = "锁屏与通知栏媒体卡不显示，" +
+                        "点按去系统设置开启",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    android.provider.Settings
+                                        .ACTION_APP_NOTIFICATION_SETTINGS,
+                                ).putExtra(
+                                    android.provider.Settings
+                                        .EXTRA_APP_PACKAGE,
+                                    context.packageName,
+                                ),
+                            )
+                        }.onFailure {
+                            onNotice("无法打开系统通知设置")
+                        }
+                    },
+                )
+            }
+        }
         SettingsCard(title = "车载与耳机") {
             SettingsSwitchRow(
                 icon = Symbols.Material.Rounded.Filled.Bluetooth,

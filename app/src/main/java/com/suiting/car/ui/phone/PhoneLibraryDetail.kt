@@ -66,6 +66,7 @@ import com.suiting.car.ui.EmptyState
 import com.suiting.car.ui.ErrorState
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.LocalAccount
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.SettingsCard
 import com.suiting.car.ui.SettingsNavRow
@@ -101,7 +102,7 @@ import kotlinx.coroutines.launch
  * LibraryRoutePage（guest/loading/error/syncOff/empty/content），
  * 形态按手机定稿：收藏歌单 tab 全部/自建/收藏 + 行列表 +
  * 新建居中弹窗（PhoneCenterDialog，画布弹窗手机无宿主不复用）；
- * 游客需登录明示批5，不画假登录。
+ * 游客态带登录钮直达登录页（批5）。
  */
 @Composable
 internal fun PhoneLibraryRoutePage(
@@ -155,10 +156,8 @@ private fun PhoneLibraryStateContent(
         modifier = Modifier.fillMaxSize(),
     ) { current ->
         when (current) {
-            "guest" -> EmptyState(
-                guestText,
-                subtitle = "登录页批5施工中",
-                modifier = Modifier.fillMaxSize(),
+            "guest" -> PhoneGuestState(
+                text = guestText,
                 icon = guestIcon,
             )
             "loading" -> LoadingState(
@@ -184,6 +183,45 @@ private fun PhoneLibraryStateContent(
     }
 }
 
+/**
+ * 游客态（批5，29 状态拼屏口径）：空态件 + 登录钮直达
+ * 登录页，不再只有文案标注。云盘/收藏类二级页共用。
+ */
+@Composable
+internal fun PhoneGuestState(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector =
+        Symbols.Material.Rounded.Filled.Favorite,
+) {
+    val openLogin = LocalOpenLogin.current
+    Box(Modifier.fillMaxSize()) {
+        EmptyState(
+            text,
+            subtitle = "登录后同步歌单、收藏与云盘",
+            modifier = Modifier.fillMaxSize(),
+            icon = icon,
+        )
+        Button(
+            shapes = ButtonDefaults.shapes(),
+            onClick = openLogin,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                    vertical = 24.dp,
+                )
+                .fillMaxWidth()
+                .height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
+        ) {
+            Text(
+                "登录酷狗账号",
+                style = MaterialTheme.typography.labelLarge
+                    .copy(fontWeight = FontWeight.Bold),
+            )
+        }
+    }
+}
+
 // ---------------------------------------------------------------- 收藏歌单 19
 
 @Composable
@@ -195,6 +233,7 @@ private fun PhoneCollectedPlaylistsPage(
     val account = LocalAccount.current
     val scope = rememberCoroutineScope()
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
     var tabName by rememberSaveable {
         mutableStateOf(PhoneCollectedTab.All.name)
     }
@@ -235,7 +274,7 @@ private fun PhoneCollectedPlaylistsPage(
             IconButton(
                 onClick = {
                     if (account == null || !account.isLoggedIn) {
-                        onNotice(batch5LoginNotice("新建歌单"))
+                        openLogin()
                     } else {
                         creating = true
                     }
@@ -383,7 +422,7 @@ private fun PhoneCollectedPlaylistsPage(
                 scope.launch {
                     onNotice(
                         account?.createPlaylist(name)
-                            ?: batch5LoginNotice("新建歌单"),
+                            ?: phoneAccountUnavailableNotice("新建歌单"),
                     )
                 }
             },
@@ -407,7 +446,7 @@ private fun PhoneCollectedPlaylistsPage(
                 scope.launch {
                     onNotice(
                         account?.deletePlaylist(playlist)
-                            ?: batch5LoginNotice("管理歌单"),
+                            ?: phoneAccountUnavailableNotice("管理歌单"),
                     )
                 }
             },
@@ -652,7 +691,7 @@ private fun PhoneCollectedAlbumsPage(
                 scope.launch {
                     onNotice(
                         account?.deletePlaylist(album)
-                            ?: batch5LoginNotice("管理收藏"),
+                            ?: phoneAccountUnavailableNotice("管理收藏"),
                     )
                 }
             },
@@ -854,11 +893,11 @@ private fun PhoneCloudPage(
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
 
-    LaunchedEffect(reloadKey) {
+    val isGuest = account == null || !account.isLoggedIn
+    LaunchedEffect(reloadKey, isGuest) {
         loading = true
         error = null
-        if (account == null || !account.isLoggedIn) {
-            error = batch5LoginNotice("云盘")
+        if (isGuest) {
             loading = false
             return@LaunchedEffect
         }
@@ -876,6 +915,24 @@ private fun PhoneCloudPage(
 
     val songs = result?.songs.orEmpty().map { it.song }
     val info = result?.info
+    if (isGuest) {
+        // 游客云盘：真游客态+登录钮（批5），不报假错误重试
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.padding(
+                    horizontal = Contract.PHONE_PAGE_MARGIN_DP.dp,
+                    vertical = 12.dp,
+                ),
+            ) {
+                PhonePageHeader(title = "云盘", onBack = onBack)
+            }
+            PhoneGuestState(
+                text = "登录后查看云盘",
+                icon = Symbols.Material.Rounded.Filled.Cloud,
+            )
+        }
+        return
+    }
     // 模板差异：容量副标题 + 定位/多选（Plain 头，无头图）
     PhoneSongListScaffold(
         title = "云盘",
@@ -973,6 +1030,7 @@ private fun PhoneAccountPage(
     val account = LocalAccount.current
     val scope = rememberCoroutineScope()
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
     var loggingOut by rememberSaveable { mutableStateOf(false) }
     var syncEnabled by remember {
         mutableStateOf(account?.prefs?.syncPlaylists ?: true)
@@ -1097,7 +1155,7 @@ private fun PhoneAccountPage(
                         Button(
                             shapes = ButtonDefaults.shapes(),
                             onClick = {
-                                onNotice(batch5LoginNotice("登录"))
+                                openLogin()
                             },
                             modifier = Modifier.height(
                                 Contract.PRIMARY_BUTTON_HEIGHT_DP.dp,

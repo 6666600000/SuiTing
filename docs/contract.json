@@ -142,7 +142,9 @@
     "PHONE_HERO_HEIGHT_DP": 264,
     "PHONE_TOOL_ICON_DP": 20,
     "PHONE_MULTI_BAR_HEIGHT_DP": 72,
-    "PHONE_COLLECTED_COVER_DP": 56
+    "PHONE_COLLECTED_COVER_DP": 56,
+    "PHONE_LOGIN_LOGO_DP": 72,
+    "PHONE_QR_STATE_ICON_DP": 48
   },
   "shapeLadderDp": [
     4,
@@ -796,19 +798,22 @@
     "D-P3 player cover 312 (three-cover paging batch3)",
     "D-P11 home recommended songs single-column on phone (car double-column 6 not copied: 176dp columns truncate + lose more-menu; pending user final ruling, audit 2027-01-02 D1)",
     "phone shell width<600dp, >=600dp car shell (phone landscape falls to car shell, registered)",
-    "phone batch1 startup: queue restored paused, no auto-play/confirm yet (D3 continue-play trigger undefined, pending ruling)",
     "D-P4/D-P10 batch2: feature card 368x196, playlist square cover 178 at 400 design width (2-col equal split keeps square), card play button 44, library tile min-height 96, EQ track 230",
     "D-P6/D-P8 batch2 settings: EAS/HUD rows hidden on phone, car-lyrics page renamed lyric-and-notification (bluetooth/notification switches only)",
-    "D-P7 batch2 settings: startup safety-confirm row hidden on phone, only auto-play switch (continue-play dialog trigger still pending ruling D3)",
+    "D-P7 batch5 continue-play ruling (audit D3 closed): safety-confirm row hidden on phone; cold start with last queue + auto-play ON = resume directly no dialog, auto-play OFF = centered confirm dialog (design 30 wording, dismiss = decline), decline clears queue+snapshot via engine.clearQueue, no queue = no dialog; car keeps auto-play+confirm two switches unchanged",
     "phone settings rows reuse car SettingsRow min-height 64 (design dense 57 not copied, shared component)",
     "phone dialogs centered contract-derived form width min(440, screen-32) via own Dialog host (car CanvasOverlay host absent on phone)",
     "phone discover/search tabs PrimaryTabRow official (design spec) with slide+fade transition same as car discover (audit D5 registered)",
     "D-P3 batch3 landed: three-cover pager cover312 peek24 spacing20 neighbour scale0.90, engine prev/next neighbours (shuffle/repeat consistent), phone-only pager not touching car cover gesture code",
     "D-P12 batch3 play button follows car current form: primaryContainer + MaterialShapes morph while playing, pause round (design 09 primary rounded32 not copied; pending user verdict)",
     "D-P13 batch3 mini-player horizontal swipe prev/next threshold64 (audit I3); lyric page tap lyric area returns to player, line-seek disabled on phone, offset only in settings (design 10)",
-    "phone batch4 secondary pages landed: nav stack push/pop (ContentRoute encode), bottom bar hidden on secondary pages mini-player stays, playlist/artist/album/rank/personal-fm/collected/cloud/recent/follows/account real routes, batch4 labels cleared, guest login still batch5 labeled",
+    "phone batch4 secondary pages landed: nav stack push/pop (ContentRoute encode), bottom bar hidden on secondary pages mini-player stays, playlist/artist/album/rank/personal-fm/collected/cloud/recent/follows/account real routes, batch4 labels cleared, guest entries labeled for batch5 login (cleared in batch5)",
     "D-P14 batch4 multi-select bottom action bar h72 (next/add-to-playlist/favorite/select-all, design 28, no official component); delete stays in collected-playlists menu (no delete in bar, same as car)",
     "D-P15 batch4 album/rank rows keep car N8 no-more-button rule (design 15/20 drew more-vert, car contract wins pending user ruling); album filter tool kept per design 15 (car album has none); follow write API absent so followed state is read-only label (same registered gap as car)",
-    "phone batch4 home liked tile/carousel card open detail (play button direct-play), account avatar opens account page 16"
+    "phone batch4 home liked tile/carousel card open detail (play button direct-play), account avatar opens account page 16",
+    "D-P5 batch5 login landed: SMS primary (mobile+code+60s countdown, multi-account selection) reusing car QrAuthGateway/AuthApi protocol, QR secondary four states (waiting/confirm/expired-refresh/failed-retry) reusing LoginStateMachine 0/1/2/4, guest mode real; all guest entries open login page, batch5 labels cleared",
+    "phone batch5 notification permission timing (audit I1): no cold-start request, first playback requests once (shared Shell path, car+phone same behavior registered), denied guided from phone lyric-and-notification settings row; MediaSession metadata title/artist/album/artworkUri + displayTitle lyric composition verified in PlayerEngine",
+    "phone batch5 states/dark audit: empty/loading/error-retry/sync-partial/offline states wired per page (design 29), guest states carry login button, cloud guest no fake retry; no hardcoded hex colors in ui/phone (cover overlay white + QR white card registered exceptions), dark follows system default, status-bar icons follow app theme",
+    "phone batch5 shared-path changes: AccountHub guest guidance wording neutralized (car wording removed, both ends), add-to-playlist sheet login button renamed generic, engine.clearQueue new (phone-only caller), QrImage internal for reuse; car behavior otherwise unchanged"
   ]
 }

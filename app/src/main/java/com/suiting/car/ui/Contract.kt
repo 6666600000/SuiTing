@@ -352,6 +352,14 @@ object Contract {
     /** 收藏歌单行封面 56（19 屏行列表；与歌手行头像同档）。 */
     const val PHONE_COLLECTED_COVER_DP = 56
 
+    // 手机版批5 登录（定稿 v3 13/31 屏）
+    /** 登录页品牌图标盒 72（13 屏 music_note 圆盒，与状态
+     * 图标盒 STATE_ICON_BOX 同档，偏差登记 D-P5）。 */
+    const val PHONE_LOGIN_LOGO_DP = 72
+
+    /** 扫码白卡状态图标 48（31 屏四态图标，D-P5）。 */
+    const val PHONE_QR_STATE_ICON_DP = 48
+
     /** 五目的地，顺序与设计稿一致。 */
     val DESTINATIONS = listOf("首页", "发现", "搜索", "资料库", "设置")
 }

@@ -155,6 +155,32 @@ fun SuiTingShell(
             window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+    // 通知权限时机（批5 自查 I1，共享路径双端一致）：
+    // 不冷启弹，首次真播放时请求一次；拒绝后不再反复弹，
+    // 手机设置「歌词与通知」行引导去系统设置开启。
+    var notificationRequested by rememberSaveable {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(playerState.isPlaying) {
+        if (!playerState.isPlaying || notificationRequested) {
+            return@LaunchedEffect
+        }
+        notificationRequested = true
+        val activity = context as? android.app.Activity
+            ?: return@LaunchedEffect
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                activity,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            androidx.core.app.ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                1,
+            )
+        }
+    }
     // 系统栏融入背景：状态栏/导航栏透明，图标明暗随 App 主题
     // （enableEdgeToEdge 默认按系统夜模式，与 App 内主题选择不一致时
     // 浅色界面顶着黑条白图标，多张截图实证）。
@@ -203,6 +229,9 @@ fun SuiTingShell(
                         prefs.colorSpec = next.colorSpec
                         prefs.contrastLevel = next.contrastLevel
                     },
+                    // 批5：登录网关/成功回调与车机同一出口
+                    gateway = gateway,
+                    onLoginSuccess = onLoginSuccess,
                 )
             } else {
         CarCanvas {

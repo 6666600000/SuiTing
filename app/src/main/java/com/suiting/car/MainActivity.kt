@@ -3,16 +3,11 @@
 // （auth_controller.dart 两处口径）；会话失效重放在 KgClient。
 package com.suiting.car
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.suiting.car.data.SessionStore
 import com.suiting.car.kugou.KgSession
@@ -32,7 +27,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // edge-to-edge 后 WindowInsets.safeDrawing 真实上报，Shell 画布据此避让状态栏/导航栏/dock
         enableEdgeToEdge()
-        requestNotificationPermission()
+        // 通知权限不在冷启请求（批5 自查 I1）：首次播放时
+        // 由 SuiTingShell 请求，避免与继续播放弹窗叠弹；
+        // 车机/手机双端一致（共享路径，登记 contract）。
         val engine = PlayerHub.getOrCreate(this)
         val kg = engine.kgClientRef
         val store = SessionStore(this)
@@ -70,17 +67,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < 33) return
-        if (ContextCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1,
-            )
-        }
-    }
 }
 
 /** AuthApi 到 UI 网关的适配：状态码原版语义直通（0过期/1待扫/2待确认/4成功）。 */

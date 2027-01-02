@@ -324,7 +324,7 @@ fun PlayerPane(
                                 try {
                                     val message = account
                                         ?.toggleFavorite(current)
-                                        ?: "登录后才能收藏，点右上账号扫码登录"
+                                        ?: "登录后才能收藏"
                                     // C-L06：回写前核当前曲未变，
                                     // 旧结果不串新歌心形
                                     if (engine.state.value.current

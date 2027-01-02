@@ -1641,16 +1641,17 @@ if "generation++" not in _cover5 or "deferred.isCompleted" not in _cover5:
 _store5 = code[root / "app/src/main/java/com/suiting/car/data/LibraryStore.kt"]
 if "queueSnapshotWindow" not in _store5 or "submitIo" not in _store5:
     fail.append("C-M13/L07 snapshot window/async encode regressed")
-# contentDescription=null 计数锁（D-L1）：装饰图标 46 处
+# contentDescription=null 计数锁（D-L1）：装饰图标 52 处
 # （车机 39 + 手机批3 播放/歌词播放键图标 2 + 手机批4
-# 播放全部/收藏动作/播放热门/已关注/查看全部 chevron 5，
-# 语义都在同钮文字上），新增须逐处核语义并改计数，不许悄悄扩
+# 播放全部/收藏动作/播放热门/已关注/查看全部 chevron 5 +
+# 手机批5 登录页品牌/扫码/游客/刷新/白卡状态图标 6，
+# 语义都在同钮/相邻文字上），新增须逐处核语义并改计数
 _null_desc = sum(
     len(re.findall(r"contentDescription\s*=\s*null", code[_f]))
     for _f in kt_files)
-if _null_desc != 46:
+if _null_desc != 52:
     fail.append(
-        f"contentDescription=null x{_null_desc} != registered 46 "
+        f"contentDescription=null x{_null_desc} != registered 52 "
         "(新增装饰图标须核语义改登记)")
 
 
@@ -1834,14 +1835,57 @@ for _tok in (
         fail.append(f"phone batch4 missing {_tok} (secondary wiring)")
 if "batch4Notice" in _phone_raw or "批4施工中" in _phone_raw:
     fail.append("phone batch4 label remains (must be real routes)")
-if "batch5LoginNotice" not in _phone_code:
-    fail.append("phone batch5 login label missing (guest guidance)")
 for _f in ("PhoneDetail.kt", "PhoneLibraryDetail.kt"):
     if not (_phone_dir / _f).exists():
         fail.append(f"phone batch4 {_f} missing")
 for _dev in ("D-P14", "D-P15"):
     if not any(d.startswith(_dev) for d in _phone_dev):
         fail.append(f"phoneDeviations must register {_dev} (batch4)")
+
+# 手机版批5 登录与收尾门禁：批5 标注清零、短信首选+扫码四态
+# 真接线（复用车机网关/状态机）、继续播放三分支、通知权限
+# 首次播放请求、MediaSession 元数据完整、深色无硬编码色
+if "batch5LoginNotice" in _phone_raw or "批5施工中" in _phone_raw \
+        or "登录功能批5" in _phone_raw:
+    fail.append("phone batch5 label remains (login must be real)")
+if not (_phone_dir / "PhoneLogin.kt").exists():
+    fail.append("phone batch5 PhoneLogin.kt missing")
+for _const in ("PHONE_LOGIN_LOGO_DP", "PHONE_QR_STATE_ICON_DP"):
+    if f"Contract.{_const}" not in _phone_code:
+        fail.append(f"phone batch5 constant {_const} not used in ui/phone")
+for _tok in (
+    "PhoneLoginPage(", "phoneSmsMobileValid(", "phoneSmsCodeValid(",
+    "phoneQrPhase(", "sendSmsCode(", "loginByMobile(",
+    "LoginStateMachine(", "LocalOpenLogin.current",
+    "phoneStartupDecision(", "PhoneStartupDecision.AutoPlay",
+    "PhoneStartupDecision.AskConfirm", "phoneContinuePlayText(",
+    "engine.clearQueue(", "PhoneGuestState(",
+    "ACTION_APP_NOTIFICATION_SETTINGS",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batch5 missing {_tok} (login/startup wiring)")
+if _phone_code.count("LocalOpenLogin.current") < 5:
+    fail.append("phone batch5 guest entries must open login page")
+if "Color(0x" in _phone_raw:
+    fail.append("phone hardcoded hex color (dark token leak)")
+for _dev in ("D-P5", "D-P7"):
+    if not any(d.startswith(_dev) for d in _phone_dev):
+        fail.append(f"phoneDeviations must register {_dev} (batch5)")
+# 共享路径：冷启不请求通知权限、首次播放请求、元数据完整
+_main_code = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/MainActivity.kt")
+    .read_text(), blank_strings=True)
+if "POST_NOTIFICATIONS" in _main_code:
+    fail.append("notification permission must not request at cold start")
+if "POST_NOTIFICATIONS" not in _shell_code:
+    fail.append("notification permission first-play request missing in Shell")
+_engine_code = strip_comments(
+    (root / "app/src/main/java/com/suiting/car/player/PlayerEngine.kt")
+    .read_text(), blank_strings=True)
+for _tok in ("setTitle(", "setArtist(", "setAlbumTitle(",
+             "setArtworkUri(", "setDisplayTitle(", "fun clearQueue("):
+    if _tok not in _engine_code:
+        fail.append(f"batch5 engine missing {_tok} (metadata/clear)")
 
 if fail:
     print("CONTRACT GATE FAIL:")

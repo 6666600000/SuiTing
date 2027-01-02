@@ -56,6 +56,7 @@ import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.HeroScrim
 import com.suiting.car.ui.HomeLoadResult
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.loadHomeContent
 import com.suiting.car.ui.recommendedSongsOf
 import com.suiting.car.ui.SongRow
@@ -97,8 +98,10 @@ internal fun PhoneHomePage(
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
 
-    LaunchedEffect(refreshKey) {
+    // 批5：登录/退出后首页重载（每日推荐等账号相关内容刷新）
+    LaunchedEffect(refreshKey, account.isLoggedIn) {
         if (!data.hasContent) loading = true
         val loaded = loadHomeContent(engine.kgClientRef)
         if (loaded.error != null && data.hasContent) {
@@ -238,7 +241,7 @@ internal fun PhoneHomePage(
                         onLiked = {
                             val liked = account.likedPlaylist
                             if (!account.isLoggedIn) {
-                                onNotice("登录后可用，登录页批5施工中")
+                                openLogin()
                             } else if (liked == null) {
                                 onNotice("我喜欢歌单同步中，稍后再试")
                             } else {

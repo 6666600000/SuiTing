@@ -79,6 +79,7 @@ import com.suiting.car.ui.ErrorState
 import com.suiting.car.ui.HeroScrim
 import com.suiting.car.ui.LoadingState
 import com.suiting.car.ui.LocalAccount
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.SongListKind
 import com.suiting.car.ui.SongRow
@@ -215,6 +216,7 @@ internal fun PhoneSongListScaffold(
     val listState = rememberLazyListState()
     val account = LocalAccount.current
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
 
     var sortModeName by rememberSaveable {
         mutableStateOf(SongSortMode.DefaultOrder.name)
@@ -662,11 +664,13 @@ internal fun PhoneSongListScaffold(
                 onFavorite = {
                     if (selectedSongs.isEmpty()) {
                         onNotice("先选择歌曲")
+                    } else if (account == null || !account.isLoggedIn) {
+                        // 游客收藏直达登录页（批5 定稿 07 口径）
+                        openLogin()
                     } else {
                         scope.launch {
                             onNotice(
-                                account?.favoriteSongs(selectedSongs)
-                                    ?: batch5LoginNotice("收藏"),
+                                account.favoriteSongs(selectedSongs),
                             )
                             applySelection(selection.exit())
                         }
@@ -931,6 +935,7 @@ private fun PhonePlaylistPage(
     var error by remember(route.id) { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
     val account = LocalAccount.current
+    val openLogin = LocalOpenLogin.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(route.id, reloadKey) {
@@ -990,14 +995,18 @@ private fun PhonePlaylistPage(
         extraLabel = "收藏歌单",
         extraIcon = Symbols.Material.Rounded.Filled.Favorite,
         onExtra = {
-            scope.launch {
-                onNotice(
-                    account?.collectPlaylist(
-                        merged?.title?.takeIf { it.isNotEmpty() }
-                            ?: route.title,
-                        route.id,
-                    ) ?: batch5LoginNotice("收藏歌单"),
-                )
+            if (account == null || !account.isLoggedIn) {
+                openLogin()
+            } else {
+                scope.launch {
+                    onNotice(
+                        account.collectPlaylist(
+                            merged?.title?.takeIf { it.isNotEmpty() }
+                                ?: route.title,
+                            route.id,
+                        ),
+                    )
+                }
             }
         },
         showFilter = true,
@@ -1023,6 +1032,7 @@ private fun PhoneDailyPage(
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
     val account = LocalAccount.current
+    val openLogin = LocalOpenLogin.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(reloadKey) {
@@ -1073,12 +1083,11 @@ private fun PhoneDailyPage(
         onExtra = {
             if (songs.isEmpty()) {
                 onNotice("暂无可收藏歌曲")
+            } else if (account == null || !account.isLoggedIn) {
+                openLogin()
             } else {
                 scope.launch {
-                    onNotice(
-                        account?.favoriteSongs(songs)
-                            ?: batch5LoginNotice("收藏"),
-                    )
+                    onNotice(account.favoriteSongs(songs))
                 }
             }
         },
@@ -1360,6 +1369,7 @@ private fun PhoneAlbumPage(
     var error by remember(route.id) { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable(route.id) { mutableIntStateOf(0) }
     val account = LocalAccount.current
+    val openLogin = LocalOpenLogin.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(route.id, reloadKey) {
@@ -1426,18 +1436,22 @@ private fun PhoneAlbumPage(
         extraLabel = "收藏专辑",
         extraIcon = Symbols.Material.Rounded.Filled.Favorite,
         onExtra = {
-            scope.launch {
-                onNotice(
-                    account?.collectAlbum(
-                        album?.name?.takeIf { it.isNotEmpty() }
-                            ?: route.title,
-                        route.id,
-                        album?.authorId ?: songs.firstOrNull()
-                            ?.singers
-                            ?.firstOrNull { it.id.isNotEmpty() }?.id
-                            ?: "",
-                    ) ?: batch5LoginNotice("收藏专辑"),
-                )
+            if (account == null || !account.isLoggedIn) {
+                openLogin()
+            } else {
+                scope.launch {
+                    onNotice(
+                        account.collectAlbum(
+                            album?.name?.takeIf { it.isNotEmpty() }
+                                ?: route.title,
+                            route.id,
+                            album?.authorId ?: songs.firstOrNull()
+                                ?.singers
+                                ?.firstOrNull { it.id.isNotEmpty() }?.id
+                                ?: "",
+                        ),
+                    )
+                }
             }
         },
     )
@@ -1480,6 +1494,7 @@ private fun PhoneArtistPage(
     val motion = MaterialTheme.motionScheme
     val account = LocalAccount.current
     val openRoute = LocalPhoneOpenRoute.current
+    val openLogin = LocalOpenLogin.current
     // 关注状态真数据（follow_list 同步结果）：已关注才明示；
     // 关注/取关写接口原版核心无实现、粉丝数无接口（同车机
     // registeredGaps），不做假关注钮，定稿「已关注」为真态呈现
@@ -2029,11 +2044,13 @@ private fun PhoneArtistPage(
                 onFavorite = {
                     if (selectedSongs.isEmpty()) {
                         onNotice("先选择歌曲")
+                    } else if (account == null || !account.isLoggedIn) {
+                        // 游客收藏直达登录页（批5 定稿 07 口径）
+                        openLogin()
                     } else {
                         scope.launch {
                             onNotice(
-                                account?.favoriteSongs(selectedSongs)
-                                    ?: batch5LoginNotice("收藏"),
+                                account.favoriteSongs(selectedSongs),
                             )
                             applySelection(selection.exit())
                         }

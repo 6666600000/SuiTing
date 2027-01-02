@@ -66,9 +66,12 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
  * [LocalPhoneOpenRoute] 真实跳转，批2/3 标注已清零。
  */
 
-/** 批5 登录标注文案（游客需登录入口明示，不画假登录）。 */
-internal fun batch5LoginNotice(feature: String): String =
-    "${feature}需登录，登录页批5施工中"
+/**
+ * 账号中枢未就绪兜底文案（批5）：游客入口已直达登录页，
+ * 此文案只在 LocalAccount 缺失（理论不可达）时露出，不假报成功。
+ */
+internal fun phoneAccountUnavailableNotice(feature: String): String =
+    "${feature}暂不可用，账号未就绪"
 
 /**
  * 手机二级页导航入口（批4）：PhoneShell 提供 push 实现，

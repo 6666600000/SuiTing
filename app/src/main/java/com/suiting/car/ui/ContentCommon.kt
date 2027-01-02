@@ -899,7 +899,7 @@ fun SongRow(
                                     scope.launch {
                                         onNotice(
                                             account?.toggleFavorite(song)
-                                                ?: "登录后才能收藏，点右上账号扫码登录",
+                                                ?: "登录后才能收藏",
                                         )
                                     }
                                 },

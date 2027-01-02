@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.suiting.car.data.LibraryStore
 import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.PlayerEngine
@@ -66,6 +68,8 @@ import com.suiting.car.ui.Destination
 import com.suiting.car.ui.LocalAccount
 import com.suiting.car.ui.LocalNotice
 import com.suiting.car.ui.LocalOpenLogin
+import com.suiting.car.ui.QrAuthGateway
+import com.suiting.car.ui.QrPoll
 import com.suiting.car.ui.ThemeSettings
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
@@ -119,6 +123,49 @@ internal fun miniProgressFraction(positionMs: Long, durationMs: Long): Float =
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
 
+/** 冷启继续播放决策（批5 收口自查 D3，纯函数单测三分支）。 */
+internal enum class PhoneStartupDecision {
+    /** 无上次队列：不恢复、不弹窗。 */
+    None,
+
+    /** 有队列且自动播放开：直接续播不弹窗。 */
+    AutoPlay,
+
+    /** 有队列且自动播放关：居中弹窗确认（定稿 30 屏）。 */
+    AskConfirm,
+}
+
+/**
+ * 继续播放口径（D-P7 改写）：手机删行车安全确认行后，
+ * 弹窗触发条件只由启动自动播放开关决定——开=直接续播、
+ * 关=弹窗确认（继续续播/不用了清恢复态）、无队列不弹。
+ */
+internal fun phoneStartupDecision(
+    hasQueue: Boolean,
+    autoPlayOnStartup: Boolean,
+): PhoneStartupDecision = when {
+    !hasQueue -> PhoneStartupDecision.None
+    autoPlayOnStartup -> PhoneStartupDecision.AutoPlay
+    else -> PhoneStartupDecision.AskConfirm
+}
+
+/** 位置格式化 m:ss（继续播放弹窗文案，纯函数单测）。 */
+internal fun phoneFormatPosition(positionMs: Long): String {
+    val totalSec = (positionMs.coerceAtLeast(0L) / 1_000L).toInt()
+    return "%d:%02d".format(totalSec / 60, totalSec % 60)
+}
+
+/** 继续播放弹窗正文（定稿 30 屏文案，纯函数单测）。 */
+internal fun phoneContinuePlayText(
+    songName: String,
+    singer: String,
+    positionMs: Long,
+): String {
+    val who = if (singer.isEmpty()) songName else "$songName · $singer"
+    return "上次听到「$who」，要从 " +
+        "${phoneFormatPosition(positionMs)} 继续吗？"
+}
+
 @Composable
 fun PhoneShell(
     engine: PlayerEngine,
@@ -126,14 +173,20 @@ fun PhoneShell(
     prefs: PlayerPrefs,
     theme: ThemeSettings,
     onThemeChange: (ThemeSettings) -> Unit,
+    gateway: QrAuthGateway?,
+    onLoginSuccess: (QrPoll) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var destinationName by rememberSaveable {
         mutableStateOf(Destination.Home.name)
     }
     val destination = Destination.entries
         .firstOrNull { it.name == destinationName } ?: Destination.Home
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    // 批5 登录页（13 短信首选/31 扫码次要）：全屏覆盖，
+    // 底栏/迷你条隐藏（定稿 13 无底栏），返回回原页
+    var showLogin by rememberSaveable { mutableStateOf(false) }
     // 批4 二级页导航栈：ContentRoute 编码串 rememberSaveable
     // （同车机 S-16 口径），push/pop 纯函数在 PhoneCommon
     var routeStack by rememberSaveable {
@@ -149,40 +202,74 @@ fun PhoneShell(
         snackbarHostState.showSnackbar(message)
         if (notice == message) notice = null
     }
-    // 冷启恢复上次队列（暂停态，不自动出声）：继续播放弹窗触发
-    // 条件未定义（自查 D3：D-P7 与 30 屏矛盾待用户终裁），批1
-    // 只恢复队列到迷你条，自动播放/确认弹窗批5 登录收尾时定。
+    // 冷启继续播放（批5 收口自查 D3，D-P7 改写口径）：
+    // 自动播放开=直接续播不弹窗；关=恢复队列暂停态 +
+    // 居中弹窗确认（定稿 30），不用了清恢复态；无队列不弹。
     var startupHandled by rememberSaveable { mutableStateOf(false) }
+    var startupConfirmSong by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+    var startupConfirmSinger by rememberSaveable { mutableStateOf("") }
+    var startupConfirmPositionMs by rememberSaveable {
+        mutableStateOf(0L)
+    }
     LaunchedEffect(Unit) {
         if (startupHandled) return@LaunchedEffect
         startupHandled = true
         if (engine.state.value.queue.isNotEmpty()) return@LaunchedEffect
         val snapshot = LibraryStore(context).loadQueue()
-            ?: return@LaunchedEffect
-        engine.loadQueue(
-            snapshot.songs,
-            snapshot.currentIndex,
-            snapshot.positionMs,
-            startPlaying = false,
-        )
+        when (
+            phoneStartupDecision(
+                hasQueue = snapshot != null &&
+                    snapshot.songs.isNotEmpty(),
+                autoPlayOnStartup = prefs.autoPlayOnStartup,
+            )
+        ) {
+            PhoneStartupDecision.None -> Unit
+            PhoneStartupDecision.AutoPlay -> engine.loadQueue(
+                snapshot!!.songs,
+                snapshot.currentIndex,
+                snapshot.positionMs,
+                startPlaying = true,
+            )
+            PhoneStartupDecision.AskConfirm -> {
+                engine.loadQueue(
+                    snapshot!!.songs,
+                    snapshot.currentIndex,
+                    snapshot.positionMs,
+                    startPlaying = false,
+                )
+                val song = snapshot.songs
+                    .getOrNull(snapshot.currentIndex)
+                startupConfirmSong = song?.name ?: "上次歌曲"
+                startupConfirmSinger = song?.singer ?: ""
+                startupConfirmPositionMs = snapshot.positionMs
+            }
+        }
     }
     LaunchedEffect(account.isLoggedIn) {
         if (account.isLoggedIn && account.playlists.isEmpty()) {
             account.refreshAll()
         }
     }
-    // 返回键优先级：播放页 > 二级页栈 > 系统默认（退出）
-    BackHandler(enabled = showPlayer) { showPlayer = false }
-    BackHandler(enabled = !showPlayer && routeStack.isNotEmpty()) {
+    // 返回键优先级：登录页 > 播放页 > 二级页栈 > 系统默认（退出）
+    BackHandler(enabled = showLogin) { showLogin = false }
+    BackHandler(enabled = !showLogin && showPlayer) {
+        showPlayer = false
+    }
+    BackHandler(
+        enabled = !showLogin && !showPlayer &&
+            routeStack.isNotEmpty(),
+    ) {
         routeStack = phoneRoutePop(routeStack)
     }
 
     CompositionLocalProvider(
         LocalAccount provides account,
         LocalNotice provides { notice = it },
-        // 登录页批5 落地：加入歌单等游客入口点按明示批次，
-        // 不画假跳转（漏挂 Provider 会当场崩，批3 补齐）
-        LocalOpenLogin provides { notice = "登录功能批5落地" },
+        // 批5：游客入口直达登录页（定稿 07 口径），
+        // 漏挂 Provider 会当场崩（批3 补齐）
+        LocalOpenLogin provides { showLogin = true },
         LocalPhoneOpenRoute provides { route ->
             routeStack = phoneRoutePush(routeStack, route)
         },
@@ -192,7 +279,31 @@ fun PhoneShell(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface),
         ) {
-            if (showPlayer && playerState.current != null) {
+            if (showLogin) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding(),
+                ) {
+                    PhoneLoginPage(
+                        gateway = gateway,
+                        onBack = { showLogin = false },
+                        onGuestSkip = {
+                            showLogin = false
+                            notice = "游客模式，先听歌"
+                        },
+                        onLoginSuccess = { poll ->
+                            onLoginSuccess(poll)
+                            showLogin = false
+                            notice = "登录成功" +
+                                (poll.nickname?.let { "，$it" } ?: "")
+                            // 登录后全页刷新：账号中枢拉全量，
+                            // 首页按 isLoggedIn 键重载（批5）
+                            scope.launch { account.refreshAll() }
+                        },
+                    )
+                }
+            } else if (showPlayer && playerState.current != null) {
                 PhonePlayerPage(
                     engine = engine,
                     state = playerState,
@@ -370,6 +481,36 @@ fun PhoneShell(
                     }
                     }
                 }
+            }
+            startupConfirmSong?.let { songName ->
+                PhoneCenterDialog(
+                    title = "继续播放？",
+                    // 遮罩/返回关闭=不用了（清恢复态），与点
+                    // 「不用了」同口径，登记 D-P7
+                    onDismiss = {
+                        startupConfirmSong = null
+                        engine.clearQueue()
+                    },
+                    dismissLabel = "不用了",
+                    confirmLabel = "继续播放",
+                    onConfirm = {
+                        startupConfirmSong = null
+                        engine.play()
+                    },
+                    content = {
+                        Text(
+                            phoneContinuePlayText(
+                                songName,
+                                startupConfirmSinger,
+                                startupConfirmPositionMs,
+                            ),
+                            style = MaterialTheme.typography
+                                .bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                        )
+                    },
+                )
             }
             SnackbarHost(
                 hostState = snackbarHostState,

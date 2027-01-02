@@ -525,6 +525,38 @@ class PlayerEngine(
         saveQueueSnapshot()
     }
 
+    /**
+     * 清空队列与恢复态（手机继续播放弹窗「不用了」，
+     * 批5）：停播、清 MediaItem、状态回无队列、删队列快照
+     * （下次冷启不再恢复/弹窗）。车机无此入口，行为不变。
+     */
+    fun clearQueue() {
+        player.stop()
+        player.clearMediaItems()
+        consecutiveErrors = 0
+        playingSinceMs = 0L
+        lastMetadataKey = null
+        _state.update {
+            it.copy(
+                queue = emptyList(),
+                queueEntryIds = emptyList(),
+                currentIndex = -1,
+                previousIndex = -1,
+                nextIndex = -1,
+                isPlaying = false,
+                isBuffering = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                actualQuality = null,
+                lyricLines = emptyList(),
+                lyricStatus = LyricStatus.Idle,
+                lyricError = null,
+                error = null,
+            )
+        }
+        libraryStore.saveQueue(emptyList(), -1, 0L)
+    }
+
     fun togglePlay() {
         if (player.mediaItemCount == 0) return
         // 以 playWhenReady 判意向：buffering 中按暂停真能停

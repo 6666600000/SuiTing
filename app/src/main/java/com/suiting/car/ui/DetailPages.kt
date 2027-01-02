@@ -188,7 +188,7 @@ private fun PlaylistDetailPage(
                     account?.collectPlaylist(
                         merged?.title?.takeIf { it.isNotEmpty() } ?: route.title,
                         route.id,
-                    ) ?: "登录后才能收藏歌单，点右上账号扫码登录",
+                    ) ?: "登录后才能收藏歌单",
                 )
             }
         },
@@ -627,7 +627,7 @@ private fun AlbumPage(
                         route.id,
                         album?.authorId ?: songs.firstOrNull()
                             ?.singers?.firstOrNull { it.id.isNotEmpty() }?.id ?: "",
-                    ) ?: "登录后才能收藏专辑，点右上账号扫码登录",
+                    ) ?: "登录后才能收藏专辑",
                 )
             }
         },
@@ -1413,7 +1413,7 @@ private fun ArtistPage(
                             scope.launch {
                                 onNotice(
                                     account?.favoriteSongs(selectedSongs)
-                                        ?: "登录后才能收藏，点右上账号扫码登录",
+                                        ?: "登录后才能收藏",
                                 )
                                 applySelection(selection.exit())
                             }

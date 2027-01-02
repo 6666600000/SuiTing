@@ -73,6 +73,7 @@ import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.EqualizerSheet
 import com.suiting.car.ui.KeyHapticAction
 import com.suiting.car.ui.LocalAccount
+import com.suiting.car.ui.LocalOpenLogin
 import com.suiting.car.ui.ModeButton
 import com.suiting.car.ui.QualityMenuItems
 import com.suiting.car.ui.QueueSheet
@@ -156,6 +157,7 @@ internal fun PhonePlayerPage(
     }
 
     val account = LocalAccount.current
+    val openLogin = LocalOpenLogin.current
     val scope = rememberCoroutineScope()
     var isFavorite by remember(song.hash) { mutableStateOf(false) }
     var favoriteBusy by remember { mutableStateOf(false) }
@@ -398,14 +400,17 @@ internal fun PhonePlayerPage(
                 FilledTonalIconButton(
                     shapes = IconButtonDefaults.shapes(),
                     onClick = {
-                        if (!favoriteBusy) {
+                        if (account == null || !account.isLoggedIn) {
+                            // 游客收藏直达登录页（批5）
+                            openLogin()
+                        } else if (!favoriteBusy) {
                             keyHaptic(KeyHapticAction.Favorite)
                             favoriteBusy = true
                             scope.launch {
                                 try {
                                     val message = account
                                         ?.toggleFavorite(song)
-                                        ?: "登录后才能收藏，点右上账号扫码登录"
+                                        ?: "登录后才能收藏"
                                     // 回写前核当前曲未变，
                                     // 旧结果不串新歌心形（同车机）
                                     if (engine.state.value.current

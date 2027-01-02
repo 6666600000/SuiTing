@@ -153,7 +153,7 @@ fun AddToPlaylistSheet(
                         },
                         modifier = Modifier.height(Contract.PRIMARY_BUTTON_HEIGHT_DP.dp),
                     ) {
-                        Text("扫码登录", style = MaterialTheme.typography.labelLarge)
+                        Text("登录", style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 creating -> {
