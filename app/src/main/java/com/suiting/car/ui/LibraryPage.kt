@@ -102,6 +102,16 @@ fun LibraryPage(
             account.refreshAll()
         }
     }
+    // 我喜欢磁贴预览封面取曲目封面：歌单本身 coverUrl 常为空，
+    // 只用它磁贴只剩 +N（2027-01-02 实机）。进资料库确保曲目
+    // 缓存加载（已有缓存 ensure 直接返回，不重复请求）。
+    LaunchedEffect(account?.isLoggedIn, account?.likedPlaylist?.id) {
+        if (account != null && account.isLoggedIn &&
+            account.likedPlaylist != null
+        ) {
+            account.ensureLikedSongs()
+        }
+    }
 
     fun guestGate(feature: String) {
         // 游客磁贴直达登录（自查 C 段，不只弹提示）
@@ -172,6 +182,12 @@ fun LibraryPage(
         // ptile 磁贴 2 列×2（批2 H3）：我喜欢/收藏歌单/收藏专辑/最近播放
         val groups = account?.groups
         val liked = groups?.liked
+        val likedCovers = account?.likedSongs.orEmpty()
+            .map { it.image }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(3)
+            .ifEmpty { listOfNotNull(liked?.coverUrl) }
         val createdCount = groups?.created?.size ?: 0
         val collectedCount = groups?.collectedPlaylists?.size ?: 0
         val albumCount = groups?.collectedAlbums?.size ?: 0
@@ -185,9 +201,9 @@ fun LibraryPage(
                 },
                 icon = Symbols.Material.Rounded.Filled.Favorite,
                 shape = QuickShape.C,
-                previewCovers = listOfNotNull(liked?.coverUrl),
+                previewCovers = likedCovers,
                 previewExtra = liked?.songCount?.let {
-                    (it - 1).coerceAtLeast(0)
+                    (it - likedCovers.size).coerceAtLeast(0)
                 },
                 onClick = {
                     if (account == null || !account.isLoggedIn) {

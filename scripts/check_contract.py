@@ -1645,6 +1645,13 @@ for _tok in ("padding(bottom = Contract.PANE_GAP_DP.dp)",
         fail.append(f"多选搜索栏间距未内含 {_tok}（节点移除间距瞬消列表顿跳）")
 
 
+# 我喜欢磁贴预览封面必须取曲目封面（歌单 coverUrl 常为空，
+# 只用它磁贴只剩 +N，2027-01-02 实机）
+_lib_ms = _src("LibraryPage.kt")
+if "likedCovers" not in _lib_ms or "ensureLikedSongs()" not in _lib_ms:
+    fail.append("我喜欢磁贴未取曲目封面 likedCovers/ensureLikedSongs")
+
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
