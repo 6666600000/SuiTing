@@ -810,15 +810,22 @@ internal fun coverPagerDecision(
 }
 
 /**
- * 封面拖拽累积（0.7.34 定版公式抽纯函数，单测模拟拖拽位移
- * 序列断言 offset 逐帧变化）：dragX 累加 dragAmount 并钳
- * ±一页，无阻力衰减、无 slop 补偿——定版手感原样。
+ * 封面拖拽阻力（B15 纯函数）：无下一首/上一首方向整页拖出
+ * 空白改为衰减跟手（0.35），有邻位方向直跟并钳一页。
  */
-internal fun coverPagerDragAccumulate(
-    dragXPx: Float,
-    dragAmountPx: Float,
+internal fun coverPagerDragOffset(
+    rawPx: Float,
     pagePx: Float,
-): Float = (dragXPx + dragAmountPx).coerceIn(-pagePx, pagePx)
+    hasNext: Boolean,
+    hasPrevious: Boolean,
+): Float {
+    val damped = when {
+        rawPx < 0f && !hasNext -> rawPx * 0.35f
+        rawPx > 0f && !hasPrevious -> rawPx * 0.35f
+        else -> rawPx
+    }
+    return damped.coerceIn(-pagePx, pagePx)
+}
 
 /** 落位同帧轮转三封面：与 offset 归零同帧，画面像素不变防闪。 */
 internal fun coverPagerRotate(
@@ -831,6 +838,21 @@ internal fun coverPagerRotate(
     1 -> Triple(urls.second, urls.third, fillNext)
     -1 -> Triple(fillPrevious, urls.first, urls.second)
     else -> urls
+}
+
+/**
+ * 落位完成判定（纯函数单测）：弹簧越过目标页即完成同帧轮转，
+ * 不等弹簧收尾——旧版钳制过冲段画面冻结约 0.31s（批3引入，
+ * slowSpatial 仿真量测）即用户报「卡住」；回弹近零完成。
+ */
+internal fun coverPagerSettleDone(
+    valuePx: Float,
+    targetPx: Float,
+    epsilonPx: Float,
+): Boolean = when {
+    targetPx < 0f -> valuePx <= targetPx + epsilonPx
+    targetPx > 0f -> valuePx >= targetPx - epsilonPx
+    else -> kotlin.math.abs(valuePx) <= epsilonPx
 }
 
 /**
@@ -882,10 +904,7 @@ private fun CoverWithSwipe(
     onSwipeNext: () -> Boolean,
     onSwipePrevious: () -> Boolean,
 ) {
-    // 0.7.34 定版：Animatable 承载 offset，拖拽 snapTo、
-    // 落位 animateTo slowSpatial；0.7.37 改 mutableFloatState
-    // 直写后动画逐版消失（深查报告 2027-01-02），恢复定版。
-    val offsetX = remember { Animatable(0f) }
+    var offsetPx by remember { mutableFloatStateOf(0f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     val velocityTracker = remember { VelocityTracker() }
     val scope = rememberCoroutineScope()
@@ -910,8 +929,11 @@ private fun CoverWithSwipe(
     var coverGuard by remember {
         mutableStateOf<CoverPagerGuard?>(null)
     }
-    // 落位中再拖：onDragStart 的 snapTo 直接取消落位动画
-    // （Animatable 定版接管机制，不另设 Job 取消层）
+    var settling by remember { mutableStateOf(false) }
+    // B15：落位动画可被新拖拽抓取接管（旧版 settling 期间吞手势）
+    var settleJob by remember {
+        mutableStateOf<kotlinx.coroutines.Job?>(null)
+    }
     val displayUrlsState = rememberUpdatedState(
         coverPagerEffectiveUrls(
             coverGuard,
@@ -951,23 +973,24 @@ private fun CoverWithSwipe(
         contentAlignment = Alignment.Center,
         modifier = Modifier.pointerInput(hasSong) {
             if (!hasSong) return@pointerInput
-            // 0.7.34 定版手势逐字恢复：detectHorizontalDragGestures
-            // + dragX 累积钳一页 + scope.launch snapTo 跟手；
-            // 松手 slowSpatial 落位后同帧轮转+归零+切歌。
-            // 只保留守卫/邻位真相必要件：entryId 守卫、fill
-            // 封面、hasNext/hasPrevious 最新值、切歌返回值。
+            // 恢复 0.7.34 已验证手势路径（自定义 slop 手势实机
+            // 无跟手动画）：detectHorizontalDragGestures +
+            // 首帧补 slop 位移，封面与手指基本 1:1
+            var slopCompensated = false
             detectHorizontalDragGestures(
                 onDragStart = {
+                    settleJob?.cancel()
+                    settling = false
                     dragStartEntryId = entryIdNow
-                    dragX = offsetX.value
+                    dragX = offsetPx
+                    slopCompensated = false
                     velocityTracker.resetTracking()
-                    scope.launch { offsetX.snapTo(dragX) }
                 },
                 onDragEnd = {
                     val velocity =
                         velocityTracker.calculateVelocity().x
                     val decision = coverPagerDecision(
-                        dragX / densityNow.density,
+                        offsetPx / densityNow.density,
                         velocity / densityNow.density,
                     )
                     val trackChangedMidDrag =
@@ -979,50 +1002,101 @@ private fun CoverWithSwipe(
                         else -> 0f
                     }
                     dragX = 0f
-                    scope.launch {
-                        offsetX.animateTo(
-                            targetValue = target,
-                            animationSpec = motion.slowSpatialSpec(),
-                            initialVelocity = velocity,
-                        )
-                        if (target != 0f &&
-                            entryIdNow == dragStartEntryId
-                        ) {
-                            coverGuard = CoverPagerGuard(
-                                rotated = coverPagerRotate(
-                                    displayUrlsState.value, decision,
-                                    fillNext = fillNextNow,
-                                    fillPrevious = fillPreviousNow,
-                                ),
-                                staleEntryId = entryIdNow,
-                            )
-                            offsetX.snapTo(0f)
-                            val moved = if (decision == 1) {
-                                swipeNext()
-                            } else {
-                                swipePrevious()
+                    settling = true
+                    settleJob = scope.launch {
+                        try {
+                            val anim = Animatable(offsetPx)
+                            val epsilon = pagePxNow * 0.01f
+                            var crossed = false
+                            // 越过目标页即停同帧轮转：不等弹簧收尾，
+                            // 无钳制冻结段（批3卡住根因）
+                            try {
+                                anim.animateTo(
+                                    targetValue = target,
+                                    animationSpec =
+                                        motion.slowSpatialSpec(),
+                                    initialVelocity = velocity.coerceIn(
+                                        -pagePxNow * 2.5f,
+                                        pagePxNow * 2.5f,
+                                    ),
+                                ) {
+                                    offsetPx = value
+                                    if (coverPagerSettleDone(
+                                            value, target, epsilon,
+                                        )
+                                    ) {
+                                        crossed = true
+                                        offsetPx = target
+                                        settleJob?.cancel()
+                                    }
+                                }
+                            } catch (e: kotlinx.coroutines
+                                .CancellationException
+                            ) {
+                                // 抓取接管取消：不轮转不切歌；
+                                // 越页自停：继续同帧轮转
+                                if (!crossed) throw e
                             }
-                            if (!moved) coverGuard = null
+                            if (target != 0f &&
+                                entryIdNow == dragStartEntryId
+                            ) {
+                                coverGuard = CoverPagerGuard(
+                                    rotated = coverPagerRotate(
+                                        displayUrlsState.value, decision,
+                                        fillNext = fillNextNow,
+                                        fillPrevious = fillPreviousNow,
+                                    ),
+                                    staleEntryId = entryIdNow,
+                                )
+                                offsetPx = 0f
+                                val moved = if (decision == 1) {
+                                    swipeNext()
+                                } else {
+                                    swipePrevious()
+                                }
+                                if (!moved) coverGuard = null
+                            } else {
+                                offsetPx = 0f
+                            }
+                        } finally {
+                            settling = false
                         }
-                        }
+                    }
                 },
                 onDragCancel = {
                     dragX = 0f
-                    scope.launch {
-                        offsetX.animateTo(
-                            targetValue = 0f,
-                            animationSpec = motion.slowSpatialSpec(),
-                        )
+                    settling = true
+                    settleJob = scope.launch {
+                        try {
+                            Animatable(offsetPx).animateTo(
+                                targetValue = 0f,
+                                animationSpec = motion.slowSpatialSpec(),
+                            ) { offsetPx = value }
+                        } finally {
+                            settling = false
+                        }
                     }
                 },
             ) { change, dragAmount ->
                 velocityTracker.addPosition(
                     change.uptimeMillis, change.position,
                 )
-                dragX = coverPagerDragAccumulate(
-                    dragX, dragAmount, pagePxNow,
+                if (!slopCompensated) {
+                    slopCompensated = true
+                    dragX += if (dragAmount < 0f) {
+                        -viewConfiguration.touchSlop
+                    } else {
+                        viewConfiguration.touchSlop
+                    }
+                }
+                dragX += dragAmount
+                offsetPx = coverPagerDragOffset(
+                    rawPx = dragX,
+                    pagePx = pagePxNow,
+                    hasNext = hasNextNow,
+                    hasPrevious = hasPreviousNow,
                 )
-                scope.launch { offsetX.snapTo(dragX) }
+                change.consume()
             }
         },
     ) {
@@ -1042,8 +1116,20 @@ private fun CoverWithSwipe(
                     // 框内裁切，滑动时露出上一首/下一首封面。
                     arts.forEachIndexed { index, art ->
                         val page = index - 1
+                        // offset 必须在 background/clip 之前：顺序反了
+                        // 灰底/裁切画在未偏移的中心位，下一首灰底
+                        // 盖住当前封面（实机整块灰空白根因）
                         Box(
                             Modifier
+                                // offset lambda 布局阶段读 offsetPx
+                                // （0.7.34 已验证渲染路径）
+                                .offset {
+                                    IntOffset(
+                                        (page * pagePx + offsetPx)
+                                            .toInt(),
+                                        0,
+                                    )
+                                }
                                 .size(Contract.COVER_SIZE_DP.dp)
                                 .background(
                                     MaterialTheme.colorScheme
@@ -1053,22 +1139,7 @@ private fun CoverWithSwipe(
                                     RoundedCornerShape(
                                         Contract.COVER_CORNER_DP.dp,
                                     ),
-                                )
-                                // 0.7.34 定版槽位渲染逐字恢复：
-                                // offset lambda 读 offsetX.value，
-                                // 槽位 dp 经 coverPagerSlotDp
-                                .offset {
-                                    IntOffset(
-                                        coverPagerSlotDp(
-                                            page,
-                                            offsetX.value /
-                                                density.density,
-                                            (Contract.COVER_SIZE_DP + 16)
-                                                .toFloat(),
-                                        ).dp.roundToPx(),
-                                        0,
-                                    )
-                                },
+                                ),
                         ) {
                             val coverBitmap = art.bitmap
                             if (coverBitmap != null) {

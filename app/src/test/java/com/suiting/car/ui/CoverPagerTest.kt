@@ -36,51 +36,16 @@ class CoverPagerTest {
     }
 
     @Test
-    fun dragSequenceMovesOffsetEveryFrame() {
-        // 模拟定版拖拽位移序列（pagePx=672：336dp×density2）：
-        // 每帧 dragAmount 累积进 dragX，offset 必须逐帧变化，
-        // 槽位随之逐帧移动——动画消失回归防线（2027-01-02 深查）
-        val pagePx = 672f
-        val dragAmounts = listOf(-18f, -24f, -30f, -36f, -42f, -48f)
-        var dragX = 0f
-        val offsets = dragAmounts.map { amount ->
-            dragX = coverPagerDragAccumulate(dragX, amount, pagePx)
-            dragX
-        }
-        assertEquals(
-            listOf(-18f, -42f, -72f, -108f, -150f, -198f), offsets,
-        )
-        // 每帧 offset 严格变化（无冻结帧）
-        assertEquals(offsets.size, offsets.distinct().size)
-        // 中心槽位 dp 随 offset 逐帧左移、下一首槽位同步左移
-        val centerSlots = offsets.map {
-            coverPagerSlotDp(0, it / 2f, 336f)
-        }
-        assertEquals(
-            listOf(-9f, -21f, -36f, -54f, -75f, -99f), centerSlots,
-        )
-        val nextSlots = offsets.map {
-            coverPagerSlotDp(1, it / 2f, 336f)
-        }
-        assertEquals(336f - 99f, nextSlots.last(), 0.01f)
-        // 累积钳 ±一页：超拖不越页
-        assertEquals(
-            -pagePx,
-            coverPagerDragAccumulate(-pagePx, -100f, pagePx),
-            0.01f,
-        )
-        assertEquals(
-            pagePx,
-            coverPagerDragAccumulate(pagePx, 100f, pagePx),
-            0.01f,
-        )
-        // 反向拖回：offset 逐帧回升
-        var back = offsets.last()
-        val backOffsets = listOf(30f, 30f, 30f).map { amount ->
-            back = coverPagerDragAccumulate(back, amount, pagePx)
-            back
-        }
-        assertEquals(listOf(-168f, -138f, -108f), backOffsets)
+    fun settleDoneOnCrossingNotSpringTail() {
+        // 越过目标页即完成（旧钳制冻结约0.31s回归防线）
+        assertEquals(true, coverPagerSettleDone(-333f, -336f, 3.36f))
+        assertEquals(true, coverPagerSettleDone(-340f, -336f, 3.36f))
+        assertEquals(false, coverPagerSettleDone(-300f, -336f, 3.36f))
+        assertEquals(true, coverPagerSettleDone(333f, 336f, 3.36f))
+        assertEquals(false, coverPagerSettleDone(300f, 336f, 3.36f))
+        // 回弹近零完成，未近零不完成
+        assertEquals(true, coverPagerSettleDone(2f, 0f, 3.36f))
+        assertEquals(false, coverPagerSettleDone(50f, 0f, 3.36f))
     }
 
     @Test
