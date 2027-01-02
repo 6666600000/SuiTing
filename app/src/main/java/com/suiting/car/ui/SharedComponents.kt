@@ -114,6 +114,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.suiting.car.kugou.api.AudioQuality
+import kotlinx.coroutines.delay
 
 // ---------------------------------------------------------------- pane
 
@@ -252,7 +253,7 @@ internal class BlobCircleShape(
 
 /**
  * 播放键持续形变（用户 2027-01-02 选 A，偏差登记）：官方
- * MaterialShapes 序列 Circle→Cookie9Sided→Square→Flower→Circle
+ * MaterialShapes 序列 9 形 Circle→Cookie9Sided→Square→Flower→Clover4Leaf→PuffyDiamond→Cookie4Sided→Sunny→Gem→Circle，每段 slowSpatial + 停留 900ms（2027-01-02 用户：太快形状太少）
  * 经 graphics-shapes Morph 逐段插值，播放中每段 slowSpatialSpec
  * 弹簧循环；暂停回 Circle 静止；减少动效恒 Circle。
  * MaterialShapes 为归一化 0..1，toPath 后按绘制尺寸缩放。
@@ -285,12 +286,19 @@ internal fun rememberPlayButtonShape(
     reducedMotion: Boolean,
 ): Shape {
     val morphs = remember {
-        listOf(
-            Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided),
-            Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Square),
-            Morph(MaterialShapes.Square, MaterialShapes.Flower),
-            Morph(MaterialShapes.Flower, MaterialShapes.Circle),
+        val shapes = listOf(
+            MaterialShapes.Circle,
+            MaterialShapes.Cookie9Sided,
+            MaterialShapes.Square,
+            MaterialShapes.Flower,
+            MaterialShapes.Clover4Leaf,
+            MaterialShapes.PuffyDiamond,
+            MaterialShapes.Cookie4Sided,
+            MaterialShapes.Sunny,
+            MaterialShapes.Gem,
         )
+        shapes.zipWithNext { a, b -> Morph(a, b) } +
+            Morph(shapes.last(), shapes.first())
     }
     val progress = remember { Animatable(0f) }
     val settleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -301,6 +309,7 @@ internal fun rememberPlayButtonShape(
                 val next = (progress.value.toInt() + 1).toFloat()
                 progress.animateTo(next, segmentSpec)
                 if (next >= morphs.size.toFloat()) progress.snapTo(0f)
+                delay(900)
             }
         } else if (progress.value != 0f) {
             progress.animateTo(0f, settleSpec)

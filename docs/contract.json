@@ -138,7 +138,7 @@
     "html color swatches/CSS vars are approximations only, seed algorithm output is authoritative (裁决C10)",
     "html motion is CSS approximation, Compose MotionScheme.expressive() is authoritative (html偏差合并)",
     "VIP badge A short tertiary tonal (user 2027-01-02): tertiaryContainer/onTertiaryContainer, badge type only, expiry in subtitle; v15 grey outline chip superseded",
-    "play button continuous MaterialShapes morph loop while playing (user 2027-01-02 option A): Circle-Cookie9Sided-Square-Flower, paused static Circle, reduced-motion static"
+    "play button continuous MaterialShapes morph loop while playing (user 2027-01-02 option A): 9-shape Circle-Cookie9Sided-Square-Flower-Clover4Leaf-PuffyDiamond-Cookie4Sided-Sunny-Gem, dwell 900ms/segment slow (user: too fast too few), paused static Circle, reduced-motion static"
   ],
   "motion": {
     "scheme": "expressive",
@@ -695,7 +695,7 @@
   "batch4BRegistrations": {
     "source": "批4包B登记 2027-01-01：播放器/歌词/启动清项形态登记，门禁 check_contract.py 批4B段核登记+代码 token；改形态须同步改登记",
     "M1_iconFill": "图标未选描边选中实心：rail五项 Destination iconOutlined(FILL=0普通getter)/iconFilled(.Filled FILL=1) Crossfade fastEffects；toolbtn/菜单行 unselectedIcon 参数（SelectAll三处/音质四行/排序六行/字号/调色板可达处传参），收藏/翻译/ModeButton/ToolTile 同口径；库 symbols-material-vectors-rounded 2.2.0 官方文档 ordinary getters unfilled、.Filled filled，Rounded包无.Outlined段",
-    "M3_playMorph": "播放键80 primaryContainer/onPrimaryContainer FilledTonalButton，shape=rememberPlayButtonShape MaterialShapes序列morph Circle→Cookie9Sided→Square→Flower→Circle 播放中每段slowSpatialSpec弹簧循环持续形变（用户2027-01-02选A偏差登记），暂停回Circle静止，减少动效恒Circle，图标 PlayArrow/Pause Crossfade fastEffects，图标40",
+    "M3_playMorph": "播放键80 primaryContainer/onPrimaryContainer FilledTonalButton，shape=rememberPlayButtonShape MaterialShapes序列morph 9形 Circle→Cookie9Sided→Square→Flower→Clover4Leaf→PuffyDiamond→Cookie4Sided→Sunny→Gem→Circle 播放中每段slowSpatialSpec弹簧+停留900ms放慢循环持续形变（用户2027-01-02选A后追加太快形状太少），暂停回Circle静止，减少动效恒Circle，图标 PlayArrow/Pause Crossfade fastEffects，图标40",
     "M20_N11_lyric": "歌词行距恒6dp(LYRIC_LINE_GAP_DP spacedBy，行内无vertical padding叠加，行高min48居中)；翻译钮恒tonal secondaryContainer不切primaryContainer，选中靠实心图标+selected语义；翻译/音译副行15sp只当前行；远行单层alpha(文字恒onSurface，alpha当前1/邻0.75/远0.5 slowEffects)；偏移首钮固定文案-0.5s，当前偏移固定宽96dp文本，步进500ms",
     "O3_selectedSemantics": "选中语义全覆盖：ModeButton48 toggleable Role.Switch value=selected读屏报开关态，ToolTile高64/ToolButton高48/CanvasMenuItem行高48/TonalLargeIconButton56 semantics selected随状态上报，ToolTile打开态(队列/音质菜单/音效抽屉)容器secondaryContainer+实心图标，rail selectable Role.Tab恒一项选中",
     "A8_statusIconAnim": "状态图标动画：八处 Crossfade fastEffectsSpec(rail/收藏/播放暂停/mode/toolTile/toolButton/菜单行/翻译)，tint animateColorAsState fastEffects，ModeButton圆点4dp AnimatedVisibility scaleIn/Out fastSpatial+fade fastEffects",
