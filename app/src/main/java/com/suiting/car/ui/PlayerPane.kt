@@ -53,7 +53,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,6 +113,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -243,6 +244,10 @@ fun PlayerPane(
                     .getOrNull(prevIdx)?.cover().orEmpty(),
                 nextCoverUrl = state.queue
                     .getOrNull(nextIdx)?.cover().orEmpty(),
+                fillPreviousCoverUrl = state.queue
+                    .getOrNull(prevIdx - 1)?.cover().orEmpty(),
+                fillNextCoverUrl = state.queue
+                    .getOrNull(nextIdx + 1)?.cover().orEmpty(),
                 centerEntryId = state.queueEntryIds
                     .getOrNull(state.currentIndex),
                 // C-M05：预加载扩到 ±2，连滑不冷下载
@@ -827,10 +832,28 @@ internal fun coverPagerDragOffset(
 internal fun coverPagerRotate(
     urls: Triple<String, String, String>,
     decision: Int,
+    fillNext: String = "",
+    fillPrevious: String = "",
 ): Triple<String, String, String> = when (decision) {
-    1 -> Triple(urls.second, urls.third, "")
-    -1 -> Triple("", urls.first, urls.second)
+    // 外侧槽位用 ±2 封面填充：守卫期连滑滑入真封面不露占位
+    1 -> Triple(urls.second, urls.third, fillNext)
+    -1 -> Triple(fillPrevious, urls.first, urls.second)
     else -> urls
+}
+
+/**
+ * 落位完成判定（纯函数单测）：弹簧越过目标页即完成同帧轮转，
+ * 不等弹簧收尾——旧版钳制过冲段画面冻结约 0.31s（批3引入，
+ * slowSpatial 仿真量测）即用户报「卡住」；回弹近零完成。
+ */
+internal fun coverPagerSettleDone(
+    valuePx: Float,
+    targetPx: Float,
+    epsilonPx: Float,
+): Boolean = when {
+    targetPx < 0f -> valuePx <= targetPx + epsilonPx
+    targetPx > 0f -> valuePx >= targetPx - epsilonPx
+    else -> kotlin.math.abs(valuePx) <= epsilonPx
 }
 
 /**
@@ -871,6 +894,8 @@ private fun CoverWithSwipe(
     coverUrl: String,
     previousCoverUrl: String,
     nextCoverUrl: String,
+    fillPreviousCoverUrl: String = "",
+    fillNextCoverUrl: String = "",
     centerEntryId: Long?,
     preloadUrls: List<String> = emptyList(),
     hasPrevious: Boolean,
@@ -942,27 +967,72 @@ private fun CoverWithSwipe(
         rememberCoverArt(displayUrls.second),
         rememberCoverArt(displayUrls.third),
     )
+    // fill 封面走最新值（轮转填充用）
+    val fillNextNow by rememberUpdatedState(fillNextCoverUrl)
+    val fillPreviousNow by rememberUpdatedState(fillPreviousCoverUrl)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.pointerInput(hasSong) {
             if (!hasSong) return@pointerInput
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    // B15 抓取接管：取消落位弹簧，以当前 offset
-                    // 为拖拽起点（dragX 重初始化不跳）
+            // 自定义手势：touch slop 位移全额计入 dragX，封面与
+            // 手指 1:1（detectHorizontalDragGestures 吞 slop，
+            // 封面恒落后手指一段，跟手感差）
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(
+                        down.uptimeMillis, down.position,
+                    )
+                    var overSlop = 0f
+                    val slopChange =
+                        awaitHorizontalTouchSlopOrCancellation(
+                            down.id, down.type,
+                        ) { change, over ->
+                            overSlop = over
+                            change.consume()
+                        }
+                    if (slopChange == null) continue
+                    // 抓取接管：取消落位弹簧，以当前 offset 为起点
                     settleJob?.cancel()
                     settling = false
                     dragStartEntryId = entryIdNow
-                    dragX = offsetPx
-                    velocityTracker.resetTracking()
-                },
-                onDragEnd = {
-                    val velocity = velocityTracker.calculateVelocity().x
-                    val decision = coverPagerDecision(
-                        offsetPx / densityNow.density,
-                        velocity / densityNow.density,
+                    dragX = offsetPx + overSlop
+                    offsetPx = coverPagerDragOffset(
+                        rawPx = dragX,
+                        pagePx = pagePxNow,
+                        hasNext = hasNextNow,
+                        hasPrevious = hasPreviousNow,
                     )
-                    // 拖动途中已自动切歌：松手不再叠加切一次
+                    velocityTracker.addPosition(
+                        slopChange.uptimeMillis, slopChange.position,
+                    )
+                    val completed = drag(slopChange.id) { change ->
+                        velocityTracker.addPosition(
+                            change.uptimeMillis, change.position,
+                        )
+                        dragX += change.positionChange().x
+                        offsetPx = coverPagerDragOffset(
+                            rawPx = dragX,
+                            pagePx = pagePxNow,
+                            hasNext = hasNextNow,
+                            hasPrevious = hasPreviousNow,
+                        )
+                        change.consume()
+                    }
+                    val velocity = if (completed) {
+                        velocityTracker.calculateVelocity().x
+                    } else {
+                        0f
+                    }
+                    val decision = if (completed) {
+                        coverPagerDecision(
+                            offsetPx / densityNow.density,
+                            velocity / densityNow.density,
+                        )
+                    } else {
+                        0
+                    }
                     val trackChangedMidDrag =
                         entryIdNow != dragStartEntryId
                     val target = when {
@@ -975,25 +1045,46 @@ private fun CoverWithSwipe(
                     settling = true
                     settleJob = scope.launch {
                         try {
-                            Animatable(offsetPx).animateTo(
-                                targetValue = target,
-                                animationSpec = motion.slowSpatialSpec(),
-                                initialVelocity = velocity,
-                                // B15：过冲钳一页内，不露空白/对侧邻封面
+                            val anim = Animatable(offsetPx)
+                            val epsilon = pagePxNow * 0.01f
+                            var crossed = false
+                            // 越过目标页即停同帧轮转：不等弹簧收尾，
+                            // 无钳制冻结段（批3卡住根因）
+                            try {
+                                anim.animateTo(
+                                    targetValue = target,
+                                    animationSpec =
+                                        motion.slowSpatialSpec(),
+                                    initialVelocity = velocity.coerceIn(
+                                        -pagePxNow * 2.5f,
+                                        pagePxNow * 2.5f,
+                                    ),
+                                ) {
+                                    offsetPx = value
+                                    if (coverPagerSettleDone(
+                                            value, target, epsilon,
+                                        )
+                                    ) {
+                                        crossed = true
+                                        offsetPx = target
+                                        settleJob?.cancel()
+                                    }
+                                }
+                            } catch (e: kotlinx.coroutines
+                                .CancellationException
                             ) {
-                                offsetPx = value.coerceIn(
-                                    -pagePxNow,
-                                    pagePxNow,
-                                )
+                                // 抓取接管取消：不轮转不切歌；
+                                // 越页自停：继续同帧轮转
+                                if (!crossed) throw e
                             }
-                            // 落位动画期间切歌：守卫/再切都取消，
-                            // 权威三元组直接接管
                             if (target != 0f &&
                                 entryIdNow == dragStartEntryId
                             ) {
                                 coverGuard = CoverPagerGuard(
                                     rotated = coverPagerRotate(
                                         displayUrlsState.value, decision,
+                                        fillNext = fillNextNow,
+                                        fillPrevious = fillPreviousNow,
                                     ),
                                     staleEntryId = entryIdNow,
                                 )
@@ -1004,38 +1095,14 @@ private fun CoverWithSwipe(
                                     swipePrevious()
                                 }
                                 if (!moved) coverGuard = null
-                            } else if (target != 0f) {
+                            } else {
                                 offsetPx = 0f
                             }
                         } finally {
                             settling = false
                         }
                     }
-                },
-                onDragCancel = {
-                    dragX = 0f
-                    settling = true
-                    settleJob = scope.launch {
-                        try {
-                            Animatable(offsetPx).animateTo(
-                                targetValue = 0f,
-                                animationSpec = motion.slowSpatialSpec(),
-                            ) { offsetPx = value }
-                        } finally {
-                            settling = false
-                        }
-                    }
-                },
-            ) { change, dragAmount ->
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                // 直跟手：同步写 offset；无邻位方向阻力衰减（B15）
-                dragX += dragAmount
-                offsetPx = coverPagerDragOffset(
-                    rawPx = dragX,
-                    pagePx = pagePxNow,
-                    hasNext = hasNextNow,
-                    hasPrevious = hasPreviousNow,
-                )
+                }
             }
         },
     ) {
@@ -1060,13 +1127,10 @@ private fun CoverWithSwipe(
                         // 盖住当前封面（实机整块灰空白根因）
                         Box(
                             Modifier
-                                .offset {
-                                    // B22：px 直算不经 dp 往返量化抖动
-                                    IntOffset(
-                                        (page * pagePx + offsetPx)
-                                            .toInt(),
-                                        0,
-                                    )
+                                // graphicsLayer 只重绘不逐帧 layout
+                                .graphicsLayer {
+                                    translationX =
+                                        page * pagePx + offsetPx
                                 }
                                 .size(Contract.COVER_SIZE_DP.dp)
                                 .background(

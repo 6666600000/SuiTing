@@ -24,6 +24,28 @@ class CoverPagerTest {
         assertEquals(Triple("b", "c", ""), coverPagerRotate(urls, 1))
         assertEquals(Triple("", "a", "b"), coverPagerRotate(urls, -1))
         assertEquals(urls, coverPagerRotate(urls, 0))
+        // 轮转外侧槽位 ±2 填充，守卫期连滑不露占位
+        assertEquals(
+            Triple("b", "c", "d"),
+            coverPagerRotate(urls, 1, fillNext = "d"),
+        )
+        assertEquals(
+            Triple("z", "a", "b"),
+            coverPagerRotate(urls, -1, fillPrevious = "z"),
+        )
+    }
+
+    @Test
+    fun settleDoneOnCrossingNotSpringTail() {
+        // 越过目标页即完成（旧钳制冻结约0.31s回归防线）
+        assertEquals(true, coverPagerSettleDone(-333f, -336f, 3.36f))
+        assertEquals(true, coverPagerSettleDone(-340f, -336f, 3.36f))
+        assertEquals(false, coverPagerSettleDone(-300f, -336f, 3.36f))
+        assertEquals(true, coverPagerSettleDone(333f, 336f, 3.36f))
+        assertEquals(false, coverPagerSettleDone(300f, 336f, 3.36f))
+        // 回弹近零完成，未近零不完成
+        assertEquals(true, coverPagerSettleDone(2f, 0f, 3.36f))
+        assertEquals(false, coverPagerSettleDone(50f, 0f, 3.36f))
     }
 
     @Test
