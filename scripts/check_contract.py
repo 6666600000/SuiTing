@@ -1641,15 +1641,16 @@ if "generation++" not in _cover5 or "deferred.isCompleted" not in _cover5:
 _store5 = code[root / "app/src/main/java/com/suiting/car/data/LibraryStore.kt"]
 if "queueSnapshotWindow" not in _store5 or "submitIo" not in _store5:
     fail.append("C-M13/L07 snapshot window/async encode regressed")
-# contentDescription=null 计数锁（D-L1）：装饰图标 41 处
-# （车机 39 + 手机批3 播放/歌词播放键图标 2，语义在按钮上），
-# 新增须逐处核语义并改计数，不许悄悄扩
+# contentDescription=null 计数锁（D-L1）：装饰图标 46 处
+# （车机 39 + 手机批3 播放/歌词播放键图标 2 + 手机批4
+# 播放全部/收藏动作/播放热门/已关注/查看全部 chevron 5，
+# 语义都在同钮文字上），新增须逐处核语义并改计数，不许悄悄扩
 _null_desc = sum(
     len(re.findall(r"contentDescription\s*=\s*null", code[_f]))
     for _f in kt_files)
-if _null_desc != 41:
+if _null_desc != 46:
     fail.append(
-        f"contentDescription=null x{_null_desc} != registered 41 "
+        f"contentDescription=null x{_null_desc} != registered 46 "
         "(新增装饰图标须核语义改登记)")
 
 
@@ -1809,6 +1810,39 @@ for _dev in ("D-P3", "D-P12", "D-P13"):
     if not any(d.startswith(_dev) for d in _phone_dev):
         fail.append(f"phoneDeviations must register {_dev} (batch3)")
 
+# 手机版批4 二级页门禁：导航栈/底栏隐藏/详情路由真接线、
+# 批4 标注清零（只剩批5 登录标注）、批4 尺寸走合同常量、
+# 偏差 D-P14/D-P15 登记在案
+for _const in (
+    "PHONE_HERO_HEIGHT_DP", "PHONE_TOOL_ICON_DP",
+    "PHONE_MULTI_BAR_HEIGHT_DP", "PHONE_COLLECTED_COVER_DP",
+):
+    if f"Contract.{_const}" not in _phone_code:
+        fail.append(f"phone batch4 constant {_const} not used in ui/phone")
+for _tok in (
+    "phoneRoutePush(", "phoneRoutePop(", "phoneBottomBarVisible(",
+    "LocalPhoneOpenRoute provides", "PhoneRoutePage(",
+    "PhoneSongListScaffold(", "PhoneMultiSelectBar(",
+    "phoneFeaturedRanks(", "phoneCollectedFilter(",
+    "RouteKind.RankMore", "RouteKind.PersonalFm",
+    "RouteKind.CollectedPlaylists", "RouteKind.CollectedAlbums",
+    "RouteKind.Follows", "RouteKind.Account",
+    "songArtistRoute(", "songAlbumRoute(", "playlistRoute(",
+    "PhoneCreatePlaylistDialog(",
+):
+    if _tok not in _phone_code:
+        fail.append(f"phone batch4 missing {_tok} (secondary wiring)")
+if "batch4Notice" in _phone_raw or "批4施工中" in _phone_raw:
+    fail.append("phone batch4 label remains (must be real routes)")
+if "batch5LoginNotice" not in _phone_code:
+    fail.append("phone batch5 login label missing (guest guidance)")
+for _f in ("PhoneDetail.kt", "PhoneLibraryDetail.kt"):
+    if not (_phone_dir / _f).exists():
+        fail.append(f"phone batch4 {_f} missing")
+for _dev in ("D-P14", "D-P15"):
+    if not any(d.startswith(_dev) for d in _phone_dev):
+        fail.append(f"phoneDeviations must register {_dev} (batch4)")
+
 if fail:
     print("CONTRACT GATE FAIL:")
     for f in fail:
@@ -1820,6 +1854,6 @@ print(
     f"hardcoded dp whitelist ({len(exceptions)} exceptions), "
     "shapeLadder/deviations/scaling/insets, motion expressive six specs, "
     "registeredGaps, sync gate wiring, componentSpecs/typography/spacing, "
-    "batch1/2/3 assertions + batch5 mid-low/gate-use + batch4 registrations/shared-unique/"
+    "batch1/2/3/4 assertions + batch5 mid-low/gate-use + batch4 registrations/shared-unique/"
     "bare-scroll/leadingIcon/key/dp-px/form gates + batch4C/D + batch4-UI"
 )

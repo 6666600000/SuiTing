@@ -66,6 +66,8 @@ import com.suiting.car.ui.CanvasDropdownMenu
 import com.suiting.car.ui.CanvasMenuItem
 import com.suiting.car.ui.CanvasSearchBar
 import com.suiting.car.ui.ChipCheckIcon
+import com.suiting.car.ui.ContentRoute
+import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.EmptyState
 import com.suiting.car.ui.EqualizerPage
@@ -268,6 +270,7 @@ private fun PhoneSettingsMain(
     onNotice: (String) -> Unit,
     openSub: (PhoneSettingsSub) -> Unit,
 ) {
+    val openRoute = LocalPhoneOpenRoute.current
     val playerState by engine.state.collectAsState()
     var autoPlay by remember { mutableStateOf(prefs.autoPlayOnStartup) }
     var keepScreen by remember { mutableStateOf(prefs.keepScreenOn) }
@@ -335,7 +338,7 @@ private fun PhoneSettingsMain(
                             FilledTonalButton(
                                 shapes = ButtonDefaults.shapes(),
                                 onClick = {
-                                    onNotice(batch4Notice("账号"))
+                                    openRoute(ContentRoute(RouteKind.Account))
                                 },
                                 modifier = Modifier.height(
                                     Contract.TOUCH_TARGET_MIN_DP.dp,

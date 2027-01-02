@@ -1,6 +1,15 @@
 package com.suiting.car.ui.phone
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -50,6 +59,7 @@ import com.suiting.car.data.PlayerPrefs
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.player.PlayerUiState
 import com.suiting.car.ui.AccountController
+import com.suiting.car.ui.ContentRoute
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.Destination
@@ -124,6 +134,13 @@ fun PhoneShell(
     val destination = Destination.entries
         .firstOrNull { it.name == destinationName } ?: Destination.Home
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    // 批4 二级页导航栈：ContentRoute 编码串 rememberSaveable
+    // （同车机 S-16 口径），push/pop 纯函数在 PhoneCommon
+    var routeStack by rememberSaveable {
+        mutableStateOf<List<String>>(emptyList())
+    }
+    val currentRoute = routeStack.lastOrNull()
+        ?.let { ContentRoute.decode(it) }
     val playerState by engine.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -154,7 +171,11 @@ fun PhoneShell(
             account.refreshAll()
         }
     }
+    // 返回键优先级：播放页 > 二级页栈 > 系统默认（退出）
     BackHandler(enabled = showPlayer) { showPlayer = false }
+    BackHandler(enabled = !showPlayer && routeStack.isNotEmpty()) {
+        routeStack = phoneRoutePop(routeStack)
+    }
 
     CompositionLocalProvider(
         LocalAccount provides account,
@@ -162,6 +183,9 @@ fun PhoneShell(
         // 登录页批5 落地：加入歌单等游客入口点按明示批次，
         // 不画假跳转（漏挂 Provider 会当场崩，批3 补齐）
         LocalOpenLogin provides { notice = "登录功能批5落地" },
+        LocalPhoneOpenRoute provides { route ->
+            routeStack = phoneRoutePush(routeStack, route)
+        },
     ) {
         Box(
             Modifier
@@ -181,24 +205,64 @@ fun PhoneShell(
                     // 切 tab 状态保存：各目的地 SaveableStateProvider
                     // 独立保存滚动/内部状态（骨架，批2 各页接入）。
                     val stateHolder = rememberSaveableStateHolder()
-                    Box(
-                        Modifier
+                    // 批4：二级页覆盖内容区（底栏隐藏、迷你条常驻），
+                    // 转场 slide+fade 与 tab 同口径（进深右入、
+                    // 返回左入，位移 full/8 只滑不淡叠重影 D5）
+                    val motion = MaterialTheme.motionScheme
+                    AnimatedContent(
+                        targetState = routeStack.size to currentRoute,
+                        transitionSpec = {
+                            val forward =
+                                targetState.first > initialState.first
+                            val enter = slideInHorizontally(
+                                animationSpec =
+                                    motion.defaultSpatialSpec(),
+                            ) { full ->
+                                if (forward) full / 8 else -full / 8
+                            } + fadeIn(
+                                animationSpec =
+                                    motion.defaultEffectsSpec(),
+                            )
+                            val exit = slideOutHorizontally(
+                                animationSpec = motion.fastSpatialSpec(),
+                            ) { full ->
+                                if (forward) -full / 8 else full / 8
+                            } + fadeOut(
+                                animationSpec = motion.fastEffectsSpec(),
+                            )
+                            enter togetherWith exit
+                        },
+                        modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .statusBarsPadding(),
-                    ) {
+                        label = "phoneRoute",
+                    ) { (depth, route) ->
+                        if (route != null) {
+                            stateHolder.SaveableStateProvider(
+                                "route-$depth-${route.encode()}",
+                            ) {
+                                PhoneRoutePage(
+                                    route = route,
+                                    engine = engine,
+                                    onNotice = { notice = it },
+                                    onBack = {
+                                        routeStack =
+                                            phoneRoutePop(routeStack)
+                                    },
+                                )
+                            }
+                        } else {
                         stateHolder.SaveableStateProvider(destination.name) {
                             when (destination) {
                                 Destination.Home -> PhoneHomePage(
                                     engine = engine,
                                     account = account,
                                     onNotice = { notice = it },
-                                    onOpenDestination = {
-                                        destinationName = it.name
-                                    },
                                 )
                                 Destination.Discover -> PhoneDiscoverPage(
                                     engine = engine,
+                                    account = account,
                                     onNotice = { notice = it },
                                 )
                                 Destination.Search -> PhoneSearchPage(
@@ -219,6 +283,7 @@ fun PhoneShell(
                                     onNotice = { notice = it },
                                 )
                             }
+                        }
                         }
                     }
                     if (playerState.current != null) {
@@ -254,6 +319,26 @@ fun PhoneShell(
                     // 官方 NavigationBar（高 80 默认形态含手势区留白，
                     // 指示器 64×32 secondaryContainer 官方默认）；
                     // 导航栏 inset 由组件 windowInsets 默认处理。
+                    // 批4：二级页隐藏底栏只留迷你条（定稿全 A），
+                    // 纵向展开/收起 + 淡入淡出官方动效轨
+                    AnimatedVisibility(
+                        visible = phoneBottomBarVisible(routeStack.size),
+                        enter = expandVertically(
+                            animationSpec =
+                                MaterialTheme.motionScheme
+                                    .defaultSpatialSpec(),
+                        ) + fadeIn(
+                            animationSpec = MaterialTheme.motionScheme
+                                .defaultEffectsSpec(),
+                        ),
+                        exit = shrinkVertically(
+                            animationSpec = MaterialTheme.motionScheme
+                                .defaultSpatialSpec(),
+                        ) + fadeOut(
+                            animationSpec = MaterialTheme.motionScheme
+                                .fastEffectsSpec(),
+                        ),
+                    ) {
                     NavigationBar(
                         modifier = Modifier.height(
                             Contract.PHONE_NAV_BAR_HEIGHT_DP.dp,
@@ -282,6 +367,7 @@ fun PhoneShell(
                                 label = { Text(dest.label) },
                             )
                         }
+                    }
                     }
                 }
             }

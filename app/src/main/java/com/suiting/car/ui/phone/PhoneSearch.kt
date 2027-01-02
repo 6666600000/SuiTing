@@ -85,7 +85,7 @@ import kotlinx.coroutines.launch
  * （停顿 300ms 联想，类型恒歌曲有据）、结果四 tab 官方
  * PrimaryTabRow 转场 slide+fade。清词回初始态（车机口径：
  * 清已搜词/结果/错误/联想）。单曲点播真实；歌单播放键直达、
- * 点卡/专辑/歌手进详情批4 标注。搜索栏官方 SearchBar 56
+ * 点卡/专辑/歌手进详情路由（批4）。搜索栏官方 SearchBar 56
  * （CanvasSearchBar 共享件）+ 语音入口真实。
  */
 private enum class PhoneSearchTab(val label: String) {
@@ -502,6 +502,7 @@ private fun PhoneSearchResults(
     onNotice: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val openRoute = LocalPhoneOpenRoute.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val coverDp = phonePlaylistCoverDp(maxWidth.value)
         LazyColumn(
@@ -555,19 +556,13 @@ private fun PhoneSearchResults(
                                         onNotice("这首歌暂不可播放")
                                     }
                                 },
-                                onOpenArtist = song.singers
-                                    .firstOrNull { it.id.isNotEmpty() }
-                                    ?.let { artist ->
-                                        { onNotice(batch4Notice(artist.name)) }
+                                onOpenArtist = songArtistRoute(song)
+                                    ?.let { route ->
+                                        { openRoute(route) }
                                     },
-                                onOpenAlbum = song.albumId
-                                    .takeIf { it.isNotEmpty() && it != "0" }
-                                    ?.let {
-                                        {
-                                            onNotice(
-                                                batch4Notice(song.albumName),
-                                            )
-                                        }
+                                onOpenAlbum = songAlbumRoute(song)
+                                    ?.let { route ->
+                                        { openRoute(route) }
                                     },
                             )
                         }
@@ -605,8 +600,8 @@ private fun PhoneSearchResults(
                                         playlist = playlist,
                                         coverDp = coverDp,
                                         onOpen = {
-                                            onNotice(
-                                                batch4Notice(playlist.title),
+                                            openRoute(
+                                                playlistRoute(playlist),
                                             )
                                         },
                                         onDirectPlay = {
@@ -659,9 +654,12 @@ private fun PhoneSearchResults(
                                         Modifier
                                             .weight(1f)
                                             .clickable {
-                                                onNotice(
-                                                    batch4Notice(
+                                                openRoute(
+                                                    albumRoute(
+                                                        album.albumId,
                                                         album.albumName,
+                                                        album.coverUrl,
+                                                        album.artistName,
                                                     ),
                                                 )
                                             },
@@ -747,7 +745,13 @@ private fun PhoneSearchResults(
                                             "「${artist.name}」暂无艺人页",
                                         )
                                     } else {
-                                        onNotice(batch4Notice(artist.name))
+                                        openRoute(
+                                            artistRoute(
+                                                artist.id,
+                                                artist.name,
+                                                artist.avatarUrl,
+                                            ),
+                                        )
                                     }
                                 },
                                 modifier = animatedItemModifier()

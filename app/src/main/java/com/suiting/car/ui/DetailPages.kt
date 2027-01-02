@@ -88,6 +88,11 @@ fun ContentRoutePage(
         RouteKind.NewSongs -> NewSongsPage(route, engine, onNotice, onBack, openRoute)
         RouteKind.Card -> CardPage(route, engine, onNotice, onBack, openRoute)
         RouteKind.RankList -> RankListPage(engine, onNotice, onBack, openRoute)
+        // 手机批4 独立路由；车机不推此路由，映射回更多榜单态
+        // 保证 when 穷尽且车机路径不变
+        RouteKind.RankMore -> RankListPage(
+            engine, onNotice, onBack, openRoute, initialShowAll = true,
+        )
         RouteKind.Rank -> RankDetailPage(route, engine, onNotice, onBack, openRoute)
         RouteKind.Radio -> RadioPage(engine, onNotice, onBack, openRoute)
         RouteKind.FmStation -> FmStationPage(route, engine, onNotice, onBack, openRoute)
@@ -643,12 +648,13 @@ private fun RankListPage(
     onNotice: (String) -> Unit,
     onBack: () -> Unit,
     openRoute: (ContentRoute) -> Unit,
+    initialShowAll: Boolean = false,
 ) {
     var categories by remember { mutableStateOf<List<RankCategory>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
-    var showAll by rememberSaveable { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(initialShowAll) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var songsByRank by remember {
         mutableStateOf<Map<Long, List<SongInfo>>>(emptyMap())

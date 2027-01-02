@@ -337,6 +337,21 @@ object Contract {
     const val PHONE_LYRIC_HEADER_EXCLUDE_DP = 96
     const val PHONE_LYRIC_FOOTER_EXCLUDE_DP = 180
 
+    // 手机版批4 二级页（定稿 v3 11/14/15/19/20/21/22/28 屏）
+    /** 歌单详情 Hero 高 264、底圆角 32、标题 32（D-P4 手机适配，
+     * 车机 Hero 252/标题 40 不照搬；标题字阶 headlineLarge 32 官方）。 */
+    const val PHONE_HERO_HEIGHT_DP = 264
+
+    /** 列表工具行图标 20、文字 13（规格节：定位/排序/多选/筛选）。 */
+    const val PHONE_TOOL_ICON_DP = 20
+
+    /** 多选操作栏高 72（28 屏底部栏：图标 24+文字 13 纵排四项，
+     * 官方无此组件，D-P14 登记不称官方）。 */
+    const val PHONE_MULTI_BAR_HEIGHT_DP = 72
+
+    /** 收藏歌单行封面 56（19 屏行列表；与歌手行头像同档）。 */
+    const val PHONE_COLLECTED_COVER_DP = 56
+
     /** 五目的地，顺序与设计稿一致。 */
     val DESTINATIONS = listOf("首页", "发现", "搜索", "资料库", "设置")
 }

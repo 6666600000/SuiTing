@@ -371,7 +371,8 @@ internal fun railOwner(
     RouteKind.CollectedPlaylists, RouteKind.CollectedAlbums,
     RouteKind.Cloud, RouteKind.Recent, RouteKind.Follows,
     RouteKind.Account -> Destination.Library
-    RouteKind.RankList, RouteKind.Rank, RouteKind.Radio,
+    RouteKind.RankList, RouteKind.Rank, RouteKind.RankMore,
+    RouteKind.Radio,
     RouteKind.FmStation, RouteKind.PersonalFm -> Destination.Discover
     RouteKind.Artist, RouteKind.Album ->
         if (destination == Destination.Settings) {

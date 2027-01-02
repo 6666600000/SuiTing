@@ -61,6 +61,8 @@ import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.CardPlayButton
 import com.suiting.car.ui.ChipCheckIcon
+import com.suiting.car.ui.ContentRoute
+import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.EmptyState
@@ -74,6 +76,7 @@ import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.PlayArrow
+import io.github.hlcaptain.symbols.material.rounded.vectors.AccountCircle
 import io.github.hlcaptain.symbols.material.rounded.vectors.Radio
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -85,8 +88,8 @@ import kotlinx.coroutines.launch
  * 数据与车机 DiscoverPage 同接口（标签分组/推荐歌单/新碟/
  * 热门歌手/电台分组+推荐）；分类 chip 换行 FlowRow 不横滑
  * 裁切（车机已修口径同步）。精选宽卡 368×196 全宽压字、
- * 歌单卡方形封面 2 列。点歌单/专辑/歌手/电台进详情是批4，
- * 批2 明示标注；播放键/私人 FM/电台播放直达真实播放。
+ * 歌单卡方形封面 2 列。批4：点歌单/专辑/歌手/电台进详情
+ * 路由；播放键直达真实播放，私人 FM 卡进 FM 页、播放键直达。
  */
 private val PHONE_DISCOVER_TABS = listOf("歌单", "专辑", "歌手", "电台")
 
@@ -107,8 +110,10 @@ private object PhoneDiscoverCache {
 @Composable
 internal fun PhoneDiscoverPage(
     engine: PlayerEngine,
+    account: com.suiting.car.ui.AccountController,
     onNotice: (String) -> Unit,
 ) {
+    val openRoute = LocalPhoneOpenRoute.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTagId by rememberSaveable { mutableStateOf("") }
     var selectedTagName by rememberSaveable {
@@ -250,7 +255,42 @@ internal fun PhoneDiscoverPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PhonePageHeader(title = "发现")
+            PhonePageHeader(
+                title = "发现",
+                subtitle = "新歌、歌单与电台",
+                trailing = {
+                    androidx.compose.material3.IconButton(
+                        onClick = {
+                            openRoute(ContentRoute(RouteKind.Account))
+                        },
+                        modifier = Modifier.size(
+                            Contract.TOUCH_TARGET_MIN_DP.dp,
+                        ),
+                    ) {
+                        val avatar = account.avatarUrl
+                        if (!avatar.isNullOrEmpty()) {
+                            CoverImage(
+                                url = avatar,
+                                contentDescription = "账号头像",
+                                modifier = Modifier
+                                    .size(
+                                        Contract.ICON_BUTTON_LARGE_DP.dp,
+                                    )
+                                    .clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                Symbols.Material.Rounded.Filled
+                                    .AccountCircle,
+                                contentDescription = "账号",
+                                modifier = Modifier.size(
+                                    Contract.ICON_SIZE_LARGE_DP.dp,
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
         }
         PhoneTabRow(
             tabs = PHONE_DISCOVER_TABS,
@@ -321,6 +361,7 @@ private fun PhoneDiscoverPlaylistsTab(
     onNotice: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val openRoute = LocalPhoneOpenRoute.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val coverDp = phonePlaylistCoverDp(maxWidth.value)
         LazyColumn(
@@ -413,7 +454,7 @@ private fun PhoneDiscoverPlaylistsTab(
                         PhoneFeatureCard(
                             playlist = featured,
                             onOpen = {
-                                onNotice(batch4Notice(featured.title))
+                                openRoute(playlistRoute(featured))
                             },
                             onDirectPlay = {
                                 scope.launch {
@@ -443,9 +484,7 @@ private fun PhoneDiscoverPlaylistsTab(
                                     playlist = playlist,
                                     coverDp = coverDp,
                                     onOpen = {
-                                        onNotice(
-                                            batch4Notice(playlist.title),
-                                        )
+                                        openRoute(playlistRoute(playlist))
                                     },
                                     onDirectPlay = {
                                         scope.launch {
@@ -548,6 +587,7 @@ private fun PhoneDiscoverAlbumsTab(
     onRetry: () -> Unit,
     onNotice: (String) -> Unit,
 ) {
+    val openRoute = LocalPhoneOpenRoute.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val coverDp = phonePlaylistCoverDp(maxWidth.value)
         LazyColumn(
@@ -592,7 +632,14 @@ private fun PhoneDiscoverAlbumsTab(
                                 Modifier
                                     .weight(1f)
                                     .clickable {
-                                        onNotice(batch4Notice(album.name))
+                                        openRoute(
+                                            albumRoute(
+                                                album.id,
+                                                album.name,
+                                                album.coverUrl,
+                                                album.authorName,
+                                            ),
+                                        )
                                     },
                             ) {
                                 CoverImage(
@@ -657,6 +704,7 @@ private fun PhoneDiscoverSingersTab(
     onRetry: () -> Unit,
     onNotice: (String) -> Unit,
 ) {
+    val openRoute = LocalPhoneOpenRoute.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -687,7 +735,19 @@ private fun PhoneDiscoverSingersTab(
                     name = singer.name,
                     subtitle = "热门歌手",
                     avatarUrl = singer.avatarUrl,
-                    onClick = { onNotice(batch4Notice(singer.name)) },
+                    onClick = {
+                        if (singer.id.isEmpty()) {
+                            onNotice("「${singer.name}」暂无艺人页")
+                        } else {
+                            openRoute(
+                                artistRoute(
+                                    singer.id,
+                                    singer.name,
+                                    singer.avatarUrl,
+                                ),
+                            )
+                        }
+                    },
                     modifier = animatedItemModifier(),
                 )
             }
@@ -696,8 +756,8 @@ private fun PhoneDiscoverSingersTab(
 }
 
 /**
- * 电台 tab（定稿 03 屏）：私人 FM 卡真实播放、推荐电台与分组
- * 电台真实数据；点电台站进站页批4 标注，播放键直达 fmSongs。
+ * 电台 tab（定稿 03 屏）：私人 FM 卡进 FM 页（播放键直达）、
+ * 推荐电台与分组电台真实数据；点电台站进站页，播放键直达。
  */
 @Composable
 private fun PhoneRadioTab(
@@ -716,6 +776,7 @@ private fun PhoneRadioTab(
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by rememberSaveable { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val openRoute = LocalPhoneOpenRoute.current
 
     LaunchedEffect(reloadKey) {
         if (PhoneDiscoverCache.radioLoaded && reloadKey == 0) {
@@ -820,7 +881,21 @@ private fun PhoneRadioTab(
     ) {
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(
+                        RoundedCornerShape(
+                            Contract.SHAPE_EXTRA_LARGE_DP.dp,
+                        ),
+                    )
+                    .clickable {
+                        openRoute(
+                            ContentRoute(
+                                kind = RouteKind.PersonalFm,
+                                title = "私人 FM",
+                            ),
+                        )
+                    },
                 shape = RoundedCornerShape(
                     Contract.SHAPE_EXTRA_LARGE_DP.dp,
                 ),
@@ -931,7 +1006,16 @@ private fun PhoneRadioTab(
                         PhoneStationRow(
                             station = station,
                             onOpen = {
-                                onNotice(batch4Notice(station.name))
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.FmStation,
+                                        id = station.id,
+                                        title = station.name,
+                                        coverUrl = station.artworkUrl,
+                                        subtitle = station.subtitle,
+                                        extra = station.type.toString(),
+                                    ),
+                                )
                             },
                             onDirectPlay = { directPlayStation(station) },
                             modifier = animatedItemModifier(),
@@ -949,7 +1033,16 @@ private fun PhoneRadioTab(
                         PhoneStationRow(
                             station = station,
                             onOpen = {
-                                onNotice(batch4Notice(station.name))
+                                openRoute(
+                                    ContentRoute(
+                                        kind = RouteKind.FmStation,
+                                        id = station.id,
+                                        title = station.name,
+                                        coverUrl = station.artworkUrl,
+                                        subtitle = station.subtitle,
+                                        extra = station.type.toString(),
+                                    ),
+                                )
                             },
                             onDirectPlay = { directPlayStation(station) },
                             modifier = animatedItemModifier(),

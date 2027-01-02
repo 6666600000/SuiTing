@@ -98,6 +98,10 @@ import kotlinx.coroutines.launch
 enum class RouteKind {
     Playlist, Daily, NewSongs, Card, RankList, Rank, Radio, FmStation,
     PersonalFm, Artist, Album,
+    // 手机批4：更多榜单独立二级页（车机原为 RankListPage 内
+    // showAll 子态，手机导航栈 push/pop 须独立路由；车机不推
+    // 此路由，ContentRoutePage 映射回 RankListPage 更多榜单态）
+    RankMore,
     // 批4 资料库二级页
     CollectedPlaylists, CollectedAlbums, Cloud, Recent, Follows, Account,
 }

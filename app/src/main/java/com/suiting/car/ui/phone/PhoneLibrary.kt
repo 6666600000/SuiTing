@@ -47,6 +47,8 @@ import com.suiting.car.kugou.api.ContentApi
 import com.suiting.car.kugou.api.KgApiResult
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.AccountController
+import com.suiting.car.ui.ContentRoute
+import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
 import com.suiting.car.ui.EmptyState
@@ -74,7 +76,8 @@ import kotlinx.coroutines.launch
  * 收藏专辑/最近播放磁贴（真实计数，磁贴最小高 96 D-P4）、
  * 云盘行、关注歌手行。游客态：登录钮（登录页批5 标注）、
  * 磁贴登录后可用、游客也能听推荐歌单（真实数据直达播放）。
- * 我喜欢直达播放真实；收藏/云盘/关注/最近/账号详情批4 标注。
+ * 批4：磁贴/行/账号/游客卡全部接二级页路由（游客进页内
+ * guest 态明示批5）；我喜欢点进歌单详情（播放全部在详情）。
  */
 internal fun phoneLibraryTileSubtitle(
     isGuest: Boolean,
@@ -92,6 +95,7 @@ internal fun PhoneLibraryPage(
     val scope = rememberCoroutineScope()
     var recentCount by remember { mutableIntStateOf(store.recentCount()) }
     val isGuest = !account.isLoggedIn
+    val openRoute = LocalPhoneOpenRoute.current
 
     LaunchedEffect(account.isLoggedIn) {
         recentCount = store.recentCount()
@@ -148,13 +152,7 @@ internal fun PhoneLibraryPage(
                             ),
                         )
                         .clickable {
-                            onNotice(
-                                if (isGuest) {
-                                    batch5LoginNotice("账号")
-                                } else {
-                                    batch4Notice("账号")
-                                },
-                            )
+                            openRoute(ContentRoute(RouteKind.Account))
                         },
                     shape = RoundedCornerShape(
                         Contract.SHAPE_EXTRA_LARGE_DP.dp,
@@ -285,11 +283,7 @@ internal fun PhoneLibraryPage(
                                 liked == null -> onNotice(
                                     "我喜欢歌单同步中，稍后再试",
                                 )
-                                else -> scope.launch {
-                                    directPlayPlaylist(
-                                        engine, liked, false, onNotice,
-                                    )
-                                }
+                                else -> openRoute(playlistRoute(liked))
                             }
                         },
                     )
@@ -302,12 +296,10 @@ internal fun PhoneLibraryPage(
                         ),
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            onNotice(
-                                if (isGuest) {
-                                    batch5LoginNotice("收藏歌单")
-                                } else {
-                                    batch4Notice("收藏歌单")
-                                },
+                            openRoute(
+                                ContentRoute(
+                                    RouteKind.CollectedPlaylists,
+                                ),
                             )
                         },
                     )
@@ -328,12 +320,8 @@ internal fun PhoneLibraryPage(
                         ),
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            onNotice(
-                                if (isGuest) {
-                                    batch5LoginNotice("收藏专辑")
-                                } else {
-                                    batch4Notice("收藏专辑")
-                                },
+                            openRoute(
+                                ContentRoute(RouteKind.CollectedAlbums),
                             )
                         },
                     )
@@ -346,7 +334,9 @@ internal fun PhoneLibraryPage(
                             "本机记录"
                         },
                         modifier = Modifier.weight(1f),
-                        onClick = { onNotice(batch4Notice("最近播放")) },
+                        onClick = {
+                            openRoute(ContentRoute(RouteKind.Recent))
+                        },
                     )
                 }
             }
@@ -362,13 +352,7 @@ internal fun PhoneLibraryPage(
                         } ?: "云端歌曲",
                     ),
                     onClick = {
-                        onNotice(
-                            if (isGuest) {
-                                batch5LoginNotice("云盘")
-                            } else {
-                                batch4Notice("云盘")
-                            },
-                        )
+                        openRoute(ContentRoute(RouteKind.Cloud))
                     },
                 )
             }
@@ -381,13 +365,7 @@ internal fun PhoneLibraryPage(
                         "${account.follows.size} 位",
                     ),
                     onClick = {
-                        onNotice(
-                            if (isGuest) {
-                                batch5LoginNotice("关注歌手")
-                            } else {
-                                batch4Notice("关注歌手")
-                            },
-                        )
+                        openRoute(ContentRoute(RouteKind.Follows))
                     },
                 )
             }
@@ -427,9 +405,7 @@ internal fun PhoneLibraryPage(
                                     playlist = playlist,
                                     coverDp = coverDp,
                                     onOpen = {
-                                        onNotice(
-                                            batch4Notice(playlist.title),
-                                        )
+                                        openRoute(playlistRoute(playlist))
                                     },
                                     onDirectPlay = {
                                         scope.launch {

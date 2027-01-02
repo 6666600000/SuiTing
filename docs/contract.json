@@ -138,7 +138,11 @@
     "PHONE_MINI_SWIPE_THRESHOLD_DP": 64,
     "PHONE_LYRIC_PLAY_BUTTON_DP": 64,
     "PHONE_LYRIC_HEADER_EXCLUDE_DP": 96,
-    "PHONE_LYRIC_FOOTER_EXCLUDE_DP": 180
+    "PHONE_LYRIC_FOOTER_EXCLUDE_DP": 180,
+    "PHONE_HERO_HEIGHT_DP": 264,
+    "PHONE_TOOL_ICON_DP": 20,
+    "PHONE_MULTI_BAR_HEIGHT_DP": 72,
+    "PHONE_COLLECTED_COVER_DP": 56
   },
   "shapeLadderDp": [
     4,
@@ -798,11 +802,13 @@
     "D-P7 batch2 settings: startup safety-confirm row hidden on phone, only auto-play switch (continue-play dialog trigger still pending ruling D3)",
     "phone settings rows reuse car SettingsRow min-height 64 (design dense 57 not copied, shared component)",
     "phone dialogs centered contract-derived form width min(440, screen-32) via own Dialog host (car CanvasOverlay host absent on phone)",
-    "phone batch2 secondary destinations (playlist/album/artist detail, collected/cloud/follows/recent, account, login) labeled batch4/batch5 on tap, no fake navigation; direct-play paths real",
     "phone discover/search tabs PrimaryTabRow official (design spec) with slide+fade transition same as car discover (audit D5 registered)",
     "D-P3 batch3 landed: three-cover pager cover312 peek24 spacing20 neighbour scale0.90, engine prev/next neighbours (shuffle/repeat consistent), phone-only pager not touching car cover gesture code",
     "D-P12 batch3 play button follows car current form: primaryContainer + MaterialShapes morph while playing, pause round (design 09 primary rounded32 not copied; pending user verdict)",
     "D-P13 batch3 mini-player horizontal swipe prev/next threshold64 (audit I3); lyric page tap lyric area returns to player, line-seek disabled on phone, offset only in settings (design 10)",
-    "phone batch3 sheets: queue/add-to-playlist/EQ content shared with car, host switches canvas sheet (car) vs official ModalBottomSheet (phone); song menu artist/album entries labeled batch4"
+    "phone batch4 secondary pages landed: nav stack push/pop (ContentRoute encode), bottom bar hidden on secondary pages mini-player stays, playlist/artist/album/rank/personal-fm/collected/cloud/recent/follows/account real routes, batch4 labels cleared, guest login still batch5 labeled",
+    "D-P14 batch4 multi-select bottom action bar h72 (next/add-to-playlist/favorite/select-all, design 28, no official component); delete stays in collected-playlists menu (no delete in bar, same as car)",
+    "D-P15 batch4 album/rank rows keep car N8 no-more-button rule (design 15/20 drew more-vert, car contract wins pending user ruling); album filter tool kept per design 15 (car album has none); follow write API absent so followed state is read-only label (same registered gap as car)",
+    "phone batch4 home liked tile/carousel card open detail (play button direct-play), account avatar opens account page 16"
   ]
 }

@@ -50,9 +50,10 @@ import androidx.compose.ui.unit.dp
 import com.suiting.car.kugou.PlaylistSummary
 import com.suiting.car.player.PlayerEngine
 import com.suiting.car.ui.AccountController
+import com.suiting.car.ui.ContentRoute
+import com.suiting.car.ui.RouteKind
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
-import com.suiting.car.ui.Destination
 import com.suiting.car.ui.HeroScrim
 import com.suiting.car.ui.HomeLoadResult
 import com.suiting.car.ui.loadHomeContent
@@ -64,6 +65,7 @@ import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
 import io.github.hlcaptain.symbols.material.Rounded
 import io.github.hlcaptain.symbols.material.rounded.vectors.AccountCircle
+import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
 import io.github.hlcaptain.symbols.material.rounded.vectors.Favorite
 import io.github.hlcaptain.symbols.material.rounded.vectors.History
 import io.github.hlcaptain.symbols.material.rounded.vectors.Leaderboard
@@ -78,15 +80,15 @@ import kotlinx.coroutines.launch
  * 推荐卡，单组失败不拖垮首屏，批2 已抽共享）。
  * 推荐保持单列 = 偏差 D-P11（车机双列 6 首不照搬：手机双列
  * 每列约 176 歌名截断且丢 ⋮，自查 D1 评估，待用户终裁）。
- * 工具行去向（私人 FM/排行榜/最近页）批4 落地，批1 点击
- * 明示批次不画假页；我喜欢直达播放真实可用。
+ * 批4：工具行私人 FM/排行榜/最近进二级页，轮播点卡进
+ * 每日推荐/歌单详情（播放键直达），推荐歌曲菜单艺人/专辑
+ * 进详情，新歌速递节查看全部进新歌页；我喜欢点进详情。
  */
 @Composable
 internal fun PhoneHomePage(
     engine: PlayerEngine,
     account: AccountController,
     onNotice: (String) -> Unit,
-    onOpenDestination: (Destination) -> Unit,
 ) {
     var refreshKey by rememberSaveable { mutableIntStateOf(0) }
     var data by remember { mutableStateOf(HomeLoadResult()) }
@@ -94,6 +96,7 @@ internal fun PhoneHomePage(
     val listState = rememberLazyListState()
     val playerState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val openRoute = LocalPhoneOpenRoute.current
 
     LaunchedEffect(refreshKey) {
         if (!data.hasContent) loading = true
@@ -136,7 +139,9 @@ internal fun PhoneHomePage(
                     )
                 }
                 IconButton(
-                    onClick = { onOpenDestination(Destination.Library) },
+                    onClick = {
+                            openRoute(ContentRoute(RouteKind.Account))
+                        },
                     modifier = Modifier.size(
                         Contract.TOUCH_TARGET_MIN_DP.dp,
                     ),
@@ -189,6 +194,20 @@ internal fun PhoneHomePage(
                 item {
                     PhoneHomeCarousel(
                         data = data,
+                        onOpenDaily = {
+                            openRoute(
+                                ContentRoute(
+                                    kind = RouteKind.Daily,
+                                    title = data.daily?.title
+                                        ?: "每日推荐",
+                                    subtitle = data.daily?.subtitle,
+                                    coverUrl = data.daily?.coverUrl,
+                                ),
+                            )
+                        },
+                        onOpenPlaylist = { playlist ->
+                            openRoute(playlistRoute(playlist))
+                        },
                         onPlayDaily = {
                             val songs = data.daily?.songs.orEmpty()
                             if (songs.isEmpty()) {
@@ -223,17 +242,10 @@ internal fun PhoneHomePage(
                             } else if (liked == null) {
                                 onNotice("我喜欢歌单同步中，稍后再试")
                             } else {
-                                scope.launch {
-                                    directPlayPlaylist(
-                                        engine,
-                                        liked,
-                                        false,
-                                        onNotice,
-                                    )
-                                }
+                                openRoute(playlistRoute(liked))
                             }
                         },
-                        onNotice = onNotice,
+                        onOpenRoute = openRoute,
                     )
                 }
                 val recommendedSongs =
@@ -252,6 +264,40 @@ internal fun PhoneHomePage(
                             )
                             TextButton(onClick = { refreshKey++ }) {
                                 Text("换一批")
+                            }
+                            val firstCard = data.cards.firstOrNull()
+                            if (firstCard != null) {
+                                IconButton(
+                                    onClick = {
+                                        openRoute(
+                                            ContentRoute(
+                                                kind = RouteKind.Card,
+                                                id = firstCard.cardId
+                                                    .toString(),
+                                                title = firstCard.title,
+                                                coverUrl =
+                                                    firstCard.coverUrl,
+                                                subtitle =
+                                                    firstCard.description
+                                                        ?: firstCard
+                                                            .songSummary,
+                                            ),
+                                        )
+                                    },
+                                    modifier = Modifier.size(
+                                        Contract.TOUCH_TARGET_MIN_DP.dp,
+                                    ),
+                                ) {
+                                    Icon(
+                                        Symbols.Material.Rounded.Filled
+                                            .ChevronRight,
+                                        contentDescription =
+                                            "查看推荐歌曲卡",
+                                        modifier = Modifier.size(
+                                            Contract.ICON_SIZE_DP.dp,
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
@@ -291,36 +337,107 @@ internal fun PhoneHomePage(
                                             onNotice("这首歌暂不可播放")
                                         }
                                     },
-                                    // 艺人/专辑详情批4：菜单项
-                                    // 明示批次（同搜索页口径）
-                                    onOpenArtist = song.singers
-                                        .firstOrNull {
-                                            it.id.isNotEmpty()
-                                        }
-                                        ?.let { artist ->
-                                            {
-                                                onNotice(
-                                                    batch4Notice(
-                                                        artist.name,
-                                                    ),
-                                                )
-                                            }
+                                    onOpenArtist = songArtistRoute(song)
+                                        ?.let { route ->
+                                            { openRoute(route) }
                                         },
-                                    onOpenAlbum = song.albumId
-                                        .takeIf {
-                                            it.isNotEmpty() && it != "0"
-                                        }
-                                        ?.let {
-                                            {
-                                                onNotice(
-                                                    batch4Notice(
-                                                        song.albumName,
-                                                    ),
-                                                )
-                                            }
+                                    onOpenAlbum = songAlbumRoute(song)
+                                        ?.let { route ->
+                                            { openRoute(route) }
                                         },
                                 )
                             }
+                        }
+                    }
+                }
+                if (data.topSongs.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "新歌速递",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    openRoute(
+                                        ContentRoute(
+                                            kind = RouteKind.NewSongs,
+                                            title = "新歌速递",
+                                        ),
+                                    )
+                                },
+                            ) {
+                                Text("查看全部")
+                                Icon(
+                                    Symbols.Material.Rounded.Filled
+                                        .ChevronRight,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(
+                                        Contract.PHONE_TOOL_ICON_DP.dp,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement
+                                .spacedBy(2.dp),
+                        ) {
+                            data.topSongs.take(4)
+                                .forEachIndexed { index, song ->
+                                    SongRow(
+                                        song = song,
+                                        isCurrent = song.hash
+                                            .isNotEmpty() &&
+                                            song.hash ==
+                                            playerState.current?.hash,
+                                        isPlaying =
+                                            playerState.isPlaying,
+                                        groupIndex = index,
+                                        groupCount = minOf(
+                                            4, data.topSongs.size,
+                                        ),
+                                        onClick = {
+                                            engine.playQueue(
+                                                data.topSongs, index,
+                                            )
+                                            onNotice(
+                                                "正在加载「${song.name}」",
+                                            )
+                                        },
+                                        onPlayNext = {
+                                            if (engine.playNext(
+                                                    listOf(song),
+                                                ) > 0
+                                            ) {
+                                                onNotice(
+                                                    "下一首播放" +
+                                                        "「${song.name}」",
+                                                )
+                                            } else {
+                                                onNotice(
+                                                    "这首歌暂不可播放",
+                                                )
+                                            }
+                                        },
+                                        onOpenArtist =
+                                            songArtistRoute(song)?.let {
+                                                route ->
+                                                { openRoute(route) }
+                                            },
+                                        onOpenAlbum =
+                                            songAlbumRoute(song)?.let {
+                                                route ->
+                                                { openRoute(route) }
+                                            },
+                                    )
+                                }
                         }
                     }
                 }
@@ -354,6 +471,8 @@ private data class PhoneCarouselItem(
 @Composable
 private fun PhoneHomeCarousel(
     data: HomeLoadResult,
+    onOpenDaily: () -> Unit,
+    onOpenPlaylist: (PlaylistSummary) -> Unit,
     onPlayDaily: () -> Unit,
     onPlayPlaylist: (PlaylistSummary) -> Unit,
 ) {
@@ -417,9 +536,9 @@ private fun PhoneHomeCarousel(
                         .clickable {
                             val playlist = item.playlist
                             if (playlist == null) {
-                                onPlayDaily()
+                                onOpenDaily()
                             } else {
-                                onPlayPlaylist(playlist)
+                                onOpenPlaylist(playlist)
                             }
                         },
                 ) {
@@ -468,7 +587,16 @@ private fun PhoneHomeCarousel(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(16.dp)
-                            .size(Contract.CARD_PLAY_BUTTON_DP.dp),
+                            .size(Contract.CARD_PLAY_BUTTON_DP.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                val playlist = item.playlist
+                                if (playlist == null) {
+                                    onPlayDaily()
+                                } else {
+                                    onPlayPlaylist(playlist)
+                                }
+                            },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                     ) {
@@ -519,7 +647,7 @@ private fun PhoneHomeCarousel(
 private fun PhoneToolRow(
     likedCount: Int?,
     onLiked: () -> Unit,
-    onNotice: (String) -> Unit,
+    onOpenRoute: (ContentRoute) -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -537,21 +665,37 @@ private fun PhoneToolRow(
             label = "私人 FM",
             subtitle = "无限播放",
             modifier = Modifier.weight(1f),
-            onClick = { onNotice("私人 FM 批4施工中") },
+            onClick = {
+                onOpenRoute(
+                    ContentRoute(
+                        kind = RouteKind.PersonalFm,
+                        title = "私人 FM",
+                    ),
+                )
+            },
         )
         PhoneToolTile(
             icon = Symbols.Material.Rounded.Filled.Leaderboard,
             label = "排行榜",
             subtitle = "飙升榜",
             modifier = Modifier.weight(1f),
-            onClick = { onNotice("排行榜批4施工中") },
+            onClick = {
+                onOpenRoute(
+                    ContentRoute(
+                        kind = RouteKind.RankList,
+                        title = "排行榜",
+                    ),
+                )
+            },
         )
         PhoneToolTile(
             icon = Symbols.Material.Rounded.Filled.History,
             label = "最近",
             subtitle = "继续上次",
             modifier = Modifier.weight(1f),
-            onClick = { onNotice("最近播放批4施工中") },
+            onClick = {
+                onOpenRoute(ContentRoute(RouteKind.Recent))
+            },
         )
     }
 }

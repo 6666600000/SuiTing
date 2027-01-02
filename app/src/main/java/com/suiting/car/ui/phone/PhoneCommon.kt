@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.suiting.car.kugou.PlaylistSummary
+import com.suiting.car.kugou.RankCategory
+import com.suiting.car.kugou.SongInfo
 import com.suiting.car.ui.CardPlayButton
+import com.suiting.car.ui.ContentRoute
 import com.suiting.car.ui.Contract
 import com.suiting.car.ui.CoverImage
+import com.suiting.car.ui.RouteKind
 import io.github.hlcaptain.symbols.Symbols
 import io.github.hlcaptain.symbols.material.Filled
 import io.github.hlcaptain.symbols.material.Material
@@ -56,17 +61,135 @@ import io.github.hlcaptain.symbols.material.rounded.vectors.ChevronRight
  * labelLarge、选中指示条 3dp 主色官方默认）、tab 转场 slide+fade
  * 与车机发现同口径（自查 D5 登记：位移 full/8、入 defaultSpatial+
  * defaultEffects、出 fastSpatial+fastEffects，只滑不淡叠重影）。
- * 二级页（歌单/专辑/歌手详情等）批4 落地：批2 点击明示批次，
- * 不画假跳转；能直达播放的走真实播放。
+ * 二级页（歌单/专辑/歌手详情等）批4 落地：导航栈 push/pop、
+ * 二级页隐藏底栏只留迷你条（定稿全 A），入口经
+ * [LocalPhoneOpenRoute] 真实跳转，批2/3 标注已清零。
  */
 
-/** 批4 二级页标注文案（纯函数单测覆盖，界面明示不假跳转）。 */
-internal fun batch4Notice(feature: String): String =
-    "「$feature」详情页批4施工中"
-
-/** 批5 登录标注文案。 */
+/** 批5 登录标注文案（游客需登录入口明示，不画假登录）。 */
 internal fun batch5LoginNotice(feature: String): String =
     "${feature}需登录，登录页批5施工中"
+
+/**
+ * 手机二级页导航入口（批4）：PhoneShell 提供 push 实现，
+ * 各页/歌曲菜单经此打开详情；漏挂 Provider 当场炸，
+ * 不静默变死控件（同 LocalNotice 口径）。
+ */
+internal val LocalPhoneOpenRoute =
+    compositionLocalOf<(ContentRoute) -> Unit> {
+        error("LocalPhoneOpenRoute provider missing")
+    }
+
+/** 导航栈 push（纯函数单测覆盖）：编码串入栈，同页重复打开
+ * 也入栈（艺人→专辑→艺人链路），不去重。 */
+internal fun phoneRoutePush(
+    stack: List<String>,
+    route: ContentRoute,
+): List<String> = stack + route.encode()
+
+/** 导航栈 pop（纯函数单测覆盖）：空栈原样返回。 */
+internal fun phoneRoutePop(stack: List<String>): List<String> =
+    if (stack.isEmpty()) stack else stack.dropLast(1)
+
+/** 底栏可见判定（定稿：二级页隐藏底栏只留迷你条）。 */
+internal fun phoneBottomBarVisible(routeDepth: Int): Boolean =
+    routeDepth == 0
+
+/** 歌单详情路由（发现卡/搜索歌单/收藏歌单/游客推荐共用）。 */
+internal fun playlistRoute(playlist: PlaylistSummary): ContentRoute =
+    ContentRoute(
+        kind = RouteKind.Playlist,
+        id = playlist.id,
+        title = playlist.title,
+        coverUrl = playlist.coverUrl,
+        subtitle = playlist.subtitle,
+        extra = playlist.playCount?.toString(),
+    )
+
+/** 艺人路由（搜索/发现歌手/关注歌手共用，id 空由调用方拦）。 */
+internal fun artistRoute(
+    id: String,
+    name: String,
+    avatarUrl: String?,
+): ContentRoute = ContentRoute(
+    kind = RouteKind.Artist,
+    id = id,
+    title = name,
+    coverUrl = avatarUrl,
+)
+
+/** 专辑路由（发现专辑/艺人专辑列表/收藏专辑共用）。 */
+internal fun albumRoute(
+    id: String,
+    name: String,
+    coverUrl: String?,
+    subtitle: String?,
+): ContentRoute = ContentRoute(
+    kind = RouteKind.Album,
+    id = id,
+    title = name,
+    coverUrl = coverUrl,
+    subtitle = subtitle,
+)
+
+/** 歌曲菜单「艺人」去向：无歌手 id 返回 null（菜单项不出现，
+ * 同车机 SongListScaffold 口径）。 */
+internal fun songArtistRoute(song: SongInfo): ContentRoute? =
+    song.singers.firstOrNull { it.id.isNotEmpty() }?.let { artist ->
+        artistRoute(
+            artist.id,
+            artist.name,
+            artist.singerPic.takeIf { it.isNotEmpty() },
+        )
+    }
+
+/** 歌曲菜单「专辑」去向：专辑 id 空/0 返回 null（同车机口径）。 */
+internal fun songAlbumRoute(song: SongInfo): ContentRoute? =
+    song.albumId.takeIf { it.isNotEmpty() && it != "0" }?.let { albumId ->
+        albumRoute(
+            albumId,
+            song.albumName,
+            song.image.takeIf { it.isNotEmpty() },
+            song.singer,
+        )
+    }
+
+/**
+ * 排行榜三榜挑选（纯函数单测覆盖，同车机 RankListPage 口径）：
+ * 叶子榜按榜名含飙升/热歌/新歌匹配、兜底补前 3，不硬编码 rankId。
+ */
+internal fun phoneFeaturedRanks(
+    categories: List<RankCategory>,
+): List<RankCategory> {
+    val leaves = categories.flatMap { parent ->
+        parent.children.ifEmpty { listOf(parent) }
+    }
+    val matched = listOf("飙升", "热歌", "新歌").mapNotNull { keyword ->
+        leaves.firstOrNull { it.rankName.contains(keyword) }
+    }.distinctBy { it.rankId }
+    return (matched + leaves.filter { leaf ->
+        matched.none { it.rankId == leaf.rankId }
+    }).take(3)
+}
+
+/** 收藏歌单 tab（19 屏：全部/自建/收藏）。 */
+internal enum class PhoneCollectedTab(val label: String) {
+    All("全部"),
+    Created("自建"),
+    Collected("收藏"),
+}
+
+/** 收藏歌单 tab 过滤（纯函数单测覆盖）：返回 (歌单, 是否自建)。 */
+internal fun phoneCollectedFilter(
+    tab: PhoneCollectedTab,
+    created: List<PlaylistSummary>,
+    collected: List<PlaylistSummary>,
+): List<Pair<PlaylistSummary, Boolean>> = when (tab) {
+    PhoneCollectedTab.All ->
+        created.map { it to true } + collected.map { it to false }
+    PhoneCollectedTab.Created -> created.map { it to true }
+    PhoneCollectedTab.Collected -> collected.map { it to false }
+}
 
 /** 歌单方形封面边长：2 列等分（边距 16×2+列隙 12），400 设计宽=178。 */
 internal fun phonePlaylistCoverDp(containerWidthDp: Float): Float =
@@ -175,7 +298,7 @@ internal fun PhoneTabContent(
 /**
  * 手机歌单卡：方形封面（容器等分，设计宽 178×178 圆角 20）+
  * 标题在封面下 + 右下直达播放键 44（D-P4/D-P10）。
- * 点卡去向由调用方决定（批2 标注/批4 详情），播放键真实直达。
+ * 点卡去向由调用方决定（批4 详情路由），播放键真实直达。
  */
 @Composable
 internal fun PhonePlaylistCard(

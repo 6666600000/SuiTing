@@ -1,5 +1,6 @@
 // 手机版批2 单测：方形封面等分、搜索态判定、设置搜索匹配、
-// 音质副标题真实口径、资料库游客副标题、批4/批5 标注文案。
+// 音质副标题真实口径、资料库游客副标题、批5 登录标注文案
+// （批4 二级页标注已接通路由，batch4Notice 已删）。
 package com.suiting.car.ui.phone
 
 import com.suiting.car.kugou.api.AudioQuality
@@ -76,8 +77,7 @@ class PhoneBatch2Test {
     }
 
     @Test
-    fun batchNoticesNameBatch() {
-        assertTrue(batch4Notice("夜航电台").contains("批4"))
+    fun batch5NoticeNamesBatch() {
         assertTrue(batch5LoginNotice("我喜欢").contains("批5"))
     }
 }
