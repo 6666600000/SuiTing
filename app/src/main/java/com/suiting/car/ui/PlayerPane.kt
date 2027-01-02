@@ -53,7 +53,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,7 +113,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -974,65 +973,26 @@ private fun CoverWithSwipe(
         contentAlignment = Alignment.Center,
         modifier = Modifier.pointerInput(hasSong) {
             if (!hasSong) return@pointerInput
-            // 自定义手势：touch slop 位移全额计入 dragX，封面与
-            // 手指 1:1（detectHorizontalDragGestures 吞 slop，
-            // 封面恒落后手指一段，跟手感差）
-            awaitPointerEventScope {
-                while (true) {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    velocityTracker.resetTracking()
-                    velocityTracker.addPosition(
-                        down.uptimeMillis, down.position,
-                    )
-                    var overSlop = 0f
-                    val slopChange =
-                        awaitHorizontalTouchSlopOrCancellation(
-                            down.id,
-                        ) { change, over ->
-                            overSlop = over
-                            change.consume()
-                        }
-                    if (slopChange == null) continue
-                    // 抓取接管：取消落位弹簧，以当前 offset 为起点
+            // 恢复 0.7.34 已验证手势路径（自定义 slop 手势实机
+            // 无跟手动画）：detectHorizontalDragGestures +
+            // 首帧补 slop 位移，封面与手指基本 1:1
+            var slopCompensated = false
+            detectHorizontalDragGestures(
+                onDragStart = {
                     settleJob?.cancel()
                     settling = false
                     dragStartEntryId = entryIdNow
-                    dragX = offsetPx + overSlop
-                    offsetPx = coverPagerDragOffset(
-                        rawPx = dragX,
-                        pagePx = pagePxNow,
-                        hasNext = hasNextNow,
-                        hasPrevious = hasPreviousNow,
-                    )
-                    velocityTracker.addPosition(
-                        slopChange.uptimeMillis, slopChange.position,
-                    )
-                    val completed = drag(slopChange.id) { change ->
-                        velocityTracker.addPosition(
-                            change.uptimeMillis, change.position,
-                        )
-                        dragX += change.positionChange().x
-                        offsetPx = coverPagerDragOffset(
-                            rawPx = dragX,
-                            pagePx = pagePxNow,
-                            hasNext = hasNextNow,
-                            hasPrevious = hasPreviousNow,
-                        )
-                        change.consume()
-                    }
-                    val velocity = if (completed) {
+                    dragX = offsetPx
+                    slopCompensated = false
+                    velocityTracker.resetTracking()
+                },
+                onDragEnd = {
+                    val velocity =
                         velocityTracker.calculateVelocity().x
-                    } else {
-                        0f
-                    }
-                    val decision = if (completed) {
-                        coverPagerDecision(
-                            offsetPx / densityNow.density,
-                            velocity / densityNow.density,
-                        )
-                    } else {
-                        0
-                    }
+                    val decision = coverPagerDecision(
+                        offsetPx / densityNow.density,
+                        velocity / densityNow.density,
+                    )
                     val trackChangedMidDrag =
                         entryIdNow != dragStartEntryId
                     val target = when {
@@ -1102,7 +1062,41 @@ private fun CoverWithSwipe(
                             settling = false
                         }
                     }
+                },
+                onDragCancel = {
+                    dragX = 0f
+                    settling = true
+                    settleJob = scope.launch {
+                        try {
+                            Animatable(offsetPx).animateTo(
+                                targetValue = 0f,
+                                animationSpec = motion.slowSpatialSpec(),
+                            ) { offsetPx = value }
+                        } finally {
+                            settling = false
+                        }
+                    }
+                },
+            ) { change, dragAmount ->
+                velocityTracker.addPosition(
+                    change.uptimeMillis, change.position,
+                )
+                if (!slopCompensated) {
+                    slopCompensated = true
+                    dragX += if (dragAmount < 0f) {
+                        -viewConfiguration.touchSlop
+                    } else {
+                        viewConfiguration.touchSlop
+                    }
                 }
+                dragX += dragAmount
+                offsetPx = coverPagerDragOffset(
+                    rawPx = dragX,
+                    pagePx = pagePxNow,
+                    hasNext = hasNextNow,
+                    hasPrevious = hasPreviousNow,
+                )
+                change.consume()
             }
         },
     ) {
@@ -1127,10 +1121,14 @@ private fun CoverWithSwipe(
                         // 盖住当前封面（实机整块灰空白根因）
                         Box(
                             Modifier
-                                // graphicsLayer 只重绘不逐帧 layout
-                                .graphicsLayer {
-                                    translationX =
-                                        page * pagePx + offsetPx
+                                // offset lambda 布局阶段读 offsetPx
+                                // （0.7.34 已验证渲染路径）
+                                .offset {
+                                    IntOffset(
+                                        (page * pagePx + offsetPx)
+                                            .toInt(),
+                                        0,
+                                    )
                                 }
                                 .size(Contract.COVER_SIZE_DP.dp)
                                 .background(

@@ -694,7 +694,7 @@ for banned in ("carouselTargetWeight", "carouselSafeWeight",
     if banned in home_discover:
         fail.append(f"home carousel legacy weight morph token {banned} (批2槽位动画已删)")
 player_pane = code_str[root / "app/src/main/java/com/suiting/car/ui/PlayerPane.kt"]
-if "coverPagerSettleDone" not in player_pane or "awaitHorizontalTouchSlopOrCancellation" not in player_pane:
+if "coverPagerSettleDone" not in player_pane or "detectHorizontalDragGestures" not in player_pane:
     fail.append("cover settle must finish on page crossing, slop counted in drag")
 if "value.coerceIn(" in player_pane and "pagePxNow" in player_pane.split("value.coerceIn(")[1][:80]:
     fail.append("cover settle clamp freeze must not return (batch3 jank)")
@@ -1316,7 +1316,7 @@ _seg = _pp[_pp.index("private fun CoverWithSwipe"):]
 _seg = _seg[:_seg.index("private data class CoverArt")]
 if ".clip(RoundedCornerShape(Contract.COVER_CORNER_DP.dp))" not in _seg:
     fail.append("cover swipe: fixed frame clip missing (溢出盖 rail)")
-if _seg.index("BlobBackdrop") > _seg.index(".graphicsLayer {"):
+if _seg.index("BlobBackdrop") > _seg.index(".offset {"):
     fail.append("cover swipe: blob must be fixed before offset image")
 if '"NOW PLAYING"' in _seg:
     fail.append("cover swipe: NOW PLAYING pill removed by user, regressed")
@@ -1359,7 +1359,7 @@ for _c in ("WAVE_THUMB_WIDTH_DP", "WAVE_THUMB_HEIGHT_DP"):
 # 封面槽位 Modifier 顺序：offset 必须在 background/clip 之前，
 # 否则邻位灰底画中心盖住当前封面（整块灰空白回归）
 _slot = _player.split("arts.forEachIndexed", 1)[-1][:1200]
-if not (0 <= _slot.find(".graphicsLayer") < _slot.find(".background")):
+if not (0 <= _slot.find(".offset") < _slot.find(".background")):
     fail.append("cover pager: slot offset must precede background/clip")
 if "WAVE_THUMB_PRESSED" in _player:
     fail.append("wave thumb: pressed-width narrowing regressed")
@@ -1614,7 +1614,7 @@ if "fadeIn(" not in _dblock or "fadeOut(" not in _dblock:
 
 # 封面滑动跟手+落位动画防回归（动画被改没了实机反馈）
 _pp = _src("PlayerPane.kt")
-for _tok in ("awaitHorizontalTouchSlopOrCancellation(", "coverPagerDragOffset(",
+for _tok in ("detectHorizontalDragGestures(", "coverPagerDragOffset(",
              "slowSpatialSpec()", "prevIdx", "nextIdx"):
     if _tok not in _pp:
         fail.append(f"封面滑动动画缺 {_tok}（跟手/落位/邻位兜底）")
