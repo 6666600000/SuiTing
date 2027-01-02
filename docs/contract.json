@@ -191,7 +191,7 @@
     "quick icon shapes: v15 sh-a/b/c/d organic border-radius blobs mapped to official MaterialShapes (Cookie4Sided/Clover4Leaf/Heart/PuffyDiamond) with contract colour roles secondary/tertiary/error/surfaceContainerHighest containers",
     "IME: WindowInsets.ime bottom inset deducted in CarCanvas and canvas density min(width/1280,height/720) so search field is not clipped when keyboard opens (0.7.15 mechanism fix); keyboard-open layout degree owed on device/car",
     "appearance-change mockup rule (user 2027-01-01): any appearance change must first show before/after full-page 1280x720 comparison mockup with numbered markers, confirmed before landing; batch0 compare suiting-batch0-compare-v1.html",
-    "discover tab group full-width below title (batch2 H4/N10): contract screen shows btngroup beside title, code keeps ConnectedTabGroup full-width under pane-head for touch width; tag row single-line and rank entry removed from discover head (home quick entry kept)",
+    "discover tab group full-width below title (batch2 H4/N10): contract screen shows btngroup beside title, code keeps ConnectedTabGroup full-width under pane-head for touch width; tag row FlowRow wrap (2027-01-02 user) and rank entry removed from discover head (home quick entry kept)",
     "radio section rows retained (batch2 H5): recommended/group secrow headings stay above 3-column 140 grid (contract radio screen has no section headings) so station groups remain distinguishable",
     "personal FM feat cover borrows first recommended station artwork (batch2 H5): personal FM has no cover of its own, FeatCard cover falls back to recommended.first artwork, empty placeholder when none loaded",
     "cloud pane-head has no play-all (batch2 H8): contract cloud screen toolbar is capacity + locate/multiselect only, playback starts from a song row; SongListScaffold PaneHead mode drops SplitPlayButton",
@@ -749,7 +749,7 @@
     "A23_stateScaffold": "StateScaffold 内边距纵24/横32/gap12 入 Contract 常量登记；EmptyState 图标参数化分场景（收藏 Favorite/关注 Person/专辑 Album/云盘 Cloud/搜索 Search/队列 QueueMusic/歌词 Lyrics/设置 Settings/排行榜 Leaderboard），未传场景默认 MusicNote",
     "A24_heroLineHeight": "Hero 标题行高46（40×1.15 v15 .hero .ht h3，HERO_TITLE_LINE_HEIGHT_SP），轮播标题行高31.2（26×1.2）",
     "R25_eqSheetTitle": "EQ 抽屉（compact）标题改 22/700 与队列/加入歌单抽屉同档，整页标题仍32 paneTitleStyle（M14 整页/抽屉分档登记）",
-    "R26_discoverTagGroups": "发现标签组名行内直插登记：chip 行内组名 labelMedium+Bold、start padding8（如语种），单行横滑定位锚点，v15 chiprow 无此形态为真数据分组保留登记",
+    "R26_discoverTagGroups": "发现标签组名行内直插登记：chip 行内组名 labelMedium+Bold、start padding8（如语种），FlowRow 换行流式间距8/8 全显（2027-01-02 用户指出横滑裁切），v15 chiprow 无此形态为真数据分组保留登记",
     "R27_settingsStyleSpec": "设置配色风格/色彩规范两行登记：外观卡种子行同构（tonal48+expand_more 菜单、SPEC FilterChip 2021/2025），v15 设置屏只有深浅/动态/种子三行为功能扩展保留登记，形态不改",
     "animN1N6": "动画遗漏N1-N6清销：N1 pointerInput 捕获全扫（批1/3）+门禁捕获扫描；N2 轮播动画中播放钮禁用（批3）；N3 Shell 同深度 fade 不冒充方向（批3）；N4 列表封面直显登记保留（L15/H10，用户重影禁令扩大适用，待拍板）；N5 官方组件内部动画登记 motion.internalComponents；N6 Snackbar 锚内容窗格且 overlay 之上（批3/4）",
     "playbackRetained": "播放中低登记保留：C-L02 时长未知（元数据0且 player TIME_UNSET）进度条不可拖（无定位基准，时长到达自动可拖）；C-L05 内容列表同 hash 多行同标当前曲为歌曲身份口径（队列内按 index/entryId 唯一）；C-M15 EAS loop code 暂按 PlayMode 序号待实车校准；HUD 歌词开关只关当前行、整篇歌词推媒体中心（中心屏歌词页数据源，设置副题明示当前行口径）；C-M11 取流逐档降为原版口径保留（同 hash 在途去重已加锁）"

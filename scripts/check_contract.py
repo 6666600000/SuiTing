@@ -838,8 +838,8 @@ for token in ("LIBRARY_TILE_PREVIEW_DP", "LIBRARY_TILE_SUBTITLE_FONT_SP",
         fail.append(f"batch2 H3 LibraryPage missing {token}")
 if "chunked(3).forEach { rowTiles" in _lib or ".size(36.dp)" in _lib:
     fail.append("batch2 H3 legacy 3-col tile / 36dp preview still present")
-# H4 发现标签单行 + 删排行榜钮/重复 secrow + 页签 14/700
-for token in ("animateScrollToItem", "group-$groupName"):
+# H4 发现标签换行流式（2027-01-02 用户改，旧单行横滑定位作废）+ 删排行榜钮/重复 secrow + 页签 14/700
+for token in ("FlowRow(", "entries.forEach"):
     if token not in home_discover:
         fail.append(f"batch2 H4 discover missing {token}")
 if "TagChipRow" in home_discover or 'SectionTitle("编辑精选")' in home_discover:
@@ -1675,6 +1675,9 @@ if "likedCovers" not in _lib_ms or "ensureLikedSongs()" not in _lib_ms:
 _search = _src("SearchPage.kt")
 if _search.count("FlowRow(") < 2 or "LazyRow" in _search:
     fail.append("搜索历史/热搜未换行 FlowRow 或残留 LazyRow 单行裁切")
+_home = _src("HomeDiscover.kt")
+if "FlowRow(" not in _home or "tagListState" in _home:
+    fail.append("发现主题词未换行 FlowRow 或残留横滑定位")
 if 'searchedKeyword = ""' not in _search:
     fail.append("清除搜索词未清 searchedKeyword 回搜索首页")
 

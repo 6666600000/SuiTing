@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1700,8 +1701,8 @@ private fun DiscoverPlaylistsTab(
         verticalArrangement = Arrangement.spacedBy(Contract.PANE_GAP_DP.dp),
     ) {
         item {
-            // 标签单行（批2 H4）：全部 + 组名内联小标签 + chips，
-            // LazyRow gap8 高48 横滑，选中项滚动定位入视野。
+            // 标签换行流式（2027-01-02 用户指出横滑裁切）：全部 + 组名
+            // 内联小标签 + chips，FlowRow 间距 8/8 全显不横滑。
             val entries = buildList<Pair<String?, PlaylistTag?>> {
                 add(null to PlaylistTag.ALL)
                 tagGroups.forEach { group ->
@@ -1709,35 +1710,11 @@ private fun DiscoverPlaylistsTab(
                     group.tags.forEach { tag -> add(group.name to tag) }
                 }
             }
-            val tagListState = rememberLazyListState()
-            val motion = MaterialTheme.motionScheme
-            LaunchedEffect(selectedTagId, tagGroups) {
-                val index = entries.indexOfFirst {
-                    it.second?.id == selectedTagId
-                }
-                if (index >= 0) {
-                    tagListState.animateScrollToItemWithSpec(
-                        index,
-                        motion.defaultSpatialSpec(),
-                    )
-                }
-            }
-            LazyRow(
-                state = tagListState,
-                modifier = Modifier.height(Contract.TOUCH_TARGET_MIN_DP.dp),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(
-                    entries,
-                    key = { (groupName, tag) ->
-                        if (tag == null) {
-                            "group-$groupName"
-                        } else {
-                            "tag-$groupName-${tag.id}-${tag.name}"
-                        }
-                    },
-                ) { (groupName, tag) ->
+                entries.forEach { (groupName, tag) ->
                     if (tag == null) {
                         Text(
                             groupName ?: "",
